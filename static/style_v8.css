@@ -9258,3 +9258,4 @@ body #phaseDisplayPanelHard #phaseTextHard,
  .xlw-card-search-box > div:first-child {font-size:17px!important;}
  .xlw-card-search-box > div:nth-child(2):not(.xlw-card-search-grid){font-size:12px!important;}
 }
+.xlw-card-search-total {flex:none;min-height:24px;color:#d7eaf2;font-weight:700;font-size:14px;line-height:24px;}

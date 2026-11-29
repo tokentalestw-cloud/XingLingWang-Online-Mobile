@@ -25,6 +25,7 @@ function fixture(withRewards = false) {
     showXLWConfirm: async () => false, showXLWChoiceModal: async () => null,
     getCardTributeCost: card => Number(card.tribute || 0), setTimeout: () => 0,
     getUnitAtk: u => Number(u.card.attack), getUnitStars: u => Number(u.card.score),
+    xlwIsUndeadCard: () => false,
     hasArmorBreak: () => false, checkUnitHasPiercing: () => false,
     showCombatNumberAnimation: async () => {}, applyCombatSuccessReward() {}, sendFullGameStateToOpponent() {}
   };

@@ -3714,6 +3714,7 @@ window.xlwCheckGraveyardTax = async function(isPlayerAction) {
     const discarded = window.XLWDuelConsistency.takeKnownCard(handList, knownCards[picked]);
     if (!discarded) return false;
     graveyard.push(discarded);
+    if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
     logBattle(`💀 因【守墓神】效果，我方丟棄了手牌【${discarded.name}】！`);
     render();
     return true;
@@ -3724,6 +3725,7 @@ window.xlwCheckGraveyardTax = async function(isPlayerAction) {
     if (!window.XLW_ENEMY.grave) window.XLW_ENEMY.grave = xlwGravePile([], false);
     window.XLW_ENEMY.grave.push(discarded);
     enemyGraveyard = window.XLW_ENEMY.grave;
+    if(enemyGraveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,false,false);
     logBattle(`💀 因【守墓神】效果，對手丟棄了手牌【${discarded.name}】！`);
     render();
     return true;
@@ -5256,7 +5258,7 @@ function xlwGetFactionChoices() {
 }
 window.xlwChooseFactionAction = async function(isLocal,key,title,message,options,config={}) {
   if(!options.length)return null;
-  if(options.length===1&&!config.forceChoice)return options[0].value;
+  if(options.length===1&&!config.forceChoice&&!config.multiSelect)return options[0].value;
   if(!isMultiplayer)return isLocal ? showXLWChoiceModal(title,message,options,{...config,required:true,preventOverlayClose:true,preventExternalCancel:true}) : options[0].value;
   return xlwGetFactionChoices().choose(isLocal,key,title,message,options,config);
 };
@@ -6972,6 +6974,7 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
     if (oppDeck.length > 0) {
       const milled = oppDeck.pop();
       oppGrave.push(milled);
+      if(oppGrave.includes(milled))await window.xlwOnCardEntersGraveyard?.(milled,!isPlayer,false);
       logBattle(`🐛【機械蟲】合體效果：棄掉敵方牌庫頂的【${milled.name}】！`);
     }
   }
@@ -13033,6 +13036,7 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
         const dIdx = (pick !== null && pick !== undefined) ? pick : 0;
         const discarded = hand.splice(dIdx, 1)[0];
         graveyard.push(discarded);
+        if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
         logBattle(`🔌【開開關關旅人】抽 2 棄 1：棄掉了【${discarded.name}】！`);
       }
     }
@@ -14783,6 +14787,7 @@ async function castSpell(handIndex) {
         if (hasPlastic && hand.length > 0) {
           const dumped = hand.shift();
           graveyard.push(dumped);
+          if(graveyard.includes(dumped))await window.xlwOnCardEntersGraveyard?.(dumped,true,false);
           await (window.xlwDrawFairyAware?.(1) ?? draw(1));
           logBattle(`🚯【汙染者付費】棄掉【${dumped.name}】並抽取 1 張牌！`);
         }
@@ -15462,7 +15467,7 @@ async function castSpell(handIndex) {
           logBattle("💀🐎【無頭騎士的頭】軀幹感應：將墓地的【無頭騎士諾黑德】回收至手牌！");
         }
       }
-      playerExtraDeck.push(spellCard); // 消逝回到額外區
+      if(!window.XLWDuelConsistency.findKnownCard(playerExtraDeck,spellCard))playerExtraDeck.push(spellCard); // 消逝回到額外區
       // 此卡進入額外區時，若你場上有「無頭騎士諾黑德」，使敵方場上1個單位被破壞
       const hasNoheadOnField = ["player_front", "player_back"].some(z => (field[z] || []).some(u => u && (u.card.id === "SSR-SKT-0062" || u.card.name?.includes("無頭騎士諾黑德"))));
       if (hasNoheadOnField) {
@@ -15479,6 +15484,7 @@ async function castSpell(handIndex) {
       }
       render();
     });
+    return;
 
   // 🌿 C-PLT-0004 自動灑水器
   } else if (card.id === "C-PLT-0004" || card.name?.includes("自動灑水器")) {
@@ -16380,6 +16386,7 @@ async function castSpell(handIndex) {
           const pIdx = hPick !== null && hPick !== undefined ? hPick : 0;
           const discarded = hand.splice(pIdx, 1)[0];
           graveyard.push(discarded);
+          if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
           logBattle(`🗑️【分解場】棄掉了手牌【${discarded.name}】！`);
         }
       }
@@ -20003,6 +20010,7 @@ async function startTributeSummon(handIndex) {
           const discarded = hand[discardIdx];
           hand.splice(discardIdx, 1);
           graveyard.push(discarded);
+          if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
           logBattle(`十八呎大人 效果：棄置手牌中的 ${discarded.name} 作為 2 個祭品。`);
           
           selectedTributes.push({ key: `hand_discard_dummy1_${Date.now()}`, zone: "dummy", idx: -1 });
@@ -20040,6 +20048,7 @@ async function startTributeSummon(handIndex) {
         const discarded = hand[discardIdx];
         hand.splice(discardIdx, 1);
         graveyard.push(discarded);
+        if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
         logBattle(`✨ 不明人口 效果：棄置手牌中的 【${discarded.name}】 作為 2 個祭品。`);
 
         selectedTributes.push({ key: `unidentified_dummy1_${Date.now()}`, zone: "dummy", idx: -1 });
@@ -20091,6 +20100,7 @@ async function startTributeSummon(handIndex) {
         const discarded = hand[discardIdx];
         hand.splice(discardIdx, 1);
         graveyard.push(discarded);
+        if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
         logBattle(`流浪畫家 效果：棄置手牌中的 ${discarded.name} 作為 1 個祭品。`);
         window.XLW_vagabondPainterUsedTurn = turn;
         
@@ -21122,6 +21132,7 @@ window.xlwPlayerTributeUnit = async function(unit, zone, idx, options = {}) {
   } else {
     if (!await xlwResolveHorrorPriestTribute(unit, zone, idx, true)) {
       graveyard.push(unit.card);
+      if(graveyard.includes(unit.card))await window.xlwOnCardEntersGraveyard?.(unit.card,true,true);
     }
   }
   if ((unit.card.id === "R-ART-0071" || unit.card.name === "狗頭陶罐") && graveyard.includes(unit.card)) {
@@ -21142,6 +21153,7 @@ window.xlwEnemyTributeUnit = async function(unit, zone, idx) {
   } else {
     if (!await xlwResolveHorrorPriestTribute(unit, zone, idx, false)) {
       (window.XLW_ENEMY.grave ||= []).push(unit.card);
+      if(window.XLW_ENEMY.grave.includes(unit.card))await window.xlwOnCardEntersGraveyard?.(unit.card,false,true);
     }
   }
   if ((unit.card.id === "R-ART-0071" || unit.card.name === "狗頭陶罐") && window.XLW_ENEMY.grave.includes(unit.card)) {
@@ -21995,6 +22007,7 @@ async function executeTributeEffects(selectedTributes) {
                 if (!xlwIsPileCard(discarded)) break;
                 hand.splice(chosenIdx, 1);
                 graveyard.push(discarded);
+                if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
                 logBattle(`藍大鬼棒子 效果：手牌 ${discarded.name} 被棄置。`);
                 discardedCount++;
               }
@@ -22009,6 +22022,7 @@ async function executeTributeEffects(selectedTributes) {
                 if (!xlwIsPileCard(window.XLW_ENEMY.hand[idx])) break;
                 const discarded = window.XLW_ENEMY.hand.splice(idx, 1)[0];
                 window.XLW_ENEMY.grave.push(discarded);
+                if(window.XLW_ENEMY.grave.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,false,false);
                 logBattle(`對手藍大鬼棒子 效果：棄置其手牌 ${discarded.name}。`);
               }
             }
@@ -26503,6 +26517,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
             }
             const discarded = hand.splice(chosen, 1)[0];
             graveyard.push(discarded);
+            if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
             logBattle(`八岐大蛇 效果：棄置 ${discarded.name} 至墓地。`);
             render();
           }
@@ -28570,36 +28585,12 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
 }
 window.xlwTogglePlayerAttack = xlwTogglePlayerAttack;
 
-function xlwExecuteBlackCatDestruction(zone, idx) {
-  const targetUnit = field[zone][idx];
+async function xlwExecuteBlackCatDestruction(zone, idx) {
+  const targetUnit = field[zone]?.[idx];
   if (!targetUnit) return;
-
-  logBattle(`黑喵特殊效果：破壞對手 ${unitName(targetUnit)}!`); // 黑喵特殊效果：破壞對手 [單位]！
-  
-  // 送墓 (小旅人不進墓地，直接返回森林)
-  if (targetUnit.card.name.includes("小旅人") || targetUnit.card.id === "TOKEN_TRAVELER") {
-    logBattle(`✨ ${targetUnit.card.name} 被破壞，直接返回森林。`);
-  } else {
-    if (window.XLW_ENEMY.grave) {
-      window.XLW_ENEMY.grave.push(targetUnit.card);
-      enemyGraveyard = window.XLW_ENEMY.grave;
-    } else {
-      enemyGraveyard.push(targetUnit.card);
-    }
-  }
-  field[zone][idx] = null;
-  
-  // 播放破壞特效
-  playTributeSummonAnimation(zone, idx);
-
-  // 聯網同步
-  if (isMultiplayer) {
-    ws.send(JSON.stringify({
-      action: "destroy_unit",
-      zone: zone,
-      idx: idx
-    }));
-  }
+  logBattle(`黑喵特殊效果：破壞對手 ${unitName(targetUnit)}!`);
+  await destroyUnit(zone,idx,zone.startsWith("player_")?"player":"enemy",false);
+  if(isMultiplayer)sendFullGameStateToOpponent(false);
 
   window.XLW_blackCatChoosing = false;
   setStatus("黑喵破壞效果已執行。"); // 黑喵破壞效果已執行。
@@ -33916,6 +33907,52 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
   }
 }
 
+// Printed stars are signed values: zero and negative-star units are valid materials.
+function xlwBaronStars(card){const n=Number(card?.score??card?.stars??card?.star??0);return Number.isFinite(n)?n:0;}
+function xlwFindBaronSubset(cards,limit){
+  let states=new Map([['0:0',[]]]);
+  for(let i=0;i<cards.length;i++){
+    const additions=[];
+    for(const [key,chosen] of states){
+      if(chosen.length>=limit)continue;
+      const sum=Number(key.split(':')[0])+xlwBaronStars(cards[i]),next=[...chosen,i];
+      if(sum===2)return next;
+      additions.push([sum+':'+next.length,next]);
+    }
+    for(const [key,value]of additions)if(!states.has(key))states.set(key,value);
+  }
+  return [];
+}
+async function xlwResolveSkullBaron(unit,zone,idx,isPlayer){
+  const own=isPlayer?'player_':'enemy_',grave=()=>isPlayer?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard);
+  // The destroyed unit is already in grave; its former slot belongs to the revival choices.
+  if(field[zone]?.[idx]===unit)field[zone][idx]=null;
+  window.XLWDuelConsistency.identify(grave());
+  const pool=grave().filter(c=>c&&window.xlwIsUndeadCard(c)&&['unit','單位'].includes(c.type));
+  const capacity=[own+'front',own+'back'].reduce((n,z)=>n+(field[z]||[]).filter(u=>!u).length,0);
+  if(!capacity||!xlwFindBaronSubset(pool,capacity).length)return false;
+  const visit=unit.xlwBaronVisit=(Number(unit.xlwBaronVisit)||0)+1;
+  const key=isMultiplayer?xlwFactionDecisionKey(unit,zone,'skull-baron',visit):'local-baron-'+visit;
+  let selected;
+  if(!isPlayer&&!isMultiplayer)selected=xlwFindBaronSubset(pool,capacity);
+  else selected=await window.xlwChooseFactionAction(isPlayer,key,
+    '胖骷伯爵：選擇墓地不死族','可多選；原始星數正負相加剛好 2★ 才能確認，再逐張點選召喚位置。',
+    pool.map((card,value)=>({text:`${card.name}（${xlwBaronStars(card)}★）`,card,value,weight:xlwBaronStars(card)})),
+    {multiSelect:true,confirmCard:true,targetTotal:2,maxSelected:capacity,forceChoice:true});
+  if(!Array.isArray(selected)||!selected.length||new Set(selected).size!==selected.length||selected.length>capacity)return false;
+  const cards=selected.map(n=>pool[n]);
+  if(cards.some(c=>!c)||cards.reduce((n,c)=>n+xlwBaronStars(c),0)!==2)return false;
+  const live=cards.map(c=>window.XLWDuelConsistency.findKnownCard(grave(),c));
+  if(live.some(c=>!c)||live.reduce((n,c)=>n+xlwBaronStars(c),0)!==2)return false;
+  for(const [n,card] of live.entries())await window.xlwSpecialSummonUnit(card,isPlayer,{sourcePile:grave,requiredPlacement:true,
+    ...((isPlayer||isMultiplayer)?{choosePlacement:async slots=>{
+      const choice=await window.xlwChooseFactionAction(isPlayer,key+':slot:'+n,'胖骷伯爵：召喚位置',`為【${card.name}】點選合法空格。`,
+        slots.map((slot,value)=>({text:`${slot.zone.includes('front')?'前排':'後排'}${slot.idx+1}`,value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true});
+      return slots[choice]||slots[0];
+    }}:{})});
+  render();return true;
+}
+
 async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = false) {
   const unit = field[zone]?.[idx];
   if (!unit) return;
@@ -34042,6 +34079,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
       if (index >= 0) {
         const [dumped] = unit.devourCards.splice(index, 1);
         graveyard.push(dumped.card);
+        if(graveyard.includes(dumped.card))await window.xlwOnCardEntersGraveyard?.(dumped.card,true,true);
         logBattle(`🏭【緊急維修廠】緊急維修：棄掉合體卡【${dumped.card.name}】代替了本次破壞！`);
         render();
         return;
@@ -34404,6 +34442,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
             const discarded = hand[discardIdx];
             hand.splice(discardIdx, 1);
             graveyard.push(discarded);
+            if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
             logBattle(`✨ 實習畫家 效果發動：棄置手牌中的 ${discarded.name}，代替破壞！`);
             if (isMultiplayer) {
               sendFullGameStateToOpponent();
@@ -34420,6 +34459,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         const discarded = pigmentInEnemyHand[Math.floor(Math.random() * pigmentInEnemyHand.length)];
         enemyHand.splice(enemyHand.indexOf(discarded), 1);
         window.XLW_ENEMY.grave.push(discarded);
+        if(window.XLW_ENEMY.grave.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,false,false);
         logBattle(`✨ 對手 實習畫家 效果發動：對手棄置其手牌中的 ${discarded.name}，代替破壞！`);
         render();
         return;
@@ -34908,7 +34948,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     if (unit.card.id === "R-VLG-0018" || unit.card.name?.includes("如月車站")) {
       if (unit.storedUnits && unit.storedUnits.length > 0) {
         logBattle(`✨ 如月車站 效果：被破壞時，封存於其下方的 ${unit.storedUnits.length} 個單位也隨之被破壞送入墓地！`);
-        unit.storedUnits.forEach(c => {
+        for (const c of unit.storedUnits) {
           if (owner === "player") {
             graveyard.push(c);
           } else {
@@ -34916,7 +34956,9 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
             if (!window.XLW_ENEMY.grave) window.XLW_ENEMY.grave = xlwGravePile([], false);
             window.XLW_ENEMY.grave.push(c);
           }
-        });
+          const pile=owner === "player"?graveyard:window.XLW_ENEMY.grave;
+          if(pile.includes(c))await window.xlwOnCardEntersGraveyard?.(c,owner === "player",true);
+        }
         unit.storedUnits = [];
       }
     }
@@ -35085,31 +35127,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         }
       }
 
-      // 胖骷伯爵 (R-SKT-0046) 被破壞時召喚墓地星數合計為 2 的不死族
-      if (unit.card && (unit.card.id === "R-SKT-0046" || unit.card.name?.includes("胖骷伯爵"))) {
-        const undeadInGrave = graveyard.filter(c => c && c !== unit.card && window.xlwIsUndeadCard(c));
-        const twoStarCards = undeadInGrave.filter(c => (c.stars || c.star || c.score || 0) === 2);
-        const oneStarCards = undeadInGrave.filter(c => (c.stars || c.star || c.score || 0) === 1);
-        const combos = [];
-        twoStarCards.forEach(c => combos.push({ text: `召喚 1 張 2★ 不死族【${c.name}】`, cards: [c] }));
-        if (oneStarCards.length >= 2) {
-          combos.push({ text: `召喚 2 張 1★ 不死族【${oneStarCards[0].name}】與【${oneStarCards[1].name}】`, cards: [oneStarCards[0], oneStarCards[1]] });
-        }
-        if (combos.length > 0) {
-          const choices = combos.map((cb, idx) => ({ text: cb.text, value: idx }));
-          const pick = await showXLWChoiceModal("【胖骷伯爵】被破壞效果", "請選擇要從墓地特殊召喚的不死族組合（原始星數合計為 2）：", choices);
-          if (pick !== null && pick !== undefined) {
-            const chosenCombo = combos[pick];
-            for (const sCard of chosenCombo.cards) {
-              const gIdx = graveyard.indexOf(sCard);
-              if (gIdx >= 0) graveyard.splice(gIdx, 1);
-              await window.xlwSpecialSummonUnit(sCard, true);
-            }
-            logBattle("✨【胖骷伯爵】被破壞效果：從墓地特殊召喚了不死族單位！");
-            render();
-          }
-        }
-      }
+      if(unit.card.id==='R-SKT-0046'||unit.card.name==='胖骷伯爵')await xlwResolveSkullBaron(unit,zone,idx,true);
       
       // 虛擬酒館 (VRT-0013) & 鬧事酒館 (R-VRT-0070) 效果：主要階段一回合限一次，我方非小旅人虛擬單位被破壞時，可洗回牌庫並抽 1
       const isVirtual = typeof window.isVirtualUnit === "function"
@@ -35217,28 +35235,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         await window.xlwOnCardEntersGraveyard(unit.card, false, true);
       }
 
-      // 胖骷伯爵 (R-SKT-0046) 對手被破壞時召喚墓地星數合計為 2 的不死族
-      if (unit.card && (unit.card.id === "R-SKT-0046" || unit.card.name?.includes("胖骷伯爵"))) {
-        const oppGrave = window.XLW_ENEMY.grave || [];
-        const undeadInGrave = oppGrave.filter(c => c && c !== unit.card && window.xlwIsUndeadCard(c));
-        const twoStarCards = undeadInGrave.filter(c => (c.stars || c.star || c.score || 0) === 2);
-        const oneStarCards = undeadInGrave.filter(c => (c.stars || c.star || c.score || 0) === 1);
-        const combos = [];
-        twoStarCards.forEach(c => combos.push({ text: `召喚 1 張 2★ 不死族【${c.name}】`, cards: [c] }));
-        if (oneStarCards.length >= 2) {
-          combos.push({ text: `召喚 2 張 1★ 不死族【${oneStarCards[0].name}】與【${oneStarCards[1].name}】`, cards: [oneStarCards[0], oneStarCards[1]] });
-        }
-        if (combos.length > 0) {
-          const chosenCombo = combos[0];
-          for (const sCard of chosenCombo.cards) {
-            const gIdx = oppGrave.indexOf(sCard);
-            if (gIdx >= 0) oppGrave.splice(gIdx, 1);
-            await window.xlwSpecialSummonUnit(sCard, false);
-          }
-          logBattle("✨ 對手【胖骷伯爵】被破壞效果：從墓地特殊召喚了不死族單位！");
-          render();
-        }
-      }
+      if(unit.card.id==='R-SKT-0046'||unit.card.name==='胖骷伯爵')await xlwResolveSkullBaron(unit,zone,idx,false);
 
       // 虛擬酒館 (VRT-0013) & 鬧事酒館 (R-VRT-0070) 效果：主要階段一回合限一次，對手非小旅人虛擬單位被破壞時，可洗回牌庫並抽 1
       const isVirtual = typeof window.isVirtualUnit === "function"
@@ -35781,6 +35778,8 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         if (!placed) {
           if (isPlayer) graveyard.push(d.card);
           else (window.XLW_ENEMY?.grave || enemyGraveyard).push(d.card);
+          const pile=isPlayer?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard);
+          if(pile.includes(d.card))await window.xlwOnCardEntersGraveyard?.(d.card,isPlayer,true);
           logBattle(`✨ 戰場無空位，【${d.card.name}】送入墓地。`);
         }
       }
@@ -35799,6 +35798,8 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
             window.XLW_ENEMY.grave.push(d.card);
             logBattle(`🍬 對手吞食合體卡牌【${d.card.name}】隨主體進入墓地。`);
           }
+          const pile=isPlayer?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard);
+          if(pile.includes(d.card))await window.xlwOnCardEntersGraveyard?.(d.card,isPlayer,true);
         }
       }
     }
@@ -50090,6 +50091,7 @@ function setupWebSocketEvents() {
         const idx = Math.floor(Math.random() * hand.length);
         const discarded = hand.splice(idx, 1)[0];
         graveyard.push(discarded);
+        if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
         logBattle(`🥷 變裝喵 效果：對手變裝喵偷襲成功，我方被迫隨機捨棄了手牌中的 ${discarded.name}！`);
         ws.send(JSON.stringify({
           action: "sync_discard_log",
@@ -50526,6 +50528,7 @@ async function triggerSneakAttackSuccessEffects(card) {
       if (oppDeck.length > 0) {
         const discarded = oppDeck.pop();
         oppGrave.push(discarded);
+        if(oppGrave.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,false,false);
         logBattle(`🥷 瘟疫喵 效果發動：棄置對手牌庫頂的【${discarded.name || discarded.id}】送入其墓地！`);
       } else {
         logBattle("🥷 瘟疫喵 效果發發動：對手牌庫已空，無牌可棄。");
@@ -50570,6 +50573,7 @@ async function triggerSneakAttackSuccessEffects(card) {
         if (discardIdx >= 0) {
           hand.splice(discardIdx, 1);
           graveyard.push(discardCard);
+          if(graveyard.includes(discardCard))await window.xlwOnCardEntersGraveyard?.(discardCard,true,false);
           logBattle(`☣️ 殭屍喵 效果：我方主動捨棄手牌中的 ${discardCard.name}。`);
           
           const recoverCard = meowUnitsInGraveyard[0];
@@ -50768,6 +50772,7 @@ async function triggerSneakAttackSuccessEffects(card) {
         if (!xlwIsPileCard(window.XLW_ENEMY.hand[idx])) return;
         const discarded = window.XLW_ENEMY.hand.splice(idx, 1)[0];
         enemyGraveyard.push(discarded);
+        if(enemyGraveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,false,false);
         logBattle(`🥷 變裝喵 效果：對手被強制隨機捨棄了手牌中的 ${discarded.name}！`);
         render();
       } else {
@@ -51021,6 +51026,7 @@ async function triggerEnemySneakAttackSuccessEffects(card) {
     if (oppDeck.length > 0) {
       const discarded = oppDeck.pop();
       oppGrave.push(discarded);
+      if(oppGrave.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
       logBattle(`✨ 對手 瘟疫喵 效果發動：我方牌庫頂的【${discarded.name || discarded.id}】被棄置送入墓地！`);
     } else {
       logBattle("✨ 對手 瘟疫喵 效果發動：我方牌庫已空，無法棄牌。");
@@ -51487,7 +51493,7 @@ function xlwChoiceCardImage(option) {
 }
 
 function showXLWChoiceModal(title, message, options, config = {}) {
-  if(window.XLW_turnClock?.autoResolving)return Promise.resolve(xlwTimeoutChoice(options));
+  if(window.XLW_turnClock?.autoResolving)return Promise.resolve(config.multiSelect?[]:xlwTimeoutChoice(options));
   return new Promise((resolve) => {
     // 1. Check if the options map to battlefield elements (lanes, slots, or units)
     const parseTarget = (opt) => {
@@ -51580,7 +51586,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     const boardTargets = targetMaps.filter(m => m.target && (m.target.type === "summon" || m.target.type === "unit" || m.target.type === "lane"));
 
     // If options map to board targets, launch DIRECT ON-SCREEN TARGET MODE!
-    if (!config.confirmCard && !config.iconChoices && !config.actionChoices && boardTargets.length > 0 && (boardTargets.length >= targetMaps.filter(m => !m.target || m.target.type !== "cancel").length ||
+    if (!config.multiSelect && !config.confirmCard && !config.iconChoices && !config.actionChoices && boardTargets.length > 0 && (boardTargets.length >= targetMaps.filter(m => !m.target || m.target.type !== "cancel").length ||
         (options.some(opt => opt.boardAction) && targetMaps.every(({opt, target}) => target || opt.boardAction)))) {
       let settled = false;
       const attachedSlotCleanups = [];
@@ -51746,7 +51752,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     `;
 
     const images = options.map(xlwChoiceCardImage);
-    const isCardSearch = config.confirmCard ||
+    const isCardSearch = config.multiSelect || config.confirmCard ||
       (/墓地|牌組|牌庫|額外區|檢索/.test(title + message) && (images.some(Boolean)||options.some(option=>option.card)));
     if(isCardSearch){box.classList.add("xlw-card-search-box");overlay.classList.add("xlw-card-search-overlay");}
     let buttonsHTML = "";
@@ -51784,7 +51790,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       try { overlay.remove(); } catch (e) {}
       resolve(val);
     };
-    overlay._xlwTimeout=()=>cleanup(xlwTimeoutChoice(options));
+    overlay._xlwTimeout=()=>cleanup(config.multiSelect?[]:xlwTimeoutChoice(options));
     overlay._xlwCancel = () => {
       if (!preventExternalCancel) cleanup(null);
     };
@@ -51796,22 +51802,26 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       }
     };
     let selectedCardOption = null;
+    const selectedCardOptions=new Set();
+    let selectionStatus;
     let confirmCardButton;
     let previewButton;
     if (isCardSearch) {
       const controls = document.createElement("div");
       controls.className = "xlw-card-search-controls";
       controls.innerHTML = '<button type="button" data-cancel>取消</button><button type="button" data-preview disabled>放大檢視</button><button type="button" data-confirm disabled>確認選牌</button>';
+      if(config.multiSelect){selectionStatus=document.createElement('div');selectionStatus.className='xlw-card-search-total';selectionStatus.setAttribute('role','status');selectionStatus.textContent='已選 0 張・星數 0／'+config.targetTotal+'★';box.appendChild(selectionStatus);}
       box.appendChild(controls);
       confirmCardButton = controls.querySelector("[data-confirm]");
       previewButton = controls.querySelector("[data-preview]");
       controls.querySelector("[data-cancel]").hidden = Boolean(config?.required) && !options.some(option => /取消|不發動|跳過|放棄|不選擇/.test(option.text));
       controls.querySelector("[data-cancel]").onclick = () => {
         const cancel = options.find(option => /取消|不發動|跳過|放棄|不選擇/.test(option.text));
-        cleanup(cancel?.value ?? null);
+        cleanup(config.multiSelect?[]:(cancel?.value ?? null));
       };
       confirmCardButton.onclick = () => {
-        if (selectedCardOption !== null) cleanup(options[selectedCardOption].value);
+        if(config.multiSelect){if(!confirmCardButton.disabled)cleanup([...selectedCardOptions].map(i=>options[i].value));}
+        else if (selectedCardOption !== null) cleanup(options[selectedCardOption].value);
       };
       previewButton.onclick = () => {
         const image = images[selectedCardOption];
@@ -51864,8 +51874,16 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         const idx = parseInt(btn.dataset.optIdx, 10);
         if (isCardSearch) {
           selectedCardOption = idx;
-          box.querySelectorAll(".xlw-choice-btn").forEach(item => item.setAttribute("aria-pressed", String(item === btn)));
-          confirmCardButton.disabled = false;
+          if(config.multiSelect){
+            if(selectedCardOptions.has(idx))selectedCardOptions.delete(idx);else selectedCardOptions.add(idx);
+            const total=[...selectedCardOptions].reduce((n,i)=>n+Number(options[i].weight||0),0);
+            selectionStatus.textContent=`已選 ${selectedCardOptions.size} 張・星數 ${total}／${config.targetTotal}★`;
+            confirmCardButton.disabled=!selectedCardOptions.size||total!==config.targetTotal||selectedCardOptions.size>(config.maxSelected||Infinity);
+            box.querySelectorAll('.xlw-choice-btn').forEach(item=>item.setAttribute('aria-pressed',String(selectedCardOptions.has(Number(item.dataset.optIdx)))));
+          }else{
+            box.querySelectorAll(".xlw-choice-btn").forEach(item => item.setAttribute("aria-pressed", String(item === btn)));
+            confirmCardButton.disabled = false;
+          }
           previewButton.disabled = !images[idx];
           return;
         }
@@ -58325,6 +58343,7 @@ window.xlwResolveTurnStartEffects = async function(isPlayerSide) {
         if (oppDeck.length > 0) {
           const discarded = oppDeck.pop();
           oppGrave.push(discarded);
+          if(oppGrave.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,!isPlayerSide,false);
           logBattle(`✨ 圖書館管理精靈 效果：棄置對手牌庫頂的【${discarded.name}】！`);
         }
         render();
