@@ -2206,7 +2206,7 @@
       loginForm.style.display = account.name ? "none" : "flex";
       logoutButton.hidden = !account.name;
       document.getElementById("deckPassword").hidden = !account.name;
-      accountStatus.textContent = account.name ? `${account.name} 的雲端牌組` :
+      accountStatus.textContent = account.local ? "本機牌組編輯" : account.name ? `${account.name} 的雲端牌組` :
         account.enabled ? "登入後即可建立個人牌組。" : "雲端牌組尚未接上資料庫。";
       for (const section of document.querySelectorAll("body > section:not(#deckAccountPanel), body > main")) {
         section.inert = !canEdit;
