@@ -18,3 +18,10 @@ test('a repeated mirrored Trophy attack never deducts irrigation or pays the rew
  await g.xlwResolveTrophyAttack(attacker,'player_front',0);await g.xlwResolveTrophyAttack(structuredClone(attacker),'player_front',0);assert.equal(cup.irrigation,10);
  attacker.trophyAttackId='second';attacker.power=10;await g.xlwResolveTrophyAttack(attacker,'player_front',0);assert.equal(cup.irrigation,0);assert.equal(g.playerBonusScore,15);await g.xlwResolveTrophyAttack(attacker,'player_front',0);assert.equal(g.playerBonusScore,15);assert.equal(g.enemyGraveyard.length,1);
 });
+
+test('Trophy rejects attachment magic without gaining immunity to every consumable spell',()=>{
+ const a=source.indexOf('function isUnitMagicImmune('),b=source.indexOf('  const c = unit.card || unit;',a);const g={xlwStarLineTrophies:[],XLW_equipSpellCard:null};g.window=g;vm.runInNewContext(source.slice(a,b)+'return false;}',g);const trophy={card:{id:'SR-NMG-0042'}};
+ assert.equal(g.isUnitMagicImmune(trophy,'star_trophy',0,{name:'菜刀',art_subtype:'永久，裝備'}),true);
+ assert.equal(g.isUnitMagicImmune(trophy,'star_trophy',0,{name:'消耗魔法',art_subtype:'消耗'}),false);
+ const shield={name:'法術保護',art_subtype:'消耗'};g.XLW_equipSpellCard=shield;assert.equal(g.isUnitMagicImmune(trophy,'star_trophy',0,shield),true);
+});

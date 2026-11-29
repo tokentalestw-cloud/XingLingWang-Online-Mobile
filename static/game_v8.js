@@ -31515,7 +31515,10 @@ function isUnitIndestructible(unit, zone, idx, isCombatDestruction = false) {
 
 function isUnitMagicImmune(unit, zone, idx, spellCard = null) {
   if (!unit) return false;
-  if(zone==='star_trophy'||window.xlwStarLineTrophies?.some(t=>t?.irrigation>0&&(t===unit||t.card===(unit.card||unit))))return true;
+  if(zone==='star_trophy'||window.xlwStarLineTrophies?.some(t=>t?.irrigation>0&&(t===unit||t.card===(unit.card||unit)))){
+    const attachment=spellCard&&(spellCard===window.XLW_equipSpellCard||/永久|裝備/.test(String(spellCard.art_subtype||'')+String(spellCard.keywords||'')));
+    return Boolean(attachment);
+  }
   const c = unit.card || unit;
 
   // 🛡️ 祝福勇者 (R-BRV-0058): 敵方魔法抗性
