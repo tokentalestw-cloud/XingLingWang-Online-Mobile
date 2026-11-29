@@ -3355,12 +3355,17 @@ window.checkForPlayerSummonCounters = async function(summonedCard, zone, idx, is
           eligibleTrapTarget(current,chosen.zone,chosen.idx)) {
         const spent = window.XLWDuelConsistency.takeKnownCard(hand,trap);
         if (spent) {
-          graveyard.push(spent);
           counterCards.push(structuredClone(spent));
-          logBattle(`✨ 我方發動【小陷阱】，破壞【${current.card.name}】！`);
-          void xlwShowSpellActivationOverlay(spent,"player");
-          await destroyUnit(chosen.zone,chosen.idx,"enemy",false);
-          render();
+          await xlwShowSpellActivationOverlay(spent,"player");
+          await castSpellChain(spent,async()=>{
+            const live=field[chosen.zone]?.[chosen.idx];
+            if(turn===startedTurn&&live?.card?._xlwInstanceId===chosen.instance&&eligibleTrapTarget(live,chosen.zone,chosen.idx)){
+              logBattle(`✨ 我方發動【小陷阱】，破壞【${live.card.name}】！`);
+              await destroyUnit(chosen.zone,chosen.idx,"enemy",false);
+            }
+            if(!window.XLWDuelConsistency.findKnownCard(graveyard,spent))graveyard.push(spent);
+            render();
+          });
         }
       }
     }
@@ -7937,6 +7942,8 @@ function getUnitAtk(unit, zone, lane, isBeingAttacked = false) {
       baseAtk += 1;
     }
   }
+
+  baseAtk += (unit.equipments||[]).filter(name=>name==='骨中劍').length*3;
 
   // 5. 臨時非裝備狀態魔法效果 (削弱藥水、振奮藥水、睡眠反擊拳)
   if (unit.equipments && Array.isArray(unit.equipments)) {
@@ -14084,6 +14091,7 @@ async function castSpellChain(spellCard, effectCallback) {
   if (isMultiplayer) {
     ws.send(JSON.stringify({
       action: "spell_chain_start",
+      parentSummonRequestId:window.XLW_activeIncomingSummonId||null,
       casterDefensePhase: spellChainStack[0].casterDefensePhase,
       ownerCollections: window.xlwSpellOwnerCollections?.(),
       card: spellCard
@@ -14110,7 +14118,7 @@ async function castSpellChain(spellCard, effectCallback) {
 
   if (response && response.countered) {
     await window.xlwCheckGoatMaskSpellCountered?.(spellCard, true);
-    if(isMultiplayer)sendFullGameStateToOpponent(false);
+    if(isMultiplayer&&!window.XLW_activeIncomingSummonId&&!window.XLW_pendingSummonCounterResolve)sendFullGameStateToOpponent(false);
     clearModes();
     render();
     return false;
@@ -14123,7 +14131,7 @@ async function castSpellChain(spellCard, effectCallback) {
     await effectCallback();
   }
   await window.xlwCheckMalwareBorgDestruction?.();
-  if(isMultiplayer)sendFullGameStateToOpponent(false);
+  if(isMultiplayer&&!window.XLW_activeIncomingSummonId&&!window.XLW_pendingSummonCounterResolve)sendFullGameStateToOpponent(false);
   clearModes();render();
   return true;
 }
@@ -14187,6 +14195,33 @@ async function xlwEquipArmorSword(spellCard) {
     renderScore();
   }
   render();
+}
+
+function xlwBoneSwordTargets(){
+  return ['player_front','player_back'].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>
+    unit?.card&&(unit.card.faction==='骷髏人'||unit.card.deck==='骷髏人'||unit.card.race==='骷髏人'||unit.card.id?.includes('SKT'))?[{zone,idx,unit}]:[]));
+}
+async function xlwResolveBoneSword(spellCard){
+  const startedTurn=turn;
+  const pickTarget=async(message)=>{
+    const targets=xlwBoneSwordTargets();
+    targets.forEach(t=>{window.XLWDuelConsistency.identify([t.unit.card]);t.instance=t.unit.card._xlwInstanceId;});
+    const pick=await showXLWChoiceModal('骨中劍',message,targets.map((t,value)=>({text:t.unit.card.name,card:t.unit.card,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true});
+    if(!Number.isInteger(pick))return null;
+    const selected=targets[pick],live=selected&&field[selected.zone]?.[selected.idx];
+    return turn===startedTurn&&selected&&live?.card?._xlwInstanceId===selected.instance&&xlwBoneSwordTargets().some(t=>t.unit===live)?{...selected,unit:live}:null;
+  };
+  const cost=await pickTarget('先點選要破壞的我方骷髏人單位。');
+  if(cost&&await destroyUnit(cost.zone,cost.idx,'player',false)){
+    const target=xlwBoneSwordTargets().length?await pickTarget('破壞成功：點選獲得永久 +3 攻擊力的我方骷髏人單位。'):null;
+    if(target){
+      (target.unit.equipments ||= []).push(spellCard.name);
+      xlwLogSharedCardEffect('骨中劍',`【${target.unit.card.name}】永久 +3 攻擊力。`,true);
+      render();return true;
+    }
+  }
+  if(!window.XLWDuelConsistency.findKnownCard(graveyard,spellCard))graveyard.push(spellCard);
+  render();return false;
 }
 
 async function xlwResolveSoftClocks() {
@@ -15448,6 +15483,14 @@ async function castSpell(handIndex) {
       graveyard.push(spellCard);
       render();
     });
+
+  // C-SKT-0066 骨中劍：主要／防守階段，破壞成功才賦予永久攻擊力。
+  } else if(card.id==='C-SKT-0066'||card.name==='骨中劍'){
+    if(!xlwBoneSwordTargets().length){setStatus('骨中劍需要我方場上有骷髏人單位。');return;}
+    const spellCard=hand.splice(handIndex,1)[0];
+    await xlwShowSpellActivationOverlay(spellCard,'player');
+    await castSpellChain(spellCard,()=>xlwResolveBoneSword(spellCard));
+    return;
 
   // 18. SR-SKT-0063 無頭騎士的頭
   } else if (card.id === "SR-SKT-0063" || card.name?.includes("無頭騎士的頭")) {
@@ -50184,6 +50227,8 @@ function setupWebSocketEvents() {
         (action === "goat_traveler_placement" && window.XLW_DEFENSE_RULE.resolving) ||
         (action === 'samurai_recover_result' && window.XLW_samuraiRecoveryWaiters?.has(data.requestId)) ||
         (action === "counter_summon_response" && window.XLW_pendingSummonCounterResolve) ||
+        (action === "spell_chain_start" && data.parentSummonRequestId &&
+          data.parentSummonRequestId === window.XLW_pendingSummonRequestId) ||
         (action === "summon" && data.parentSummonRequestId &&
           data.parentSummonRequestId === window.XLW_pendingSummonRequestId) ||
         (action === "sync_game_state" && data.summonRequestId &&
@@ -53919,7 +53964,7 @@ async function aiRespondToSpellChain() {
     const cid = c.id || "";
     return name.includes("魔法炸彈客") || /(?:^|-)NMS-0025(?:-|$)/.test(cid) || ["NEU-0025", "SSR-NMG-0025-特殊"].includes(cid);
   });
-  const isAITurnForChain = !isMyTurn && (spellChainStack.length > 0 && spellChainStack[0].owner === "opponent");
+  const isAITurnForChain = !isMyTurn;
   const counterCard = aiHand.find(c => {
     if (!c) return false;
     const name = c.name || "";
@@ -54047,7 +54092,7 @@ function promptNextChainAction() {
                            (lastItem.card.id && lastItem.card.id.includes("NMS-0025"));
     const lastItemCard = lastItem ? lastItem.card : null;
     const lastItemMana = lastItemCard ? Number(lastItemCard.mana || 0) : 0;
-    const isPlayerTurnForChain = isMyTurn && (spellChainStack.length > 0 && spellChainStack[0].owner === "me");
+    const isPlayerTurnForChain = isMyTurn;
     const counterCards = isLastItemUnit ? [] : hand.filter(c => {
       if (!c) return false;
       const name = c.name || "";
@@ -54530,7 +54575,7 @@ function resolveLocalSpellChain() {
 
     spellChainStack = [];
     render();
-    if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN) {
+    if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN && !window.XLW_activeIncomingSummonId && !window.XLW_pendingSummonCounterResolve) {
       sendFullGameStateToOpponent();
     }
   } catch (err) {

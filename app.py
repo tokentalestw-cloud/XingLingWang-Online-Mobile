@@ -674,6 +674,7 @@ TRAVELER_TOKEN_IDS = {
 
 
 EWD_CARD_ALIASES = {
+    "R-0RC-0044": "R-ORC-0044",
     "EWD-0056": "C-EWD-0056",
     "EWD-0057": "C-EWD-0057",
     "EWD-0023": "R-EWD-0023",
@@ -1030,6 +1031,7 @@ def save_deck(data: DeckSaveSchema, request: Request):
     cleaned_ids = []
     deck_name = data.deck_name
     for cid in data.card_ids:
+        cid = EWD_CARD_ALIASES.get(cid, cid)
         card_obj = card_map.get(cid)
         if not card_obj:
             continue
@@ -1096,6 +1098,7 @@ def save_deck(data: DeckSaveSchema, request: Request):
     if data.extra_card_ids is not None:
         cleaned_extra_ids = []
         for cid in data.extra_card_ids:
+            cid = EWD_CARD_ALIASES.get(cid, cid)
             card_obj = card_map.get(cid)
             if not card_obj:
                 continue

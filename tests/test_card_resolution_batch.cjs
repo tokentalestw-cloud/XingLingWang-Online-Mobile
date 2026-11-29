@@ -1824,3 +1824,7 @@ test("Main-phase equipment remains playable while its owner is declaring attacks
   c.isMyTurn = true;
   assert.equal(c.window.xlwCanPlayHandCard({id: "ART-0020", name: "星空", type: "magic"}, 0), false);
 });
+
+for(const own of [true,false])test(`Spell Protection can respond to a rival Small Trap exactly during its owner's turn: ${own}`,()=>{
+ const {c,item,button}=counterPromptFixture();c.isMyTurn=own;item.card={id:'R-NMG-0018',name:'小陷阱',type:'magic',mana:2};c.hand.push({id:'SSR-NMG-0019',name:'法術保護',type:'magic'});c.promptNextChainAction();assert.equal(!!button('法術保護'),own);
+});

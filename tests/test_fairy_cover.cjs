@@ -57,7 +57,7 @@ test("Small Trap prompts after two summons and compares original attack", async 
   let prompts = 0;
   const ctx = vm.createContext({
     field, hand, graveyard, turn: 3, window: {XLW_enemySummonCountThisTurn: 1},
-    structuredClone, isUnitMagicImmune: () => false, xlwShowSpellActivationOverlay: async () => {},
+    structuredClone, isUnitMagicImmune: () => false, xlwShowSpellActivationOverlay: async () => {}, castSpellChain: async(_,apply)=>apply(),
     showXLWConfirm: async () => { throw new Error("No redundant confirmation"); },
     showXLWChoiceModal: async (_, __, options) => {
       prompts++;

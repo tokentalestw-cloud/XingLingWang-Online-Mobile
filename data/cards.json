@@ -35901,7 +35901,7 @@
     "image": "/static/card_images/sssr_nmg_0039.jpeg",
     "original_file": "中立單位/IMG_5677.JPG",
     "deck_eligible": true,
-    "mana": 0,
+    "mana": 1,
     "usable_phases": [
       "Enemy Phase"
     ],
@@ -38761,5 +38761,30 @@
     "usable_phases": [],
     "trigger_condition": "",
     "art_subtype": "遺骸，機械"
+  },
+  {
+    "id": "C-SKT-0066",
+    "name": "骨中劍",
+    "deck": "骷髏人",
+    "type": "magic",
+    "faction": "骷髏人",
+    "race": "骷髏人",
+    "attack": "0",
+    "score": 0,
+    "tribute": 0,
+    "keywords": [
+      "永久"
+    ],
+    "effect_text": "使你場上1個骷髏人單位被破壞，若成功則使你場上1個骷髏人單位+3攻擊力。",
+    "image": "/static/card_images/c_skt_0066.jpeg",
+    "original_file": "骷髏人/SKT0066_骨中劍.jpg",
+    "deck_eligible": true,
+    "mana": 1,
+    "usable_phases": [
+      "Main Phase",
+      "Defense Phase"
+    ],
+    "trigger_condition": "",
+    "art_subtype": "永久"
   }
 ]

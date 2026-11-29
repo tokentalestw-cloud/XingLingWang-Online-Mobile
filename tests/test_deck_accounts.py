@@ -46,3 +46,23 @@ class PersonalDeckTests(TestCase):
         with self.assertRaises(HTTPException) as err:
             app.delete_deck(app.DeckDeleteSchema(deck_name="中立單位"), request)
         self.assertEqual(err.exception.status_code, 401)
+
+    def test_legacy_orc_hat_loads_and_saves_twenty_cards_at_fifteen_mana(self):
+        ids = ["SR-ORC-0074", "C-ORC-0073", "C-ORC-0071", "ASSR-ORC-0070", "SR-ORC-0069", "SR-ORC-0065", "SSR-ORC-0057", "R-ORC-0015", "R-ORC-0040", "SR-ORC-0043", "R-0RC-0044", "R-ORC-0051", "R-ORC-0056", "SSR-ORC-0064", "R-NMG-0005", "SSSR-NMS-0025", "R-NMG-0031", "SSSR-NMG-0039", "SSR-NMG-0019", "R-ORC-0072"]
+        name = "獸人_第七彈"
+        decks = {name: ids.copy(), name + "_extra": ["R-ORC-0054"] * 3 + ["SSSR-NMS-0064"] * 3}
+        @contextmanager
+        def store(owner, *, write=False):
+            self.assertEqual(owner, "SF")
+            yield decks
+        request = Request({"type": "http", "method": "GET", "headers": []})
+        with patch.object(deck_accounts, "account", return_value="SF"), patch.object(deck_accounts, "require_account", return_value="SF"), patch.object(deck_accounts, "deck_store", store):
+            loaded = app.get_decks(request, personal=True)[name]
+            self.assertEqual(len(loaded), 20)
+            self.assertIn("R-ORC-0044", loaded)
+            self.assertNotIn("R-0RC-0044", loaded)
+            app.save_deck(app.DeckSaveSchema(deck_name=name, card_ids=ids, extra_card_ids=decks[name + "_extra"]), request)
+            self.assertEqual(decks[name], loaded)
+            import json
+            cards = {card["id"]: card for card in json.loads((app.BASE / "data/cards.json").read_text(encoding="utf-8"))}
+            self.assertEqual(sum(cards[cid].get("mana") or 0 for cid in decks[name]), 15)
