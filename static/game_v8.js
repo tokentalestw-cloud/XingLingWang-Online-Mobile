@@ -941,7 +941,7 @@ window.isAffectedByRottenGod = isAffectedByRottenGod;
 window.xlwIsOrcHound = card => Boolean(card && (card.id?.includes("ORC-0073") || card.name?.includes("獸人獵犬")));
 window.xlwOrcHoundTarget = (zone, idx) => {
   const opponent = zone.startsWith("player_") ? "enemy_" : "player_";
-  return field[opponent + "front"]?.[idx] || field[opponent + "back"]?.[idx] || null;
+  return zone.endsWith('_front') ? (field[opponent + "front"]?.[idx] || null) : null;
 };
 
 function isUnitConfined(zone, idx) {
@@ -951,12 +951,9 @@ function isUnitConfined(zone, idx) {
   if (slot.confined || xlwHasAngelSeason(zone, 4)) return true;
   if (slot.card?.id === "C-EVL-0058" && !window.isUnitSilenced(slot, zone, idx)) return true;
   const houndSide = zone.startsWith("player_") ? "enemy_" : "player_";
-  if (["front", "back"].some(row => {
-    const sourceZone = houndSide + row;
-    const source = field[sourceZone]?.[idx];
-    return window.xlwIsOrcHound?.(source?.card) && !window.isUnitSilenced(source, sourceZone, idx) &&
-      window.xlwOrcHoundTarget(sourceZone, idx) === slot;
-  })) return true;
+  const houndZone=houndSide+'front',hound=field[houndZone]?.[idx];
+  if(zone.endsWith('_front')&&window.xlwIsOrcHound?.(hound?.card)&&
+    !window.isUnitSilenced(hound,houndZone,idx)&&window.xlwOrcHoundTarget(houndZone,idx)===slot)return true;
 
   const c = slot.card;
   if (!c) return false;
@@ -2681,7 +2678,7 @@ async function checkMulliganCompletion() {
       window.xlwShowPhaseBanner("請點選牌組抽牌", "#facc15");
       setStatus("對決開始！第 1 回合為我方回合，請點選右下角【我方牌庫】進行抽牌！");
     } else {
-      isMyTurn = false;
+      window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
       phase = "召喚階段";
       window.xlwShowPhaseBanner("召喚階段", "#4ade80");
       setStatus("對決開始！第 1 回合為對手回合，等待對手行動...");
@@ -10284,7 +10281,8 @@ function xlwRestoreTrophies(incoming, peer) {
 }
 
 async function xlwResolveTrophyAttack(attacker, zone, lane) {
-  const trophy = window.xlwTrophyAt(lane);
+  if(!attacker)return;
+  let trophy = window.xlwTrophyAt(lane);
   const attack = Number(getUnitAtk(attacker, zone, lane)) || 0;
   window.XLWBattleFlow?.settle(attacker, zone, lane, turn);
   if (!trophy || trophy.id !== attacker.trophyTargetId) {
@@ -10294,20 +10292,47 @@ async function xlwResolveTrophyAttack(attacker, zone, lane) {
   }
   const isPlayer = zone.startsWith("player_");
   await showCombatNumberAnimation(zone, lane, TROPHY_ZONE, lane, attack, TROPHY_ATTACK);
+  const latest=window.xlwStarLineTrophies[lane];
+  if(!latest||latest.id!==trophy.id)return;
+  trophy=latest;
+  const role=typeof player_role==='string'?player_role:'player1';
+  const holder=isPlayer?role:(role==='player1'?'player2':'player1');
+  const strikeKey=[turn,holder,zone.split('_')[1],lane,attacker.card?._xlwInstanceId||attacker.card?.id,attacker.summonedTurn,attacker.trophyAttackId||'declared'].join(':');
+  const strikes=trophy.resolvedStrikes ||= [];
+  const alreadyResolved=strikes.includes(strikeKey);
   const damage = Math.max(0, attack);
-  trophy.irrigation = Math.max(0, trophy.irrigation - damage);
-  logBattle(`【紅星獎盃】灌溉 -${damage}，剩餘 ${trophy.irrigation}。`);
-  if (!trophy.irrigation) {
+  if(!alreadyResolved){
+    strikes.push(strikeKey);if(strikes.length>128)strikes.shift();
+    trophy.irrigation = Math.max(0, trophy.irrigation - damage);
+    logBattle(`【紅星獎盃】灌溉 -${damage}，剩餘 ${trophy.irrigation}。`);
+  }
+  if (!alreadyResolved&&!trophy.irrigation) {
     const pile = trophy.owner === "player" ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard);
     pile.push(trophy.card);
     if (isPlayer) playerBonusScore += 15;
     else enemyBonusScore += 15;
     logBattle(`【紅星獎盃】被破壞，${isPlayer ? "我方" : "對手"}獎勵 +15★！`);
   }
-  if (attack < TROPHY_ATTACK && !window.xlwUnitHasRanged(attacker, zone, lane)) {
-    await destroyUnit(zone, lane, isPlayer ? "player" : "enemy", false, true);
+  if (attack < TROPHY_ATTACK) {
+    if(typeof field==='undefined'||field[zone]?.[lane]===attacker)await destroyUnit(zone, lane, isPlayer ? "player" : "enemy", false, true);
   } else {
-    await window.xlwHandleUnitTappedTriggers(attacker, zone, lane);
+    if(window.checkUnitHasPiercing?.(attacker,zone,lane)&&field[zone]?.[lane]===attacker){
+      const opposing=isPlayer?'enemy_':'player_';
+      for(const row of ['front','back']){
+        if(field[zone]?.[lane]!==attacker)break;
+        const defZone=opposing+row,defender=field[defZone]?.[lane];
+        if(!defender)continue;
+        const proceed=await window.xlwBattleRuleChoice(zone,lane,defZone,lane,'trophy-pierce-'+row,
+          '紅星獎盃：貫穿接續',`是否繼續進攻同戰線${row==='front'?'前排':'後排'}的【${defender.card.name}】？`,
+          [{text:'繼續進攻',value:true},{text:'停止進攻',value:false}]);
+        if(proceed!==true||field[zone]?.[lane]!==attacker)break;
+        if(field[defZone]?.[lane]!==defender)break;
+        const outcome={};
+        await resolveUnitCombat(zone,lane,defZone,lane,isPlayer?'enemy':'player',{piercingFollowup:true,outcome});
+        if(!outcome.attackerSuccess)break;
+      }
+    }
+    if(typeof field==='undefined'||field[zone]?.[lane]===attacker)await window.xlwHandleUnitTappedTriggers(attacker,zone,lane);
   }
   render();
 }
@@ -14141,7 +14166,10 @@ function xlwIsOrcCamp(card) {
   return Boolean(card && (card.id?.includes("ORC-0065") || card.name?.includes("獸人傭兵營")));
 }
 
+window.xlwExpireOrcCampDiscount = function(){window.XLW_orcTributeDiscount=0;window.XLW_orcTributeDiscountTurn=null;};
+
 async function xlwActivateOrcCamp(card) {
+  if(!isMyTurn||phase!=="召喚階段"){setStatus("獸人傭兵營只能在我方召喚階段支付獎勵發動。");return;}
   if (xlwRequireSpellCompletion()) return;
   if (playerBonusScore < 1) {
     setStatus("【獸人傭兵營】需要至少 1 點獎勵。");
@@ -27648,6 +27676,7 @@ async function changeActionPhase(targetPhase, options = {}) {
   }
 
   clearModes();
+  if(phase==="召喚階段"&&targetPhase!==phase)window.xlwExpireOrcCampDiscount?.();
   phase = targetPhase;
   
   if (phase === "戰術佈陣") {
@@ -28443,6 +28472,7 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
     unit.attacking = true;
     unit.target = { zone: targetZone, idx };
     unit.trophyTargetId = targetsTrophy ? trophy.id : null;
+    unit.trophyAttackId = targetsTrophy ? crypto.randomUUID() : null;
     unit.tapped = true;
     await xlwOnPlayerUnitTapped(zone, idx);
     window.XLW_DEFENSE_RULE.enemyNeedsDefense = true;
@@ -28550,7 +28580,7 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
         attIdx: idx,
         targetZone: targetZone,
         targetIdx: idx,
-        trophyTargetId: unit.trophyTargetId
+        trophyTargetId: unit.trophyTargetId, trophyAttackId:unit.trophyAttackId
       }));
     }
     await window.xlwResolveSavageAttack?.(unit, zone, idx);
@@ -28589,7 +28619,7 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
               tapped: true,
               attacking: true,
               target: { zone: targetZone, idx: idx },
-              trophyTargetId: unit.trophyTargetId,
+              trophyTargetId: unit.trophyTargetId, trophyAttackId:unit.trophyAttackId,
               summonedTurn: turn,
               summonedZone: zone
             };
@@ -31485,6 +31515,7 @@ function isUnitIndestructible(unit, zone, idx, isCombatDestruction = false) {
 
 function isUnitMagicImmune(unit, zone, idx, spellCard = null) {
   if (!unit) return false;
+  if(zone==='star_trophy'||window.xlwStarLineTrophies?.some(t=>t?.irrigation>0&&(t===unit||t.card===(unit.card||unit))))return true;
   const c = unit.card || unit;
 
   // 🛡️ 祝福勇者 (R-BRV-0058): 敵方魔法抗性
@@ -39105,6 +39136,7 @@ async function runEnemyTurn() {
               enemyAttacker.attacking = true;
               enemyAttacker.target = {zone: TROPHY_ZONE, idx: i};
               enemyAttacker.trophyTargetId = trophy.id;
+              enemyAttacker.trophyAttackId = crypto.randomUUID();
               opponentAttackCount++;
               logBattle(`對手宣告進攻星星戰線 ${i + 1} 的紅星獎盃。`);
               continue;
@@ -39186,7 +39218,7 @@ async function runEnemyTurn() {
       } else {
         // ★ 選擇「戰術佈陣」：移動單位，並且仍然可以召喚一個不需要獻祭 (0-tribute) 的單位！
         window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
-        phase = "戰術佈陣";
+        window.xlwExpireOrcCampDiscount?.(); phase = "戰術佈陣";
         window.xlwShowPhaseBanner("戰術佈陣", "#a855f7");
         setStatus(`對手回合：${enemyDeckName} 選擇進行戰術佈陣...`);
         render();
@@ -39334,6 +39366,7 @@ async function runEnemyTurn() {
                 enemyAttacker.attacking = true;
                 enemyAttacker.target = {zone: TROPHY_ZONE, idx: i};
                 enemyAttacker.trophyTargetId = trophy.id;
+              enemyAttacker.trophyAttackId = crypto.randomUUID();
                 postTacticalAttackCount++;
                 logBattle(`對手宣告進攻星星戰線 ${i + 1} 的紅星獎盃。`);
                 continue;
@@ -39496,7 +39529,7 @@ async function endPlayerTurnAndRunEnemy() {
       (field[z] || []).some(u => u && (u.attacking || u.target))
     );
     if (!hasAttackingUnit && typeof tacticalSummonUsed !== "undefined" && !tacticalSummonUsed && turn !== 1 && !(countdownActive && typeof countdownRemaining !== "undefined" && countdownRemaining === 1)) {
-      phase = "戰術佈陣";
+      window.xlwExpireOrcCampDiscount?.(); phase = "戰術佈陣";
       const blocked = await xlwEnforceForcedSummonRule("戰術佈陣", "結束回合");
       if (blocked) {
         revertButtonState();
@@ -39966,7 +39999,7 @@ async function endPlayerTurnAndRunEnemy() {
 
     if (isGameOverFlag && !window.XLW_isPuzzleMode) return;
     
-    isMyTurn = false;
+    window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
     phase = "抽牌階段";
     turn++; // 保持雙方視覺回合數一致
     window.XLW_enemyNeedsToDraw = true;
@@ -39982,7 +40015,7 @@ async function endPlayerTurnAndRunEnemy() {
     render();
   } else {
     // 進入對手回合
-    isMyTurn = false; // Fix: Set to false before AI turn
+    window.xlwExpireOrcCampDiscount?.(); isMyTurn = false; // Fix: Set to false before AI turn
     await runEnemyTurn();
 
     // 檢查倒數階段
@@ -47143,7 +47176,11 @@ function renderBattleLine() {
       marker.title = "紅星獎盃";
       marker.setAttribute("aria-label", `紅星獎盃，攻擊力 6，灌溉值 ${trophy.irrigation}`);
       marker.innerHTML = `<span class="xlw-trophy-art" aria-hidden="true"></span><span class="xlw-trophy-stats"><span>⚔ 6</span><span class="xlw-trophy-water">💧 ${trophy.irrigation}</span></span>`;
-      marker.onclick = () => showModal(trophy.card);
+      marker.onclick = event => {
+        event.stopPropagation();
+        if(window.XLW_equipSpellCard){setStatus('紅星獎盃不能附加任何魔法卡，請選擇其他合法單位。');return;}
+        showModal(trophy.card);
+      };
       cell.appendChild(marker);
       return;
     }
@@ -49391,6 +49428,7 @@ function setupWebSocketEvents() {
         attacker.tapped = true;
         window.XLW_DEFENSE_RULE.playerNeedsDefense = true; // 我方防守階段標記
         attacker.trophyTargetId = trophyTarget || null;
+        attacker.trophyAttackId = trophyTarget ? (data.trophyAttackId || null) : null;
         const defender = field[targetZone]?.[targetIdx];
         if (trophyTarget) {
           logBattle(`對手宣告進攻星星戰線 ${targetIdx + 1} 的紅星獎盃。`);
@@ -49906,7 +49944,7 @@ function setupWebSocketEvents() {
       xlwCleanExpiredTempEquips(turn);
 
       // 換到我方回合
-      isMyTurn = true;
+      window.xlwExpireOrcCampDiscount?.(); isMyTurn = true;
       turn = data.next_turn;
       window.XLW_turnSneakCount = 0;
       window.XLW_meowToyShopUsedThisTurn = false;
@@ -60068,7 +60106,7 @@ window.XLW_Tutorial = {
       else if (actionType === "click_first_turn_end") {
         $("cardModal")?.classList.remove("show");
         logBattle("—— 我方第一回合結束（先攻第一回合跳過戰術階段）——");
-        isMyTurn = false;
+        window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
         phase = "抽牌階段";
         setStatus("對手回合：對手進行抽牌階段與防守階段...");
         if (window.XLW_ENEMY && window.XLW_ENEMY.hand) {
@@ -60109,7 +60147,7 @@ window.XLW_Tutorial = {
         await sleep(700);
 
         // 對手戰術階段：選擇「戰術佈陣」召喚第 2 個單位
-        phase = "戰術佈陣";
+        window.xlwExpireOrcCampDiscount?.(); phase = "戰術佈陣";
         setStatus("對手戰術階段：對手選擇「戰術佈陣」，額外召喚第 2 個單位！");
         render();
         await window.xlwShowPhaseBanner("對手戰術佈陣", "#3b82f6");
@@ -60257,7 +60295,7 @@ window.XLW_Tutorial = {
       else if (actionType === "click_end_turn") {
         $("cardModal")?.classList.remove("show");
         // 1. 輪到對手回合：抽牌並進入對手防守階段，我方寶寶獸人打倒對手創世老人
-        isMyTurn = false;
+        window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
         if (window.XLW_ENEMY && window.XLW_ENEMY.hand) {
           window.XLW_ENEMY.hand.push({ name: "手牌" }, { name: "手牌" });
         }
@@ -60439,7 +60477,7 @@ window.xlwStartOnlineGuest = function(roomId, playerId) {
   const deckSelect = document.getElementById("deckSelect");
   const deckName = deckSelect ? deckSelect.value : "";
   isMultiplayer = true;
-  isMyTurn = false;
+  window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
   room_id = roomId;
   player_id = playerId;
   player_role = "player2";

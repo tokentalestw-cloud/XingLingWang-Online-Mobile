@@ -23,13 +23,13 @@ test("a trophy uses attack 6, loses irrigation, and pays only the finishing side
   vm.runInNewContext(source.slice(start, source.indexOf("// 主要階段開始時效果 (PG2", start)), g);
   const trophy = {id:"alpha", owner:"player", irrigation:15, placedTurn:3, card:{id:"SR-NMG-0042"}};
   g.xlwStarLineTrophies[2] = trophy;
-  const strike = (power, owner, ranged = false) => g.xlwResolveTrophyAttack({power, ranged, trophyTargetId:"alpha"}, owner + "_front", 2);
+  const strike = (power, owner, ranged = false) => g.xlwResolveTrophyAttack({power, ranged, card:{_xlwInstanceId:owner+'-'+power}, trophyTargetId:"alpha"}, owner + "_front", 2);
   await strike(5, "enemy");
   assert.equal(trophy.irrigation, 10);
   assert.deepEqual(g.destroyed, ["enemy"]);
   await strike(4, "player", true);
   assert.equal(trophy.irrigation, 6);
-  assert.deepEqual(g.destroyed, ["enemy"]);
+  assert.deepEqual(g.destroyed, ["enemy","player"]);
   await strike(6, "enemy");
   assert.equal(g.xlwTrophyAt(2), null);
   assert.equal(g.enemyBonusScore, 15);

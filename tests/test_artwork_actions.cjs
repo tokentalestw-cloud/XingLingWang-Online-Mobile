@@ -120,4 +120,10 @@ test("Mercenary Camp pays bonus for an Orc-only discount in the current summon p
   assert.equal(context.getCardTributeCost({id: "VLG-0001", tribute: 3}), 3);
   context.phase = "戰術佈陣";
   assert.equal(context.getCardTributeCost(orc), 3);
+  context.window.xlwExpireOrcCampDiscount();
+  context.phase = "召喚階段";
+  assert.equal(context.getCardTributeCost(orc), 3);
+  await context.xlwActivateOrcCamp(camp);
+  assert.equal(context.playerBonusScore, 1);
+  assert.equal(context.getCardTributeCost(orc), 1);
 });

@@ -833,6 +833,40 @@
       box-shadow: 0 6px 20px rgba(0,0,0,0.9), 0 0 18px rgba(45, 227, 112, 0.8) !important;
     }
 
+
+    /* Compact controls preserve every action and give the card panes the remaining viewport. */
+    body {height:100dvh;min-height:0;}
+    header {flex:none;padding:4px 10px;min-height:30px;gap:8px;}
+    header h1 {flex:1;min-width:0;gap:8px;white-space:nowrap;overflow:hidden;}
+    .header-actions {flex-shrink:0;}
+    #deckAccountStatus {font-family:inherit;font-size:12px;font-weight:400;white-space:nowrap;}
+    header #deckAccountStatus {max-width:180px;overflow:hidden;text-overflow:ellipsis;}
+    .deck-controls-bar {flex:none;padding:4px 10px;gap:6px;flex-wrap:wrap;}
+    .deck-select-wrap {min-width:0;gap:6px!important;}
+    .deck-select-wrap>div {gap:4px!important;margin-left:0!important;padding-left:0!important;border-left:0!important;}
+    #deckSelect {min-width:135px!important;max-width:270px;}
+    .status-counter-box {gap:6px;flex-wrap:wrap;}
+    .main-layout {flex:1 1 0;min-height:0;height:auto!important;max-height:none!important;}
+    .panels-container,.library-panel,.deck-panel {min-height:0;}
+    .panel-header {flex:none;min-height:24px;padding:3px 8px!important;gap:5px!important;}
+    .panel-header h2 {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .library-panel>.panel-header>div {gap:4px!important;}
+    .deck-manage {position:relative;flex:none;z-index:30;}
+    .deck-manage summary {list-style:none;cursor:pointer;white-space:nowrap;}
+    .deck-manage summary::-webkit-details-marker {display:none;}
+    .deck-manage-menu {position:absolute;top:calc(100% + 5px);right:0;display:grid;gap:8px;min-width:180px;padding:12px;background:#18232c;border:1px solid #867453;border-radius:7px;box-shadow:0 8px 24px #000b;}
+    .deck-manage-menu button {min-height:34px;text-align:left;}
+    @media(max-height:500px) and (orientation:landscape){
+      header h1 {font-size:12px!important;}
+      header #deckAccountStatus {font-size:11px;max-width:130px;}
+      .header-actions {gap:4px!important;}
+      .deck-controls-bar {padding:3px 8px!important;gap:4px!important;}
+      .deck-select-wrap {flex-wrap:nowrap!important;}
+      .deck-select-wrap label {font-size:10px!important;}
+      .status-counter-box {gap:5px;}
+      .counter-badge {padding:2px 6px!important;}
+      .panel-header h2 {font-size:11px!important;}
+    }
   </style>
 </head>
 <body>
@@ -886,8 +920,8 @@
         <select id="factionFilterSelect" class="deck-select" onchange="changeFactionFilter(this.value)">
           <!-- populated dynamically -->
         </select>
-        <button hidden id="moveUpFactionBtn" class="action-btn order-btn" onclick="moveCurrentFaction(-1)" title="將當前種族順序往上移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">⬆️ 上移</button>
-        <button hidden id="moveDownFactionBtn" class="action-btn order-btn" onclick="moveCurrentFaction(1)" title="將當前種族順序往下移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">⬇️ 下移</button>
+        <button hidden id="moveUpFactionBtn" class="action-btn order-btn" onclick="moveCurrentFaction(-1)" title="將當前種族順序往上移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">↑</button>
+        <button hidden id="moveDownFactionBtn" class="action-btn order-btn" onclick="moveCurrentFaction(1)" title="將當前種族順序往下移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">↓</button>
       </div>
 
       <div style="display: flex; align-items: center; gap: 6px; border-left: 1px solid rgba(255,255,255,0.15); padding-left: 10px; margin-left: 4px;">
@@ -895,16 +929,18 @@
         <select id="deckSelect" class="deck-select" onchange="changeSelectedDeck(this.value)" style="min-width: 170px;">
           <!-- populated dynamically -->
         </select>
-        <button id="moveUpDeckBtn" class="action-btn order-btn" onclick="moveCurrentDeck(-1)" title="將當前牌組順序往上移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">⬆️ 上移</button>
-        <button id="moveDownDeckBtn" class="action-btn order-btn" onclick="moveCurrentDeck(1)" title="將當前牌組順序往下移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">⬇️ 下移</button>
+        <button id="moveUpDeckBtn" class="action-btn order-btn" onclick="moveCurrentDeck(-1)" title="將當前牌組順序往上移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">↑</button>
+        <button id="moveDownDeckBtn" class="action-btn order-btn" onclick="moveCurrentDeck(1)" title="將當前牌組順序往下移一位" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 4px 7px; font-size: 11px; border-radius: 4px; cursor: pointer;">↓</button>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 5px; border-left: 1px solid rgba(255,255,255,0.15); padding-left: 10px; margin-left: 4px;">
-        <button class="action-btn" onclick="addPresetDeck()" style="background: linear-gradient(135deg, #23780a, #389e0d); color: white; border: none; padding: 4px 9px; font-size: 11.5px; border-radius: 4px; cursor: pointer; transition: all 0.2s;">➕ 新增</button>
+      <details class="deck-manage">
+        <summary class="top-nav-btn">管理牌組 ▾</summary>
+        <div class="deck-manage-menu">        <button class="action-btn" onclick="addPresetDeck()" style="background: linear-gradient(135deg, #23780a, #389e0d); color: white; border: none; padding: 4px 9px; font-size: 11.5px; border-radius: 4px; cursor: pointer; transition: all 0.2s;">➕ 新增</button>
         <button class="action-btn" onclick="renamePresetDeck()" style="background: linear-gradient(135deg, #096dd9, #1890ff); color: white; border: none; padding: 4px 9px; font-size: 11.5px; border-radius: 4px; cursor: pointer; transition: all 0.2s;">🏷️ 重命名</button>
         <button class="action-btn" onclick="deletePresetDeck()" style="background: linear-gradient(135deg, #ad2102, #cf1322); color: white; border: none; padding: 4px 9px; font-size: 11.5px; border-radius: 4px; cursor: pointer; transition: all 0.2s;">🗑️ 刪除</button>
         <button class="action-btn" onclick="openDeckListModal()" style="background: linear-gradient(135deg, #722ed1, #9254de); color: white; border: none; padding: 4px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer; box-shadow: 0 0 10px rgba(114,46,209,0.3); transition: all 0.2s;">📋 牌組清單 / 排序</button>
-      </div>
+        </div>
+      </details>
     </div>
 
     <div class="status-counter-box">
@@ -1614,8 +1650,8 @@
             ${customDecksCount} 組自訂牌組
           </td>
           <td style="text-align: center;">
-            <button class="action-btn order-btn" onclick="moveFaction('${fac}', -1)" ${isFirst ? 'disabled' : ''} title="種族上移" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 3px 9px; font-size: 12px; border-radius: 4px; cursor: pointer; margin-right: 4px;">⬆️ 上移</button>
-            <button class="action-btn order-btn" onclick="moveFaction('${fac}', 1)" ${isLast ? 'disabled' : ''} title="種族下移" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 3px 9px; font-size: 12px; border-radius: 4px; cursor: pointer;">⬇️ 下移</button>
+            <button class="action-btn order-btn" onclick="moveFaction('${fac}', -1)" ${isFirst ? 'disabled' : ''} title="種族上移" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 3px 9px; font-size: 12px; border-radius: 4px; cursor: pointer; margin-right: 4px;">↑</button>
+            <button class="action-btn order-btn" onclick="moveFaction('${fac}', 1)" ${isLast ? 'disabled' : ''} title="種族下移" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #ffd76a; padding: 3px 9px; font-size: 12px; border-radius: 4px; cursor: pointer;">↓</button>
           </td>
           <td style="text-align: center;">
             <button class="action-btn" onclick="filterDecksByFactionFromModal('${fac}')" style="background: linear-gradient(135deg, #1890ff, #096dd9); color: #fff; border: none; padding: 3px 10px; font-size: 11.5px; border-radius: 4px; cursor: pointer;">🔍 查看牌組</button>
@@ -2163,7 +2199,8 @@
     const accountStatus = document.getElementById("deckAccountStatus");
     function showDeckAccount(account) {
       const canEdit = Boolean(account.local || account.name);
-      document.getElementById("deckAccountPanel").style.display = account.local ? "none" : "";
+      document.getElementById("deckAccountPanel").style.display = canEdit ? "none" : "";
+      (canEdit ? document.querySelector('header h1') : document.getElementById('deckAccountPanel')).appendChild(accountStatus);
       activeDeckAccount = account.name || "";
       loginForm.hidden = Boolean(account.name);
       loginForm.style.display = account.name ? "none" : "flex";
@@ -2196,6 +2233,10 @@
         button.disabled = false;
       }
     });
+    document.addEventListener('click',event=>{
+      for(const menu of document.querySelectorAll('.deck-manage[open]'))if(!menu.contains(event.target)||event.target.closest('.deck-manage-menu button'))menu.open=false;
+    });
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('.deck-manage[open]').forEach(menu=>menu.open=false);});
     const passwordDialog = document.getElementById("deckPasswordDialog");
     const passwordForm = document.getElementById("deckPasswordForm");
     const passwordStatus = document.getElementById("deckPasswordStatus");
