@@ -11633,6 +11633,30 @@ window.xlwResolveSavageAfterDestruction = async function(destroyedUnit, zone) {
   }
 };
 
+// Both human seats choose destruction targets; validate the physical card again after the reply.
+window.xlwResolveSkullDestruction = async function(sourceUnit,sourceZone,isPlayer,reason) {
+  const opposing=isPlayer?'enemy_':'player_';
+  const targets=['front','back'].flatMap(row=>{
+    const zone=opposing+row;
+    return (field[zone]||[]).flatMap((unit,idx)=>{
+      if(!unit?.card||window.isUnitEffectImmune(unit,zone,idx))return [];
+      window.XLWDuelConsistency.identify([unit.card]);
+      return [{zone,idx,instance:unit.card._xlwInstanceId,card:unit.card}];
+    });
+  });
+  if(!targets.length)return false;
+  window.XLWDuelConsistency.identify([sourceUnit.card]);
+  const visit=sourceUnit.card._xlwSkullTargetVisit=(Number(sourceUnit.card._xlwSkullTargetVisit)||0)+1;
+  const picked=await window.xlwChooseFactionAction(isPlayer,xlwFactionDecisionKey(sourceUnit,sourceZone,reason,visit),
+    `【${sourceUnit.card.name}】破壞目標`,'點選要破壞的敵方單位。',
+    targets.map((target,value)=>({text:target.card.name,card:target.card,value,boardTarget:{zone:target.zone,idx:target.idx}})),
+    {boardOnly:true,forceChoice:true});
+  const target=targets[picked],live=target&&field[target.zone]?.[target.idx];
+  if(!target||!live?.card||live.card._xlwInstanceId!==target.instance||window.isUnitEffectImmune(live,target.zone,target.idx))return false;
+  await destroyUnit(target.zone,target.idx,isPlayer?'enemy':'player',false);
+  return true;
+};
+
 window.xlwResolvePG2Destruction = async function(destroyedUnit, zone, idx, owner, isCombat) {
   if (!destroyedUnit || !destroyedUnit.card) return;
   const card = destroyedUnit.card;
@@ -11675,21 +11699,7 @@ window.xlwResolvePG2Destruction = async function(destroyedUnit, zone, idx, owner
   // B. R-SKT-0065 靈爆骷
   if (card.id === "R-SKT-0065" || card.name?.includes("靈爆骷")) {
     logBattle("💀💥【靈爆骷】怨念索命：此單位被破壞，帶走敵方 1 個單位！");
-    const oppTargets = [];
-    for (const oz of [oppSide + "front", oppSide + "back"]) {
-      (field[oz] || []).forEach((u, i) => {
-        if (u && !window.isUnitEffectImmune(u, oz, i)) oppTargets.push({ zone: oz, idx: i, name: u.card.name });
-      });
-    }
-    if (oppTargets.length > 0) {
-      let chosen = oppTargets[0];
-      if (isPlayerUnit) {
-        const choices = oppTargets.map((t, idx) => ({ text: `${t.name} (${t.zone.includes("front") ? "前排" : "後排"}${t.idx + 1})`, value: idx }));
-        const pick = await showXLWChoiceModal("【靈爆骷】索命目標", "請選擇被靈報破壞的敵方單位：", choices);
-        if (pick !== null && pick !== undefined) chosen = oppTargets[pick];
-      }
-      await destroyUnit(chosen.zone, chosen.idx, isPlayerUnit ? "enemy" : "player", false);
-    }
+    await window.xlwResolveSkullDestruction(destroyedUnit,zone,isPlayerUnit,'soul-skull-destruction');
   }
 
   // C. C-SKT-0064 靈骷召喚師
@@ -15472,15 +15482,7 @@ async function castSpell(handIndex) {
       const hasNoheadOnField = ["player_front", "player_back"].some(z => (field[z] || []).some(u => u && (u.card.id === "SSR-SKT-0062" || u.card.name?.includes("無頭騎士諾黑德"))));
       if (hasNoheadOnField) {
         logBattle("💀💥【無頭騎士的頭】回歸額外區共鳴！破壞敵方 1 個單位！");
-        const oppTargets = [];
-        for (const oz of ["enemy_front", "enemy_back"]) {
-          (field[oz] || []).forEach((u, i) => {
-            if (u && !window.isUnitEffectImmune(u, oz, i)) oppTargets.push({ zone: oz, idx: i });
-          });
-        }
-        if (oppTargets.length > 0) {
-          await destroyUnit(oppTargets[0].zone, oppTargets[0].idx, "enemy", false);
-        }
+        await window.xlwResolveSkullDestruction({card:spellCard},'player_extra',true,'head-extra-destruction');
       }
       render();
     });
