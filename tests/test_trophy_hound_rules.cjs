@@ -25,3 +25,8 @@ test('Trophy rejects attachment magic without gaining immunity to every consumab
  assert.equal(g.isUnitMagicImmune(trophy,'star_trophy',0,{name:'消耗魔法',art_subtype:'消耗'}),false);
  const shield={name:'法術保護',art_subtype:'消耗'};g.XLW_equipSpellCard=shield;assert.equal(g.isUnitMagicImmune(trophy,'star_trophy',0,shield),true);
 });
+
+test('Trophy keeps one outer combat scope through all piercing choices and releases it after an error',async()=>{
+ const attacker={card:{id:'a'},power:8,trophyTargetId:'cup'},g={structuredClone,turn:4,field:{player_front:[attacker],enemy_front:[{card:{name:'front'}}]},graveyard:[],enemyGraveyard:[],playerBonusScore:0,enemyBonusScore:0,getUnitAtk:u=>u.power,showCombatNumberAnimation:async()=>{},xlwHandleUnitTappedTriggers:async()=>{},checkUnitHasPiercing:()=>true,logBattle(){},render(){}};let scope=false,closed=0;g.XLWBattleFlow={openCombat:()=>{scope=true;return()=>{scope=false;closed++;}},settle:()=>assert.equal(scope,true)};g.xlwBattleRuleChoice=async()=>{assert.equal(scope,true);throw Error('test interruption');};g.window=g;vm.runInNewContext(source.slice(source.indexOf('const TROPHY_ATTACK'),source.indexOf('// 主要階段開始時效果 (PG2',source.indexOf('const TROPHY_ATTACK'))),g);g.xlwStarLineTrophies[0]={id:'cup',card:{id:'SR-NMG-0042'},irrigation:15,owner:'enemy'};
+ await assert.rejects(g.xlwResolveTrophyAttack(attacker,'player_front',0),/test interruption/);assert.equal(scope,false);assert.equal(closed,1);
+});

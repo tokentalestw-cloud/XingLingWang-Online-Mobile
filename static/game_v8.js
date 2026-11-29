@@ -10282,6 +10282,8 @@ function xlwRestoreTrophies(incoming, peer) {
 
 async function xlwResolveTrophyAttack(attacker, zone, lane) {
   if(!attacker)return;
+  const closeTrophyCombat=window.XLWBattleFlow?.openCombat?.(zone,lane,TROPHY_ZONE,lane)||(()=>{});
+  try {
   let trophy = window.xlwTrophyAt(lane);
   const attack = Number(getUnitAtk(attacker, zone, lane)) || 0;
   window.XLWBattleFlow?.settle(attacker, zone, lane, turn);
@@ -10335,6 +10337,7 @@ async function xlwResolveTrophyAttack(attacker, zone, lane) {
     if(typeof field==='undefined'||field[zone]?.[lane]===attacker)await window.xlwHandleUnitTappedTriggers(attacker,zone,lane);
   }
   render();
+  } finally {closeTrophyCombat();}
 }
 
 // 主要階段開始時效果 (PG2 & 點數兌換卡)
