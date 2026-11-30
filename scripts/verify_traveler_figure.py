@@ -64,6 +64,11 @@ async def run():
         for i,tab in enumerate(tabs):
             print('INITIAL',i,await tab.evaluate("JSON.stringify({phase,isMyTurn,normalSummonUsed,player:document.querySelector('#playerForest .traveler-3d-standee').hidden,enemy:document.querySelector('#enemyForest .traveler-3d-standee').hidden})"),flush=True)
         shot=await tabs[0].call('Page.captureScreenshot',format='png');Path(root.parent/'traveler-standing-desktop.png').write_bytes(base64.b64decode(shot['data']))
+        await tabs[1].evaluate('window.XLW_enemyNeedsToDraw=true;render()')
+        assert await tabs[1].evaluate("document.querySelector('#enemyForest .traveler-3d-standee').hidden")
+        await tabs[1].evaluate('window.XLW_enemyNeedsToDraw=false;render()')
+        assert await tabs[1].evaluate("!document.querySelector('#enemyForest .traveler-3d-standee').hidden")
+        print('PASS peer draw requirement hides unavailable forest figure',flush=True)
         # Big model detail, rendered with the same mesh used in the game.
         await tabs[0].evaluate("window.detail=document.createElement('canvas');detail.width=600;detail.height=900;detail.style.cssText='position:fixed;left:0;top:0;width:300px;height:450px;z-index:999999;background:#18232c';document.body.append(detail);XLWTravelerFigure.paint(detail)")
         shot=await tabs[0].call('Page.captureScreenshot',format='png');Path(root.parent/'traveler-model-detail.png').write_bytes(base64.b64decode(shot['data']));await tabs[0].evaluate('detail.remove()')

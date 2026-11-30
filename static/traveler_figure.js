@@ -79,7 +79,7 @@
   let atlasReady=false;
   if(atlas){
     atlas.onload=()=>{atlasReady=true;document.querySelectorAll('.traveler-3d-standee canvas').forEach(c=>paint(c));};
-    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v2';
+    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v3';
   }
   function paint(canvas,step=0,yaw=-.18,walking=false,forceMesh=false){
     const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d');if(!ctx)return;

@@ -40467,7 +40467,7 @@ function render() {
     const travelerState = own => ({
       started: !!window.XLW_gameInProgress, mulligan: mulliganActive,
       gameOver: isGameOverFlag, phase,
-      needsDraw: own && !!window.XLW_playerNeedsToDraw,
+      needsDraw: !!window[own ? 'XLW_playerNeedsToDraw' : 'XLW_enemyNeedsToDraw'],
       normalUsed: normalSummonUsed, tacticalUsed: tacticalSummonUsed,
       hasSpace: [own ? 'player_front' : 'enemy_front', own ? 'player_back' : 'enemy_back']
         .some(zone => field[zone]?.some(unit => !unit))
