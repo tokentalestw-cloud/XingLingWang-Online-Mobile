@@ -9275,3 +9275,16 @@ body #phaseDisplayPanelHard #phaseTextHard,
 
 #playerForest, #enemyForest { overflow:visible !important; }
 #playerForest .forest-3d-trees, #enemyForest .forest-3d-trees { overflow:hidden; border-radius:10px; }
+
+/* Board targeting stays in the command rail and never catches field taps. */
+.xlw-direct-prompt-bar.xlw-board-only {
+ left:auto!important;right:var(--xlw-notice-right,16px)!important;
+ top:var(--xlw-notice-top,110px)!important;
+ width:var(--xlw-notice-width,210px)!important;max-width:var(--xlw-notice-width,210px)!important;
+ box-sizing:border-box!important;transform:none!important;animation:none!important;
+ padding:8px 30px 8px 10px!important;pointer-events:none!important;
+}
+.xlw-board-only .xlw-direct-prompt-title {font-size:12px!important;}
+.xlw-board-only .xlw-direct-prompt-message {font-size:11px!important;}
+.xlw-board-only button {pointer-events:auto!important;}
+.xlw-board-only .xlw-direct-prompt-cancel-btn {position:absolute;top:3px;right:3px;padding:3px 6px;}

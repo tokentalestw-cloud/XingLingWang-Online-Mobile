@@ -17,6 +17,7 @@ test("Soft Clocks real choice routing allows board targets plus Finish", async (
     removeEventListener(type) { delete this[type]; }
   });
   const context = vm.createContext({window: {}, TROPHY_ZONE: "trophy", document: {
+    getElementById() { return null; },
     createElement: element, body: {appendChild(node) { attached.push(node); }},
     querySelector(selector) { if (!slots.has(selector)) slots.set(selector, element()); return slots.get(selector); }
   }});

@@ -3608,7 +3608,9 @@
     "score": 0,
     "tribute": 0,
     "keywords": [
-      "獸人"
+      "獸人",
+      "裝備",
+      "永久"
     ],
     "effect_text": "使你場上1個獸人單位被賦予敵方結束階段時，使此單位正前方的單位進攻此單位",
     "image": "/static/card_images/c_orc_0063.jpeg",

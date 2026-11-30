@@ -4039,6 +4039,47 @@ function xlwIsHappyGraveyard(card) {
   return Boolean(card && (card.id?.includes("SKT-0019") || card.name === "快樂墓園"));
 }
 
+function xlwIsTrackedOrcEquipment(card) {
+  return !!card && (['C-ORC-0063','R-ORC-0044','R-0RC-0044'].includes(card.id) || /挑釁獸人的面具|符咒獸人的符咒帽/.test(card.name||''));
+}
+function xlwAttachTrackedOrcEquipment(unit,card,isPlayer) {
+  if(!unit||!card)return false;
+  unit.equipments ||= [];
+  if(!xlwIsTrackedOrcEquipment(card)){unit.equipments.push(card.name);return true;}
+  if(!card._xlwInstanceId){
+    const identified=window.XLWDuelConsistency?.identify([card])[0];
+    card._xlwInstanceId=identified?._xlwInstanceId || globalThis.crypto?.randomUUID?.() || 'equip-'+Date.now()+'-'+Math.random();
+  }
+  const attached=unit.attachedSpells ||= [];
+  if(attached.some(c=>c._xlwInstanceId===card._xlwInstanceId))return false;
+  const grave=isPlayer?graveyard:window.XLW_ENEMY?.grave;
+  const exile=isPlayer?playerExileZone:enemyExileZone;
+  if([grave,exile].some(pile=>pile?.some(c=>c?._xlwInstanceId===card._xlwInstanceId)))return false;
+  card.originalOwner ||= isPlayer?'player':'enemy';
+  attached.push(card);unit.equipments.push(card.name);
+  return true;
+}
+function xlwTakeTrackedOrcEquipment(unit,card) {
+  const list=unit.attachedSpells||[],name=typeof card==='string'?card:card?.name;
+  const i=list.findIndex(c=>card?._xlwInstanceId ? c._xlwInstanceId===card._xlwInstanceId : c.name===name);
+  return i<0?null:list.splice(i,1)[0];
+}
+function xlwDetachTrackedOrcEquipment(unit,zone) {
+  const tracked=(unit.attachedSpells||[]).filter(xlwIsTrackedOrcEquipment);
+  unit.attachedSpells=(unit.attachedSpells||[]).filter(card=>!xlwIsTrackedOrcEquipment(card));
+  for(const card of tracked){
+    const i=(unit.equipments||[]).indexOf(card.name);if(i<0)continue;unit.equipments.splice(i,1);
+    const own=(card.originalOwner || (zone.startsWith('player_')?'player':'enemy'))==='player';
+    const grave=own?graveyard:(window.XLW_ENEMY.grave ||= enemyGraveyard);
+    if(!grave.some(c=>c===card || card._xlwInstanceId&&c?._xlwInstanceId===card._xlwInstanceId))grave.push(card);
+    if(!own)enemyGraveyard=grave;
+  }
+}
+function xlwCardGraveOwner(card,isPlayer) {
+  if(card && (['SSSR-NMS-0064','NEU-0064'].includes(card.id)||card.name==='大耳賊') && ['player','enemy'].includes(card.originalOwner))return card.originalOwner==='player';
+  return isPlayer;
+}
+
 function xlwIsFieldMagic(card) {
   return Boolean(card && ["magic", "魔法", "魔法卡", "法術"].includes(card.type) &&
     [card.art_subtype, card.magic_type].some(type => /(?:^|[\s（(、/，,])場地(?:$|魔法|[\s）)、/，,])/.test(type || "")));
@@ -4682,8 +4723,11 @@ window.xlwGetAvailableOrcEquipments = function() {
   const result=[];
   (graveyard||[]).forEach(card=>{if(window.xlwOrcEquipmentCard(card))result.push({source:'graveyard',card,name:card.name});});
   for(const zone of ['player_front','player_back']) (field[zone]||[]).forEach((unit,slotIdx)=>{
+    const tracked=[...(unit?.attachedSpells||[])];
     (unit?.equipments||[]).forEach((equipment,eqIdx)=>{
-      const card=window.xlwOrcEquipmentCard(equipment);
+      const template=window.xlwOrcEquipmentCard(equipment);
+      const at=tracked.findIndex(c=>c.name===template?.name);
+      const card=at>=0?tracked.splice(at,1)[0]:template;
       if(card&&unit.tempEquips?.[card.name]===undefined)result.push({source:'field',zone,slotIdx,eqIdx,equipment,unitCard:unit.card,card,name:card.name});
     });
   });
@@ -4722,7 +4766,7 @@ window.xlwChooseSteakEquipments = async function(spell) {
         if(item.name.includes('弓箭')){unit.atkModifier=(unit.atkModifier||0)-1;unit.hasRanged=names.some(n=>n.includes('弓箭'));}
         if(item.name.includes('符咒帽')&&!names.some(n=>/符咒帽|法術保護/.test(n)))unit.magicImmune=false;
         if(/菜刀|迴旋飛斧/.test(item.name)&&!names.some(n=>/菜刀|迴旋飛斧|肌肉魔法/.test(n)))unit.piercing=false;
-        card=structuredClone(item.card);if(!card._xlwInstanceId)card._xlwInstanceId=crypto.randomUUID();
+        card=structuredClone(window.xlwTakeTrackedOrcEquipment?.(unit,item.card)||item.card);if(!card._xlwInstanceId)card._xlwInstanceId=crypto.randomUUID();
       }
       exileCard(card,'player');logBattle(`【戰斧牛排】除外${label(item)}的【${card.name}】。`);
     }
@@ -5313,6 +5357,7 @@ window.xlwReleaseCoffin = async function(unit,zone,captured,key,choose){
 async function cleanUnitLeavingField(unit, zone, {releaseOnly = false} = {}) {
   if (!unit) return;
   if (!releaseOnly) {
+    window.xlwDetachTrackedOrcEquipment?.(unit,zone);
     unit.passengers=unit.rideCount=0;
     if(unit.fairyCopiedEffectCard)delete unit.fairyCopiedEffectCard;
     if(unit.xlwArmorBreakSwords?.length){
@@ -5500,7 +5545,7 @@ window.xlwCheckLostAxeOrcTrigger = async function(unit, zone, idx, spellCard, is
     unit.piercing = false;
   }
   
-  const graveCard = structuredClone(spellCard);
+  const graveCard = structuredClone(window.xlwTakeTrackedOrcEquipment?.(unit,spellCard)||spellCard);
   graveCard.type = "magic";
   if (isPlayer) {
     graveyard.push(graveCard);
@@ -5664,6 +5709,13 @@ function xlwGravePile(pile, isPlayer) {
     value(...cards) {
       for (const card of cards) {
         if (!xlwIsPileCard(card)) continue;
+        const holder=window.xlwCardGraveOwner?.(card,isPlayer) ?? isPlayer;
+        if(holder!==isPlayer){
+          const target=holder?graveyard:(window.XLW_ENEMY.grave ||= enemyGraveyard);
+          if(!target.some(c=>c===card||card._xlwInstanceId&&c?._xlwInstanceId===card._xlwInstanceId))Array.prototype.push.call(target,card);
+          if(!holder)enemyGraveyard=target;
+          continue;
+        }
         if (xlwHasInnateWheelEntry(card)) {
           const entry = xlwAddWheelEntry(card, isPlayer);
           if (entry && (isPlayer || !isMultiplayer)) xlwQueueWheelEntryEffect(entry, isPlayer);
@@ -17590,7 +17642,7 @@ async function castSpell(handIndex) {
       return;
     }
   } else if (card.id === "R-ORC-0044" || card.id === "R-0RC-0044" || card.id === "R-ORC-0034" || card.id === "R-ORC-0054" || card.id === "R-ORC-0056" || card.id === "SR-ORC-0043" || card.id === "R-ORC-0050" ||
-             card.id === "R-ORC--0035" || card.name?.includes("符咒帽") || card.name?.includes("菜刀") || card.name?.includes("狼牙棒") || card.name?.includes("弓箭") || card.name?.includes("戰斧牛排")) {
+             card.id === "R-ORC--0035" || card.id === "C-ORC-0063" || card.name?.includes("符咒帽") || card.name?.includes("菜刀") || card.name?.includes("狼牙棒") || card.name?.includes("弓箭") || card.name?.includes("戰斧牛排")) {
     let hasOrc = false;
     for (const z of ["player_front", "player_back"]) {
       if (field[z].some(u => u && (u.card?.faction === "獸人" || u.card?.race === "獸人" || u.card?.id?.includes("ORC") || u.card?.id?.includes("0RC") || u.card?.id?.includes("ROC")))) {
@@ -18791,7 +18843,7 @@ async function castSpell(handIndex) {
     }
   }
   // 4. 恐怖的井 / 持久魔法卡放置到場地區
-  else if (card.name.includes("恐怖的井") || card.art_subtype === "場地" || card.magic_type === "場地" || card.name.includes("場地") || text.includes("結束階段時")) {
+  else if (!xlwIsTrackedOrcEquipment(card) && !/裝備/.test(String(card.art_subtype||'')+String(card.keywords||'')) && (card.name.includes("恐怖的井") || card.art_subtype === "場地" || card.magic_type === "場地" || card.name.includes("場地") || text.includes("結束階段時"))) {
     if (window.xlwSetFactionFieldCard(card, true)) {
       logBattle(`設置魔法卡：${card.name}`);
     }
@@ -34902,6 +34954,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   }
 
   // 4. 送墓或除外並真正清空格子
+  window.xlwDetachTrackedOrcEquipment?.(unit,zone);
   if (unit.equipments && unit.equipments.length > 0) {
     unit.equipments.forEach(eqName => {
       if ((eqName === "賞金" || eqName.includes("賞金")) && isCombatDestruction) {
@@ -35142,7 +35195,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
       graveyard.push(unit.card);
 
       if (window.xlwOnCardEntersGraveyard) {
-        await window.xlwOnCardEntersGraveyard(unit.card, true, true);
+        await window.xlwOnCardEntersGraveyard(unit.card, window.xlwCardGraveOwner?.(unit.card,true) ?? true, true);
       }
 
       // 👧 蒸汽女孩 梅恩 (R-STP-0012 / SSR-STP-0012): 每當你場上1個單位被破壞時充能+1，若為機械單位則充能+2
@@ -35342,7 +35395,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
       enemyGraveyard = window.XLW_ENEMY.grave;
 
       if (window.xlwOnCardEntersGraveyard) {
-        await window.xlwOnCardEntersGraveyard(unit.card, false, true);
+        await window.xlwOnCardEntersGraveyard(unit.card, window.xlwCardGraveOwner?.(unit.card,false) ?? false, true);
       }
 
       if(unit.card.id==='R-SKT-0046'||unit.card.name==='胖骷伯爵')await xlwResolveSkullBaron(unit,zone,idx,false);
@@ -42869,8 +42922,7 @@ function renderField() {
             const isShield = window.XLW_equipSpellCard && (window.XLW_equipSpellCard.name === "法術保護-護盾" || window.XLW_equipSpellCard.name?.includes("盾牌") || window.XLW_equipSpellCard.name?.includes("戰錘"));
             if (zone.startsWith("player_") && (isOrc || isShield)) {
               const spellCard = window.XLW_equipSpellCard;
-              obj.equipments = obj.equipments || [];
-              obj.equipments.push(spellCard.name);
+              xlwAttachTrackedOrcEquipment(obj,spellCard,true);
               logBattle(`發動裝備卡 ${spellCard.name}，裝備於 ${obj.card.name} 上！`);
               if (spellCard.name?.includes("符咒帽") || spellCard.id === "R-0RC-0044") {
                 obj.magicImmune = true;
@@ -48683,6 +48735,7 @@ function setupWebSocketEvents() {
                   if(u.card)u.card=window.xlwFlipHolderMarkers(u.card);
                   if(u.kidnappedCards)u.kidnappedCards=window.xlwFlipHolderMarkers(u.kidnappedCards);
                   if(u.devourCards)u.devourCards=window.xlwFlipHolderMarkers(u.devourCards);
+                  if(u.attachedSpells)u.attachedSpells=window.xlwFlipHolderMarkers(u.attachedSpells);
                 }
               }
             });
@@ -49149,12 +49202,10 @@ function setupWebSocketEvents() {
     } else if (data.action === "equip_spell_resolved") {
       const zone = data.zone;
       const idx = data.idx;
-      const spellCard = data.spellCard;
+      const spellCard = window.xlwFlipHolderMarkers(data.spellCard);
       
       const obj = field[zone]?.[idx];
-      if (obj) {
-        obj.equipments = obj.equipments || [];
-        obj.equipments.push(spellCard.name);
+      if (obj && xlwAttachTrackedOrcEquipment(obj,spellCard,false)) {
         logBattle(`對手發動裝備卡 ${spellCard.name}，裝備於 ${obj.card.name} 上！`);
         
         if (spellCard.name?.includes("符咒帽") || spellCard.id === "R-0RC-0044") {
@@ -49583,7 +49634,7 @@ function setupWebSocketEvents() {
       const THIEF_CARD = xlwRemoveMirroredExtraCard(enemyExtraDeck, known);
       if (!THIEF_CARD) return;
       field[zone][idx] = {
-        card: structuredClone(THIEF_CARD),
+        card: {...structuredClone(THIEF_CARD),originalOwner:THIEF_CARD.originalOwner||'enemy'},
         tapped: false,
         attacking: false,
         target: null,
@@ -51679,9 +51730,13 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       // Create floating prompt banner
       const promptBar = document.createElement("div");
       promptBar.id = "xlwDirectTargetPromptBar";
-      promptBar.className = "xlw-direct-prompt-bar";
+      promptBar.className = "xlw-direct-prompt-bar" + (config.boardOnly ? " xlw-board-only" : "");
 
       const isSummonMode = boardTargets.some(b => b.target.type === "summon");
+      if(config.boardOnly){
+        document.getElementById('xlwSpellSuccessToast')?.classList.remove('show');
+        if(isSummonMode)window.xlwCloseLeftPanel?.();
+      }
       const icon = isSummonMode ? "✨" : "🎯";
       const promptTitleHtml = `<div class="xlw-direct-prompt-title">${icon} ${title}</div>`;
       const promptMsgHtml = `<div class="xlw-direct-prompt-message">${message}</div>`;
@@ -57031,6 +57086,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
       if (!card) return false;
       options.onSourceTaken?.();
     }
+    if(['SSSR-NMS-0064','NEU-0064'].includes(card.id)||card.name==='大耳賊')card.originalOwner ||= isPlayer?'player':'enemy';
     field[slot.zone][slot.idx] = {
       card: structuredClone(card),
       tapped: false,

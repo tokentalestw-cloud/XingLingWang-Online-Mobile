@@ -190,3 +190,11 @@ test('sneak recall waits until piercing finishes and can follow a rear-only succ
   await g.resolveUnitCombat('player_front',0,'enemy_front',0,'enemy');
   assert.equal(g.field.enemy_back[0],null);assert.equal(decisions,1);assert.equal(attacker.tapped,true);
 });
+
+for(const side of ['player','enemy'])for(const defense of [5,6,8])test('Unbeaten Orc rewards the actual comparison even against resistance: '+side+'/'+defense,async()=>{
+ const g=fixture(true),other=side==='player'?'enemy':'player';
+ const attacker=unit('ASSR-ORC-0070',6),target=unit('C-ART-0061',defense,{indestructible:true});
+ g.field[side+'_front'][0]=attacker;g.field[other+'_front'][0]=target;
+ await g.resolveUnitCombat(side+'_front',0,other+'_front',0,other);
+ assert.equal(side==='player'?g.playerBonusScore:g.enemyBonusScore,defense<=6?2:0);
+});
