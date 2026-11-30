@@ -9259,3 +9259,19 @@ body #phaseDisplayPanelHard #phaseTextHard,
  .xlw-card-search-box > div:nth-child(2):not(.xlw-card-search-grid){font-size:12px!important;}
 }
 .xlw-card-search-total {flex:none;min-height:24px;color:#d7eaf2;font-weight:700;font-size:14px;line-height:24px;}
+
+/* A freestanding mesh figure; the forest and its existing hit area stay in place. */
+#playerForest .traveler-3d-standee, #enemyForest .traveler-3d-standee {
+  width: 112% !important; height: auto !important; aspect-ratio: 2 / 3;
+  left: -6% !important; bottom: 9% !important;
+  filter: drop-shadow(0 3px 2px #07100bc0) !important;
+  animation: none !important;
+}
+.traveler-3d-standee[hidden] { display:none !important; }
+.xlw-traveler-model { display:block; width:100%; height:100%; pointer-events:none; }
+.xlw-traveler-walking { position:absolute; z-index:900; pointer-events:none; }
+#playerForest.xlw-traveler-ready .forest-3d-wrap,
+#enemyForest.xlw-traveler-ready .forest-3d-wrap { opacity:1 !important; }
+
+#playerForest, #enemyForest { overflow:visible !important; }
+#playerForest .forest-3d-trees, #enemyForest .forest-3d-trees { overflow:hidden; border-radius:10px; }

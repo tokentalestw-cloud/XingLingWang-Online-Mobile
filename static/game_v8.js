@@ -40461,6 +40461,23 @@ function renderSteamBattery() {
 }
 
 function render() {
+  // normal/tactical flags mirror the active owner in the existing full-state protocol.
+  // Figure eligibility is visual only; placement and turn validation remain unchanged.
+  if (window.XLWTravelerFigure) {
+    const travelerState = own => ({
+      started: !!window.XLW_gameInProgress, mulligan: mulliganActive,
+      gameOver: isGameOverFlag, phase,
+      needsDraw: own && !!window.XLW_playerNeedsToDraw,
+      normalUsed: normalSummonUsed, tacticalUsed: tacticalSummonUsed,
+      hasSpace: [own ? 'player_front' : 'enemy_front', own ? 'player_back' : 'enemy_back']
+        .some(zone => field[zone]?.some(unit => !unit))
+    });
+    const localState=travelerState(true), remoteState=travelerState(false);
+    localState.started = localState.started && isMyTurn;
+    remoteState.started = remoteState.started && !isMyTurn;
+    window.XLWTravelerFigure.update({player:localState,enemy:remoteState});
+  }
+
   xlwEnsureTurnClock();
   window.XLWDuelDiagnostics?.schedule();
   for(const zone of ["player_front","player_back","enemy_front","enemy_back"])for(const unit of field[zone]||[]){
@@ -50380,81 +50397,22 @@ window.addEventListener("xlw-sync-ready", () => {
 function playTravelerSummonAnimation(fromForestId, toZone, toIdx) {
   window.XLW_animatingSlots = window.XLW_animatingSlots || new Set();
   const key = `${toZone}:${toIdx}`;
+  // One presentation per physical summon; the peer uses the existing summon message.
+  if (window.XLW_animatingSlots.has(key)) return;
   window.XLW_animatingSlots.add(key);
-  render(); // 重繪讓對應格子中的卡牌先處於隱藏狀態
-
-  const forestEl = document.querySelector(fromForestId);
-  const targetSlot = document.querySelector(`[data-zone="${toZone}"][data-index="${toIdx}"]`);
-  
-  if (!forestEl || !targetSlot) {
+  render();
+  const finish = () => {
     window.XLW_animatingSlots.delete(key);
     render();
-    return;
-  }
-
-  // 取得森林立體小人（或整個森林區域）和目標格子的視埠坐標
-  const standeeEl = forestEl.querySelector(".traveler-3d-standee") || forestEl;
-  const forestRect = standeeEl.getBoundingClientRect();
-  const targetRect = targetSlot.getBoundingClientRect();
-
-  // 計算網頁絕對定位坐標，避免滾動條或定位父階造成的偏移
-  const startX = forestRect.left + window.scrollX;
-  const startY = forestRect.top + window.scrollY;
-  const startW = forestRect.width || 55;
-  const startH = forestRect.height || 80;
-
-  const destX = targetRect.left + window.scrollX;
-  const destY = targetRect.top + window.scrollY;
-  const destW = targetRect.width;
-  const destH = targetRect.height;
-
-  // 創建飛行中的 3D 小旅人複製品
-  const flyEl = document.createElement("div");
-  flyEl.style.position = "absolute";
-  flyEl.style.left = `${startX}px`;
-  flyEl.style.top = `${startY}px`;
-  flyEl.style.width = `${startW}px`;
-  flyEl.style.height = `${startH}px`;
-  flyEl.style.zIndex = "20000";
-  flyEl.style.pointerEvents = "none";
-  flyEl.style.transition = "all 0.85s cubic-bezier(0.25, 1, 0.5, 1)";
-  
-  // 初始化 3D 站立姿態
-  flyEl.style.transform = "perspective(800px) translateZ(30px) rotateX(-15deg) scale(1)";
-  flyEl.style.filter = "drop-shadow(0 15px 25px rgba(0, 255, 127, 0.8))";
-  flyEl.style.borderRadius = "8px";
-  flyEl.style.border = "2.5px solid rgba(0, 255, 127, 0.9)";
-  flyEl.style.boxShadow = "0 0 30px rgba(0, 255, 127, 0.75), inset 0 0 15px rgba(0, 255, 127, 0.4)";
-  flyEl.style.overflow = "hidden";
-  flyEl.style.background = "#eadfc0";
-  
-  flyEl.innerHTML = `<img src="/static/little_traveler.jpeg" style="width: 100%; height: 100%; object-fit: cover; display: block;">`;
-  document.body.appendChild(flyEl);
-
-  // 強制重繪
-  flyEl.offsetHeight;
-
-  // 設定飛行目的地定位與 3D 翻轉（模擬從森林立體紙雕跳出，在空中 360 度迴旋，最終平貼於卡牌格上）
-  flyEl.style.left = `${destX}px`;
-  flyEl.style.top = `${destY}px`;
-  flyEl.style.width = `${destW}px`;
-  flyEl.style.height = `${destH}px`;
-  flyEl.style.transform = "perspective(800px) translateZ(0px) rotate(360deg) scale(1)";
-
-  setTimeout(() => {
-    // 降落時觸發卡片格子綠色閃光特效
-    targetSlot.classList.add("xlw-summon-flash-green");
-
-    // 移除動態元素，釋放鎖定並重置渲染
-    flyEl.remove();
-    window.XLW_animatingSlots.delete(key);
-    render();
-
-    // 動態移除綠色閃光類別
-    setTimeout(() => {
-      targetSlot.classList.remove("xlw-summon-flash-green");
-    }, 450);
-  }, 850);
+    const slot=document.querySelector(`[data-zone="${toZone}"][data-index="${toIdx}"]`);
+    slot?.classList.add("xlw-summon-flash-green");
+    setTimeout(()=>slot?.classList.remove("xlw-summon-flash-green"),450);
+  };
+  try {
+    if (!window.XLWTravelerFigure) { finish(); return; }
+    window.XLWTravelerFigure.walk(document.querySelector(fromForestId),
+      document.querySelector(`[data-zone="${toZone}"][data-index="${toIdx}"]`),key,finish);
+  } catch(error) { console.warn("Traveler presentation unavailable",error); finish(); }
 }
 
 window.xlwCheckGoatResearcherTrigger = async function() {
