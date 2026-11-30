@@ -79,7 +79,7 @@
   let atlasReady=false;
   if(atlas){
     atlas.onload=()=>{atlasReady=true;document.querySelectorAll('.traveler-3d-standee canvas').forEach(c=>paint(c));};
-    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v3';
+    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v4';
   }
   function paint(canvas,step=0,yaw=-.18,walking=false,forceMesh=false){
     const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d');if(!ctx)return;
@@ -99,7 +99,7 @@
       const light=clamp(.66+(-n[0]*.45+n[1]*.7+n[2]*.55)/len*.38,.32,1.05);
       return {p:f.p.map(project),depth:f.p.reduce((sum,p)=>sum+p[2]+p[1]*.26,0)/4,color:`rgb(${f.color.map(c=>Math.round(clamp(c*light,0,255))).join(',')})`};
     }).sort((a,b)=>a.depth-b.depth);
-    for(const f of shapes){ctx.beginPath();f.p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=f.color;ctx.fill();}
+    for(const f of shapes){ctx.beginPath();f.p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle=f.color;ctx.lineWidth=.55;ctx.stroke();}
   }
   function canvas(){const c=document.createElement('canvas');c.width=240;c.height=360;c.className='xlw-traveler-model';c.setAttribute('aria-hidden','true');paint(c);return c;}
   function update(states){
