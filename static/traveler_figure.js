@@ -79,7 +79,7 @@
   let atlasReady=false;
   if(atlas){
     atlas.onload=()=>{atlasReady=true;document.querySelectorAll('.traveler-3d-standee canvas').forEach(c=>paint(c));};
-    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v1';
+    atlas.src='/static/traveler_figure.webp?v=20261130-traveler-figure-v2';
   }
   function paint(canvas,step=0,yaw=-.18,walking=false,forceMesh=false){
     const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d');if(!ctx)return;
@@ -140,7 +140,7 @@
       figure.style.left=(start.x+(end.x-start.x)*ease-width/2)+'px';
       figure.style.top=(start.y+(end.y-start.y)*ease-height*.94)+'px';
       figure.style.opacity=t>.88?String((1-t)/.12):'1';
-      if(now-lastPaint>(atlasReady?32:100)){paint(figure,reduced?0:t*PI*8,(end.x>=start.x?-.4:.4),true);lastPaint=now;}
+      if(now-lastPaint>(atlasReady?32:100)){paint(figure,reduced?0:t*PI*8,(end.x >= start.x ? 0.4 : -0.4),true);lastPaint=now;}
       if(t<1)raf=requestAnimationFrame(tick);else finish();
     };
     timer=setTimeout(finish,duration+300);raf=requestAnimationFrame(tick);
