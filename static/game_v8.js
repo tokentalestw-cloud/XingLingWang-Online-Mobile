@@ -1406,6 +1406,7 @@ function newGameMultiplayer() {
   window.XLWBFeedback?.resetScores();
   window.XLWAudio?.resetBattle();
   window.xlwStarLineTrophies = Array(5).fill(null);
+  window.XLW_trophyRewards?.clear();
   window.XLWBattleFlow?.reset();
   window.XLW_mechPhase=null;window.XLW_mechanicalManualTurn=null;
   if (window.XLWOfficialBattle) window.XLWOfficialBattle.controller = null;
@@ -1726,6 +1727,7 @@ function newGame() {
   window.XLWBFeedback?.resetScores();
   window.XLWAudio?.resetBattle();
   window.xlwStarLineTrophies = Array(5).fill(null);
+  window.XLW_trophyRewards?.clear();
   window.XLWBattleFlow?.reset();
   window.XLW_mechPhase=null;window.XLW_mechanicalManualTurn=null;
   if (window.XLWOfficialBattle) window.XLWOfficialBattle.controller = null;
@@ -9167,6 +9169,7 @@ window.xlwFlipHolderMarkers = function(value){
 window.xlwCaptureFactionState = function() {
   return {
     trophies: window.xlwStarLineTrophies,
+    trophyRewards: window.xlwCaptureTrophyRewards?.() || [],
     fairyRetreats: window.XLW_fairyRetreats || [],
     playerEnergy: window.xlwGetSteamEnergy(true),
     enemyEnergy: window.xlwGetSteamEnergy(false),
@@ -9196,6 +9199,7 @@ window.xlwRestoreFactionState = function(state, peer = false, options = {}) {
     const activeTurn=state[source+'CurseSummonTurn'];
     if(activeTurn===null||Number.isInteger(activeTurn))window['XLW_'+side+'CurseSummonTurn']=activeTurn;
   }
+  window.xlwRestoreTrophyRewards?.(state.trophyRewards,peer);
   if (Array.isArray(state.trophies)) xlwRestoreTrophies(state.trophies, peer);
   if (Array.isArray(state.fairyRetreats)) {
     const records = state.fairyRetreats.map(record => peer ? {
@@ -10263,6 +10267,29 @@ const TROPHY_IRRIGATION = 15;
 const TROPHY_ZONE = "star_trophy";
 window.xlwStarLineTrophies = Array(5).fill(null);
 
+// A score snapshot must acknowledge earned Trophy rewards before it can replace that side's bonus.
+window.XLW_trophyRewards = new Map();
+window.xlwCaptureTrophyRewards = () => Array.from(window.XLW_trophyRewards,([id,beneficiary])=>({id,beneficiary}));
+window.xlwValidTrophyRewards = rewards => Array.isArray(rewards) ? rewards.filter(r=>
+  r&&typeof r.id==='string'&&r.id.length>0&&r.id.length<=200&&['player1','player2'].includes(r.beneficiary)) : [];
+window.xlwRestoreTrophyRewards = function(rewards,peer=false){
+  if(!Array.isArray(rewards))return;
+  if(!peer)window.XLW_trophyRewards.clear();
+  for(const {id,beneficiary}of window.xlwValidTrophyRewards(rewards)){
+    if(!window.XLW_trophyRewards.has(id))window.XLW_trophyRewards.set(id,beneficiary);
+  }
+};
+window.xlwRegisterTrophyReward = function(id,beneficiary){
+  if(window.XLW_trophyRewards.has(id))return false;
+  window.XLW_trophyRewards.set(id,beneficiary);return true;
+};
+window.xlwTrophyBonusCoverage = function(state){
+  const incoming=new Map(window.xlwValidTrophyRewards(state?.trophyRewards).map(r=>[r.id,r.beneficiary]));
+  const role=typeof player_role==='string'?player_role:'player1',other=role==='player1'?'player2':'player1';
+  const covers=side=>Array.from(window.XLW_trophyRewards).every(([id,beneficiary])=>beneficiary!==side||incoming.get(id)===side);
+  return {player:covers(role),enemy:covers(other)};
+};
+
 window.xlwTrophyAt = function(lane) {
   const trophy = window.xlwStarLineTrophies[lane];
   return trophy?.irrigation > 0 ? trophy : null;
@@ -10308,9 +10335,9 @@ async function xlwResolveTrophyAttack(attacker, zone, lane) {
     trophy.irrigation = Math.max(0, trophy.irrigation - damage);
     logBattle(`【紅星獎盃】灌溉 -${damage}，剩餘 ${trophy.irrigation}。`);
   }
-  if (!alreadyResolved&&!trophy.irrigation) {
+  if (!alreadyResolved&&!trophy.irrigation&&window.xlwRegisterTrophyReward(trophy.id,holder)) {
     const pile = trophy.owner === "player" ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard);
-    pile.push(trophy.card);
+    if(!window.XLWDuelConsistency?.findKnownCard(pile,trophy.card))pile.push(trophy.card);
     if (isPlayer) playerBonusScore += 15;
     else enemyBonusScore += 15;
     logBattle(`【紅星獎盃】被破壞，${isPlayer ? "我方" : "對手"}獎勵 +15★！`);
@@ -48679,9 +48706,10 @@ function setupWebSocketEvents() {
           }
         }
         
+        const trophyBonusCoverage=window.xlwTrophyBonusCoverage?.(s.factionState)||{player:true,enemy:true};
         window.xlwRestoreFactionState(s.factionState, true, {preserveCurseOwner:isMyTurn&&!quietEventRecovery&&!data.turnHandoff});
-        playerBonusScore = s.enemyBonusScore;
-        enemyBonusScore = s.playerBonusScore;
+        if(trophyBonusCoverage.player&&Number.isFinite(s.enemyBonusScore))playerBonusScore = s.enemyBonusScore;
+        if(trophyBonusCoverage.enemy&&Number.isFinite(s.playerBonusScore))enemyBonusScore = s.playerBonusScore;
         
         if (Array.isArray(s.enemyGraveyard)) {
           graveyard = xlwGravePile(window.XLWDuelConsistency ? window.XLWDuelConsistency.mergeOwned(graveyard,s.enemyCollectionBase?.graveyard,s.enemyGraveyard,"graveyard") : s.enemyGraveyard, true);
@@ -59516,6 +59544,7 @@ window.XLW_Tutorial = {
     this._inAction = false;
     window.XLWAudio?.resetBattle();
     window.xlwStarLineTrophies = Array(5).fill(null);
+    window.XLW_trophyRewards?.clear();
     window.XLWBattleFlow?.reset();
   window.XLW_mechPhase=null;window.XLW_mechanicalManualTurn=null;
   if (window.XLWOfficialBattle) window.XLWOfficialBattle.controller = null;
@@ -59527,6 +59556,7 @@ window.XLW_Tutorial = {
     window.XLWBFeedback?.resetScores();
   window.XLWAudio?.resetBattle();
   window.xlwStarLineTrophies = Array(5).fill(null);
+  window.XLW_trophyRewards?.clear();
   window.XLWBattleFlow?.reset();
   window.XLW_mechPhase=null;window.XLW_mechanicalManualTurn=null;
   if (window.XLWOfficialBattle) window.XLWOfficialBattle.controller = null;
@@ -60685,6 +60715,7 @@ window.xlwStartPuzzleStage = function(stageNum) {
   window.XLWBFeedback?.resetScores();
   window.XLWAudio?.resetBattle();
   window.xlwStarLineTrophies = Array(5).fill(null);
+  window.XLW_trophyRewards?.clear();
   window.XLWBattleFlow?.reset();
   window.XLW_mechPhase=null;window.XLW_mechanicalManualTurn=null;
   if (window.XLWOfficialBattle) window.XLWOfficialBattle.controller = null;
