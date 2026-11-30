@@ -55,6 +55,7 @@ async def run():
             await tab.evaluate('localStorage.clear();sessionStorage.clear()')
         for i,tab in enumerate(tabs):await tab.evaluate("window.xlwStartOnline"+('Host' if i==0 else 'Guest')+"('"+room+"','traveler-player-"+str(i)+"')")
         for tab in tabs:await wait(tab,'!!window.XLW_sync?.ready')
+        for tab in tabs:await wait(tab,'!!window.XLWTravelerFigure?.ready')
         for tab in tabs:await wait(tab,"[...document.images].every(i=>i.complete)")
         for i,tab in enumerate(tabs):
             await tab.evaluate("""window.XLW_gameInProgress=true;document.body.classList.add('xlw-game-started');window.xlwEnterActiveOnlineBoardUI();makeSlots();turn=94;phase='召喚階段';mulliganActive=false;isMyTurn=OWN;isGameOverFlag=false;window.XLW_playerNeedsToDraw=false;normalSummonUsed=false;tacticalSummonUsed=false;hand=[];deck=[];graveyard=[];enemyGraveyard=[];playerExtraDeck=[];enemyExtraDeck=[];for(const row of ['player_front','player_back','enemy_front','enemy_back'])field[row]=Array(5).fill(null);window.XLW_turnClock?.reset();window.__errors=[];window.addEventListener('unhandledrejection',e=>__errors.push(String(e.reason?.stack||e.reason)));render();""".replace('OWN','true' if i==0 else 'false'))
@@ -111,7 +112,7 @@ async def run():
         assert await tabs[0].evaluate("XLW_animatingSlots.size===0&&!document.querySelector('.xlw-traveler-walking')")
         print('PASS full field, duplicate call, resize and reduced motion cleanup',flush=True)
         timing=await tabs[0].evaluate("(()=>{const c=document.createElement('canvas');c.width=240;c.height=360;const start=performance.now();for(let i=0;i<10;i++)XLWTravelerFigure.paint(c,i*.4,-.4,true);return (performance.now()-start)/10})()")
-        print('Mesh painting average ms/frame:',round(timing,2),flush=True)
+        print('Illustration blit average ms/frame:',round(timing,2),flush=True)
         for i,tab in enumerate(tabs):await tab.evaluate("phase='召喚階段';isMyTurn=OWN;normalSummonUsed=false;tacticalSummonUsed=false;for(const z of ['player_front','player_back','enemy_front','enemy_back'])field[z]=Array(5).fill(null);render()".replace('OWN','true' if i==1 else 'false'))
         await tabs[1].evaluate('sendFullGameStateToOpponent(false)')
         for tab in tabs:await wait(tab,'XLW_sync.pending.size===0&&XLW_sync.processing===0')
