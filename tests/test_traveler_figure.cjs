@@ -36,3 +36,13 @@ test('missing artwork draws nothing; ready frames keep their proportions and mir
  const [,sx,sy,sw,sh,dx,dy,dw,dh]=draws[0];assert.ok(Math.abs(dw/dh-sw/sh)<1e-10);assert.ok(dx>=0&&dy>=0&&dx+dw<=384&&dy+dh<=576);
  env.XLWTravelerFigure.paint(canvas,1,-.4,true);assert.ok(mirrors.some(([x,y])=>x===-1&&y===1));assert.equal(ctx.imageSmoothingQuality,'high');
 });
+
+for(const tribute of [false,true])test('landing reveals only the current card without rebuilding game state; tribute='+tribute,()=>{
+ const source=fs.readFileSync('static/game_v8.js','utf8'),a=source.indexOf('function playTravelerSummonAnimation('),b=source.indexOf('\nwindow.xlwCheckGoatResearcherTrigger',a);
+ let renders=0,finish;const card={style:{visibility:'hidden'}},slot={querySelector(){return card;},classList:{add(){},remove(){}}};
+ const env={Set,setTimeout(){},render(){renders++;},document:{querySelector(s){return s==='#playerForest'?{}:slot;}},XLW_animatingTributeSlots:new Set(tribute?['player_front:2']:[]),XLWTravelerFigure:{walk(_f,_t,_k,done){finish=done;}}};env.window=env;
+ vm.createContext(env);vm.runInContext(source.slice(a,b),env);env.playTravelerSummonAnimation('#playerForest','player_front',2);
+ assert.equal(renders,1);assert.ok(env.XLW_animatingSlots.has('player_front:2'));finish();
+ assert.equal(renders,1,'landing is a visibility update and must not re-run card effect observers');
+ assert.equal(env.XLW_animatingSlots.size,0);assert.equal(card.style.visibility,tribute?'hidden':'');
+});

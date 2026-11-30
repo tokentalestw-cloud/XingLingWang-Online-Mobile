@@ -50403,8 +50403,12 @@ function playTravelerSummonAnimation(fromForestId, toZone, toIdx) {
   render();
   const finish = () => {
     window.XLW_animatingSlots.delete(key);
-    render();
     const slot=document.querySelector(`[data-zone="${toZone}"][data-index="${toIdx}"]`);
+    // Only visibility changed at landing; avoid rebuilding the whole board again.
+    if (!window.XLW_animatingTributeSlots?.has(key)) {
+      const card=slot?.querySelector('.card');
+      if (card) card.style.visibility='';
+    }
     slot?.classList.add("xlw-summon-flash-green");
     setTimeout(()=>slot?.classList.remove("xlw-summon-flash-green"),450);
   };
