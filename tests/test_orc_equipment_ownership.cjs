@@ -40,3 +40,11 @@ test('a departed equipment already in grave cannot be replayed back onto its for
  g.xlwAttachTrackedOrcEquipment(u,c,true);g.xlwDetachTrackedOrcEquipment(u,'player_front');
  assert.equal(g.xlwAttachTrackedOrcEquipment(u,c,true),false);assert.equal(g.graveyard.length,1);assert.equal(u.equipments.length,0);
 });
+
+for(const own of [true,false])test('legacy host-leave loops see no duplicate equipment alias after physical disposal: '+own,()=>{
+ const g=fixture(),u={equipments:[]},hat={id:'R-ORC-0044',name:'符咒獸人的符咒帽',_xlwInstanceId:'hat'};
+ g.xlwAttachTrackedOrcEquipment(u,hat,own);g.xlwDetachTrackedOrcEquipment(u,own?'player_front':'enemy_front');
+ const grave=own?g.graveyard:g.enemyGraveyard;
+ for(const name of u.equipments)grave.push({id:hat.id,name});
+ assert.equal(grave.length,1);assert.equal(grave[0]._xlwInstanceId,'hat');
+});

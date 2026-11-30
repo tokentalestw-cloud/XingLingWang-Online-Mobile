@@ -9406,6 +9406,7 @@ window.xlwTransformUnitToGoat = async function(unit, zone, idx, goatCard, isPlay
   for (const entry of old.devourCards || []) {
     if (entry?.card && entry.card !== old.card) targetGrave.push(entry.card);
   }
+  window.xlwDetachTrackedOrcEquipment?.(old,zone);
   for (const equipment of old.equipments || []) {
     const name = typeof equipment === "string" ? equipment : equipment?.name;
     if (!name || old.tempEquips?.[name] != null || /削弱藥水|振奮藥水|塗毒|睡眠反擊拳|法術保護/.test(name) ||
@@ -20648,6 +20649,7 @@ async function xlwPushUnit(startZone, startIdx, direction, options = {}) {
     if (offBoardAction === "hand") {
       if (!Array.isArray(handList)) return false;
       logBattle(`💥【${pushedUnit.card.name}】被推擠出戰線，返回手牌！`);
+      window.xlwDetachTrackedOrcEquipment?.(pushedUnit,pushedSlot.zone);
       if (pushedUnit.equipments && pushedUnit.equipments.length > 0) {
         const graveList = unitOwner === "player" ? graveyard : (window.XLW_ENEMY?.grave || []);
         pushedUnit.equipments.forEach(eqName => {
@@ -22389,6 +22391,7 @@ async function xlwConfirmTributeOnce() {
       if (t.zone === "dummy") continue;
       const unit = field[t.zone]?.[t.idx];
       if (unit) {
+        window.xlwDetachTrackedOrcEquipment?.(unit,t.zone);
         // 先處理裝備卡送入墓地
         if (unit.equipments && unit.equipments.length > 0) {
           unit.equipments.forEach(eqName => {
@@ -24771,7 +24774,8 @@ async function performSummonToSlot(zone, idx) {
               const targetSide = target.zone.startsWith("player_") ? "player" : "enemy";
               const targetGrave = targetSide === "player" ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard || []);
               
-              const removedNames = [];
+              const removedNames=(targetUnit.attachedSpells||[]).filter(c=>window.xlwIsTrackedOrcEquipment?.(c)).map(c=>c.name);
+              window.xlwDetachTrackedOrcEquipment?.(targetUnit,target.zone);
               if (targetUnit.equipments && targetUnit.equipments.length > 0) {
                 targetUnit.equipments.forEach(eqName => {
                   removedNames.push(eqName);
@@ -24792,7 +24796,8 @@ async function performSummonToSlot(zone, idx) {
             const targetUnit = target.unit;
             const targetSide = target.zone.startsWith("player_") ? "player" : "enemy";
             const targetGrave = targetSide === "player" ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard || []);
-            const removedNames = [];
+            const removedNames=(targetUnit.attachedSpells||[]).filter(c=>window.xlwIsTrackedOrcEquipment?.(c)).map(c=>c.name);
+              window.xlwDetachTrackedOrcEquipment?.(targetUnit,target.zone);
             if (targetUnit.equipments && targetUnit.equipments.length > 0) {
               targetUnit.equipments.forEach(eqName => {
                 removedNames.push(eqName);
@@ -31102,6 +31107,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
         const opponentRecalled = Boolean(window.XLW_opponentSneakRecall[key]);
         if (opponentRecalled) {
           if (field[attZone][attIdx] === attacker) {
+            window.xlwDetachTrackedOrcEquipment?.(attacker,attZone);
             if (attacker.equipments && attacker.equipments.length > 0) {
               attacker.equipments.forEach(eqName => {
                 const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
@@ -31129,6 +31135,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
           sneakMsg = `，對手選擇放棄「偷襲」回手，使該單位留在場上處於疲勞狀態`;
         }
       } else {
+        window.xlwDetachTrackedOrcEquipment?.(attacker,attZone);
         if (attacker.equipments && attacker.equipments.length > 0) {
           attacker.equipments.forEach(eqName => {
             const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
@@ -31160,6 +31167,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
       );
       
       if (userWantsRecall) {
+        window.xlwDetachTrackedOrcEquipment?.(attacker,attZone);
         if (attacker.equipments && attacker.equipments.length > 0) {
           attacker.equipments.forEach(eqName => {
             const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
@@ -43215,6 +43223,7 @@ function renderField() {
             }
             
             const owner = zone.startsWith("player_") ? "player" : "enemy";
+            window.xlwDetachTrackedOrcEquipment?.(obj,zone);
             if (obj.equipments && obj.equipments.length > 0) {
               obj.equipments.forEach(eqName => {
                 const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
@@ -48991,6 +49000,7 @@ function setupWebSocketEvents() {
           if (t.zone === zone && t.idx === idx) return; // 絕不清除當前正被召喚進場的目標格子
           const unit = field[t.zone]?.[t.idx];
           if (unit) {
+            window.xlwDetachTrackedOrcEquipment?.(unit,t.zone);
             // 先處理裝備卡送入對手墓地
             if (unit.equipments && unit.equipments.length > 0) {
               unit.equipments.forEach(eqName => {
@@ -49345,6 +49355,7 @@ function setupWebSocketEvents() {
       const idx = data.idx;
       const obj = field[zone]?.[idx];
       if (obj) {
+        window.xlwDetachTrackedOrcEquipment?.(obj,zone);
         if (obj.equipments && obj.equipments.length > 0) {
           obj.equipments.forEach(eqName => {
             const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));

@@ -139,6 +139,21 @@ async def run():
             assert await tabs[owner].evaluate('playerBonusScore===4'),await tabs[owner].evaluate('JSON.stringify({playerBonusScore,enemyBonusScore,logs:battleLog.slice(-8)})')
             assert await tabs[peer].evaluate('enemyBonusScore===4')
             print('PASS Unbeaten Orc +2 per successful front and rear combat, both clients:',owner+1,flush=True)
+            # Full real defense: the defender resolves the opponent's success and hands off phases.
+            await reset(peer)
+            for tab in tabs:await tab.evaluate("phase='防守階段';deck=Array.from({length:20},(_,i)=>c('CND-0001','deck-'+player_role+'-'+i));countdownActive=false;countdownRemaining=0;window.XLW_callGameDeclared=false;window.XLW_callGameTurn=null;render()")
+            await tabs[peer].evaluate("field.enemy_front[2]=u('ASSR-ORC-0070','full-unbeaten');Object.assign(field.enemy_front[2],{attacking:true,target:{zone:'player_front',idx:2}});field.player_front[2]=u('C-ART-0061','full-tripod');field.player_back[2]=u('CND-0001','full-rear');render()")
+            await sync(peer)
+            await start(peer,'xlwResolvePlayerDefensePhase()')
+            for _ in range(500):
+                for tab in tabs:await tab.evaluate("window.XLW_battleRuleWindow?.pass();if(window.XLW_defenseCounterResolve)XLW_endDefenseCounter();[...document.querySelectorAll('button')].find(b=>b.textContent.includes('不宣告 Call Game'))?.click()")
+                if await tabs[peer].evaluate('__done'):break
+                await asyncio.sleep(.1)
+            await done(peer);await asyncio.sleep(.5);await settle()
+            state=[await t.evaluate("JSON.stringify({isMyTurn,phase,playerBonusScore,enemyBonusScore,logs:battleLog.slice(-8)})")for t in tabs]
+            assert await tabs[owner].evaluate('playerBonusScore===4'),state
+            assert await tabs[peer].evaluate('enemyBonusScore===4'),state
+            print('PASS full five-lane defense and turn handoff retain Unbeaten +4:',owner+1,flush=True)
             for tab in tabs:assert not await tab.evaluate('XLW_sync.failed')
         for tab in tabs:await tab.evaluate('ws.close()')
 with tempfile.TemporaryDirectory() as profile, open(Path(tempfile.gettempdir())/"xlw-observatory-browser.log","wb") as log:
