@@ -10287,7 +10287,8 @@ window.xlwTrophyBonusCoverage = function(state){
   const incoming=new Map(window.xlwValidTrophyRewards(state?.trophyRewards).map(r=>[r.id,r.beneficiary]));
   const role=typeof player_role==='string'?player_role:'player1',other=role==='player1'?'player2':'player1';
   const covers=side=>Array.from(window.XLW_trophyRewards).every(([id,beneficiary])=>beneficiary!==side||incoming.get(id)===side);
-  return {player:covers(role),enemy:covers(other)};
+  const newlyEarned=side=>Array.from(incoming).filter(([id,beneficiary])=>beneficiary===side&&!window.XLW_trophyRewards.has(id)).length*15;
+  return {player:covers(role),enemy:covers(other),playerNewReward:newlyEarned(role),enemyNewReward:newlyEarned(other)};
 };
 
 window.xlwTrophyAt = function(lane) {
@@ -48709,7 +48710,9 @@ function setupWebSocketEvents() {
         const trophyBonusCoverage=window.xlwTrophyBonusCoverage?.(s.factionState)||{player:true,enemy:true};
         window.xlwRestoreFactionState(s.factionState, true, {preserveCurseOwner:isMyTurn&&!quietEventRecovery&&!data.turnHandoff});
         if(trophyBonusCoverage.player&&Number.isFinite(s.enemyBonusScore))playerBonusScore = s.enemyBonusScore;
+        else if(!trophyBonusCoverage.player)playerBonusScore += trophyBonusCoverage.playerNewReward||0;
         if(trophyBonusCoverage.enemy&&Number.isFinite(s.playerBonusScore))enemyBonusScore = s.playerBonusScore;
+        else if(!trophyBonusCoverage.enemy)enemyBonusScore += trophyBonusCoverage.enemyNewReward||0;
         
         if (Array.isArray(s.enemyGraveyard)) {
           graveyard = xlwGravePile(window.XLWDuelConsistency ? window.XLWDuelConsistency.mergeOwned(graveyard,s.enemyCollectionBase?.graveyard,s.enemyGraveyard,"graveyard") : s.enemyGraveyard, true);

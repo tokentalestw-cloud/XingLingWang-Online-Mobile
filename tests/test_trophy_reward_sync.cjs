@@ -19,3 +19,10 @@ test('each Trophy stays represented after its lane is reused, and only the winni
 test('restoring a local match replaces receipts while a peer snapshot cannot delete known receipts',()=>{
  const g=fixture('player1');g.xlwRegisterTrophyReward('cup','player1');g.xlwRestoreTrophyRewards([],true);assert.equal(g.XLW_trophyRewards.size,1);g.xlwRestoreTrophyRewards([],false);assert.equal(g.XLW_trophyRewards.size,0);g.xlwRestoreTrophyRewards([{id:'x',beneficiary:'invalid'},{id:'',beneficiary:'player1'}],true);assert.equal(g.XLW_trophyRewards.size,0);
 });
+
+test('partially observed independent Trophy rewards merge once instead of canceling each other',()=>{
+ const a=fixture('player1'),b=fixture('player1');a.xlwRegisterTrophyReward('cup-a','player1');a.playerBonusScore=15;b.xlwRegisterTrophyReward('cup-b','player1');b.playerBonusScore=15;
+ const snapshot=g=>({factionState:{trophyRewards:JSON.parse(JSON.stringify(g.xlwCaptureTrophyRewards()))},playerBonusScore:0,enemyBonusScore:g.playerBonusScore});const sa=snapshot(a),sb=snapshot(b);
+ a.apply(sb);b.apply(sa);assert.equal(a.playerBonusScore,30);assert.equal(b.playerBonusScore,30);a.apply(sb);assert.equal(a.playerBonusScore,30);
+ const latest=snapshot(b);latest.enemyBonusScore=25;a.apply(latest);assert.equal(a.playerBonusScore,25,'a fully observed legitimate cost still applies');
+});
