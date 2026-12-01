@@ -1,0 +1,330 @@
+{
+  "version": "astral-studio-v1",
+  "url": "/static/audio/astral_sfx.mp3?v=20261201-audio-studio-v1",
+  "sampleRate": 44100,
+  "syncTime": 0.06498866213151927,
+  "syncSearch": 0.18,
+  "duration": 43.43,
+  "cues": {
+    "click": {
+      "offset": 0.28,
+      "duration": 0.35,
+      "group": "ui",
+      "family": "ui",
+      "gap": 0.05,
+      "priority": 10
+    },
+    "select": {
+      "offset": 0.71,
+      "duration": 0.4,
+      "group": "ui",
+      "family": "ui",
+      "gap": 0.065,
+      "priority": 12
+    },
+    "confirm": {
+      "offset": 1.19,
+      "duration": 0.51,
+      "group": "ui",
+      "family": "ui",
+      "gap": 0.09,
+      "priority": 15
+    },
+    "cancel": {
+      "offset": 1.78,
+      "duration": 0.43,
+      "group": "ui",
+      "family": "ui",
+      "gap": 0.09,
+      "priority": 10
+    },
+    "error": {
+      "offset": 2.29,
+      "duration": 0.48,
+      "group": "ui",
+      "family": "error",
+      "gap": 0.7,
+      "priority": 50
+    },
+    "draw": {
+      "offset": 2.85,
+      "duration": 0.5,
+      "group": "battle",
+      "family": "draw",
+      "gap": 0.13,
+      "priority": 30
+    },
+    "move": {
+      "offset": 3.43,
+      "duration": 0.43,
+      "group": "battle",
+      "family": "movement",
+      "gap": 0.12,
+      "priority": 22
+    },
+    "tap": {
+      "offset": 3.94,
+      "duration": 0.4,
+      "group": "battle",
+      "family": "movement",
+      "gap": 0.1,
+      "priority": 22
+    },
+    "stand": {
+      "offset": 4.42,
+      "duration": 0.43,
+      "group": "battle",
+      "family": "movement",
+      "gap": 0.1,
+      "priority": 22
+    },
+    "summon": {
+      "offset": 4.93,
+      "duration": 0.93,
+      "group": "battle",
+      "family": "summon",
+      "gap": 0.18,
+      "priority": 50
+    },
+    "tribute": {
+      "offset": 5.94,
+      "duration": 1.43,
+      "group": "battle",
+      "family": "summon",
+      "gap": 0.55,
+      "priority": 75
+    },
+    "declare": {
+      "offset": 7.45,
+      "duration": 0.55,
+      "group": "battle",
+      "family": "declare",
+      "gap": 0.18,
+      "priority": 38
+    },
+    "attack": {
+      "offset": 8.08,
+      "duration": 0.66,
+      "group": "battle",
+      "family": "impact",
+      "gap": 0.12,
+      "priority": 75
+    },
+    "shield": {
+      "offset": 8.82,
+      "duration": 0.78,
+      "group": "battle",
+      "family": "impact",
+      "gap": 0.13,
+      "priority": 75
+    },
+    "destroy": {
+      "offset": 9.68,
+      "duration": 0.8,
+      "group": "battle",
+      "family": "departure",
+      "gap": 0.16,
+      "priority": 65
+    },
+    "grave": {
+      "offset": 10.56,
+      "duration": 0.6,
+      "group": "battle",
+      "family": "departure",
+      "gap": 0.18,
+      "priority": 25
+    },
+    "exile": {
+      "offset": 11.24,
+      "duration": 0.88,
+      "group": "battle",
+      "family": "departure",
+      "gap": 0.2,
+      "priority": 50
+    },
+    "recover": {
+      "offset": 12.2,
+      "duration": 0.66,
+      "group": "battle",
+      "family": "draw",
+      "gap": 0.16,
+      "priority": 32
+    },
+    "equip": {
+      "offset": 12.94,
+      "duration": 0.6,
+      "group": "battle",
+      "family": "equip",
+      "gap": 0.2,
+      "priority": 45
+    },
+    "spell": {
+      "offset": 13.62,
+      "duration": 1.06,
+      "group": "battle",
+      "family": "magic",
+      "gap": 0.22,
+      "priority": 55
+    },
+    "counter": {
+      "offset": 14.76,
+      "duration": 0.76,
+      "group": "battle",
+      "family": "magic",
+      "gap": 0.2,
+      "priority": 85
+    },
+    "effect": {
+      "offset": 15.6,
+      "duration": 0.62,
+      "group": "battle",
+      "family": "magic",
+      "gap": 0.6,
+      "priority": 32
+    },
+    "trophy": {
+      "offset": 16.3,
+      "duration": 1.33,
+      "group": "battle",
+      "family": "magic",
+      "gap": 0.5,
+      "priority": 65
+    },
+    "field": {
+      "offset": 17.71,
+      "duration": 1.43,
+      "group": "battle",
+      "family": "magic",
+      "gap": 0.5,
+      "priority": 58
+    },
+    "callGame": {
+      "offset": 19.22,
+      "duration": 1.13,
+      "group": "ui",
+      "family": "attention",
+      "gap": 1.2,
+      "priority": 90
+    },
+    "phase": {
+      "offset": 20.43,
+      "duration": 0.58,
+      "group": "ui",
+      "family": "stage",
+      "gap": 0.35,
+      "priority": 40
+    },
+    "turn": {
+      "offset": 21.09,
+      "duration": 0.93,
+      "group": "ui",
+      "family": "stage",
+      "gap": 0.55,
+      "priority": 55
+    },
+    "enemyTurn": {
+      "offset": 22.1,
+      "duration": 0.75,
+      "group": "ui",
+      "family": "stage",
+      "gap": 0.55,
+      "priority": 48
+    },
+    "score": {
+      "offset": 22.93,
+      "duration": 0.56,
+      "group": "battle",
+      "family": "score",
+      "gap": 0.65,
+      "priority": 35
+    },
+    "coin": {
+      "offset": 23.57,
+      "duration": 0.58,
+      "group": "battle",
+      "family": "score",
+      "gap": 0.2,
+      "priority": 40
+    },
+    "timeWarning": {
+      "offset": 24.23,
+      "duration": 0.63,
+      "group": "ui",
+      "family": "warning",
+      "gap": 0.6,
+      "priority": 90
+    },
+    "charge": {
+      "offset": 24.94,
+      "duration": 0.63,
+      "group": "battle",
+      "family": "energy",
+      "gap": 0.22,
+      "priority": 30
+    },
+    "spend": {
+      "offset": 25.65,
+      "duration": 0.48,
+      "group": "battle",
+      "family": "energy",
+      "gap": 0.2,
+      "priority": 25
+    },
+    "wheel": {
+      "offset": 26.21,
+      "duration": 0.88,
+      "group": "battle",
+      "family": "wheel",
+      "gap": 0.5,
+      "priority": 35
+    },
+    "yuki": {
+      "offset": 27.17,
+      "duration": 2.48,
+      "group": "battle",
+      "family": "summon",
+      "gap": 1.2,
+      "priority": 85
+    },
+    "candy": {
+      "offset": 29.73,
+      "duration": 2.13,
+      "group": "battle",
+      "family": "summon",
+      "gap": 1.2,
+      "priority": 85
+    },
+    "annie": {
+      "offset": 31.94,
+      "duration": 2.33,
+      "group": "battle",
+      "family": "summon",
+      "gap": 1.2,
+      "priority": 85
+    },
+    "emperor": {
+      "offset": 34.35,
+      "duration": 3.08,
+      "group": "battle",
+      "family": "summon",
+      "gap": 1.6,
+      "priority": 85
+    },
+    "victory": {
+      "offset": 37.51,
+      "duration": 3.18,
+      "group": "battle",
+      "family": "result",
+      "gap": 3,
+      "priority": 100
+    },
+    "defeat": {
+      "offset": 40.77,
+      "duration": 2.58,
+      "group": "battle",
+      "family": "result",
+      "gap": 3,
+      "priority": 100
+    }
+  }
+}

@@ -202,7 +202,7 @@ window.xlwShowPhaseBanner = async function(text, color = "#ffe600") {
   if (displayText === "我方進攻宣言") displayText = "我方進攻階段";
   if (displayText === "對方進攻階段" || displayText === "對手進攻階段") displayText = "對手進攻宣言";
   
-  if (!/勝利|失敗|結束|平局/.test(displayText)) window.xlwPlaySFX?.(/回合|遊戲開始/.test(displayText) ? (/對手|對方/.test(displayText) ? 'enemyTurn' : 'turn') : 'phase');
+  if (!/勝利|失敗|結束|平局/.test(displayText)) window.xlwPlaySFX?.(/回合|遊戲開始/.test(displayText) ? (/對手|對方/.test(displayText) ? 'enemyTurn' : 'turn') : /call\s*game/i.test(displayText) ? 'callGame' : 'phase');
   const seq = (window._xlwBannerSeq = (window._xlwBannerSeq || 0) + 1);
   let banner = document.getElementById("xlw-phase-banner");
   if (!banner) {
@@ -5929,11 +5929,14 @@ window.xlwSpinWheel = async function(isPlayer, times = 1, sourceCard = null, opt
     const snapshot = isPlayer && window.XLWCircusWheel ? wheel.slice() : null;
     const revealed = wheel.splice(pickIdx, 1)[0];
     if (snapshot) {
+      window.xlwPlaySFX?.('wheel');
       await window.XLWCircusWheel.reveal(snapshot, pickIdx);
       // The visual can be canceled independently. Only abandon the result if
       // the underlying match has replaced its wheel.
       if (wheel !== window.XLW_playerRouletteWheel) break;
       renderCircusWheel();
+      window.XLWAudio?.stopCue?.('wheel');
+      window.xlwPlaySFX?.('coin');
     }
     let stayOutOfGrave = false;
     let revealedAtk = Number(revealed.attack || 0);
@@ -27510,6 +27513,7 @@ function xlwDrawTurnClock(state,read) {
   const seconds=Math.max(0,Math.ceil(Math.min(state.remaining,state.stageRemaining)/1000));
   node.hidden=false;node.style.left=rect.left+'px';node.style.top=Math.min(rect.bottom+5,window.innerHeight-43)+'px';node.style.width=rect.width+'px';
   node.dataset.urgent=String(seconds<=15);node.dataset.expired=String(seconds===0);
+  window.XLWAudio?.observeClock?.(state,read);
   const label=state.paused?'等待對手':seconds===0?'時間到':state.phase==='召喚階段'?'召喚剩餘':'回合剩餘',total=Math.max(0,Math.ceil(state.remaining/1000));
   node.innerHTML=`<span>${label}<small>${state.paused?'暫停計時':'回合 '+Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}</small></span><strong>${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}</strong>`;
 }
@@ -29786,7 +29790,7 @@ async function xlwResolveEnemyDefensePhaseSafe() {
 
 
 function showCombatNumberAnimation(attZone, attIdx, defZone, defIdx, atkPower, defPower) {
-  window.xlwPlaySFX?.(atkPower > defPower ? 'attack' : 'shield');
+  window.xlwPlaySFX?.(atkPower >= defPower ? 'attack' : 'shield');
   return new Promise((resolve) => {
     const attEl = document.querySelector(`[data-zone="${attZone}"][data-index="${attIdx}"]`);
     const defEl = defZone === TROPHY_ZONE
@@ -47442,7 +47446,7 @@ function renderScore() {
   window.XLWAudio?.observeBattle({
     player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore,units:feedbackUnits.player,lanes:feedbackLanes.player},
     enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore,units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
-  }, !window.XLW_gameInProgress || (isMultiplayer && !window.XLW_sync?.ready));
+  }, !window.XLW_gameInProgress || !!window.XLW_reconnectingWaitSync || (isMultiplayer && !window.XLW_sync?.ready));
   scoreBadge.innerHTML = `
     <div class="score-board-header">
       <div class="score-board-header-left">
@@ -48231,9 +48235,9 @@ window.xlwGetDuelEventState = function() {
       !!(isMultiplayer && window.XLW_sync && !window.XLW_sync.ready),
     turn,phase,myTurn:isMyTurn,next,sides:{
       player:{front:field.player_front,back:field.player_back,grave:graveyard,exile:playerExileZone,
-        extra:playerExtraDeck,hand:hand.length,deck:deck.length,field:publicField("playerField")},
+        energy:window.XLW_playerSteamEnergy||0,wheel:window.XLW_playerRouletteWheel?.length||0,extra:playerExtraDeck,hand:hand.length,deck:deck.length,field:publicField("playerField")},
       enemy:{front:field.enemy_front,back:field.enemy_back,grave:window.XLW_ENEMY?.grave || enemyGraveyard,
-        exile:enemyExileZone,extra:enemyExtraDeck,hand:window.XLW_ENEMY?.hand?.length || 0,
+        exile:enemyExileZone,energy:window.XLW_enemySteamEnergy||0,wheel:window.XLW_enemyRouletteWheel?.length||0,extra:enemyExtraDeck,hand:window.XLW_ENEMY?.hand?.length || 0,
         deck:window.XLW_ENEMY?.deck?.length || 0,field:publicField("enemyField")}
     }};
 };
@@ -48242,6 +48246,7 @@ function setStatus(t) {
   const s = $("status");
   if (s) s.textContent = t;
   window.XLWBFeedback?.status(String(t));
+  window.XLWAudio?.status?.(String(t));
 }
 
 // Read-only diagnostic projection; no account keys or hidden peer card contents are exported.
@@ -48703,7 +48708,7 @@ function setupWebSocketEvents() {
       const quietEventRecovery = !!window.XLW_reconnectingWaitSync;
       window.XLW_reconnectingWaitSync = false;
       if (s) {
-        if (quietEventRecovery) window.XLWDuelEvents?.reset();
+        if (quietEventRecovery) { window.XLWAudio?.resetBattle?.(); window.XLWDuelEvents?.reset(); }
         window.XLWDuelEvents?.syncLogs(s.battleLog, quietEventRecovery);
         // Ordered delivery prevents a snapshot from overtaking an unfinished effect.
         // Do not resolve outstanding counter/placement promises as a side effect of syncing.
@@ -51388,7 +51393,8 @@ async function playTributeSummonAnimation(zone, idx, isRealTribute = false) {
     return;
   }
 
-  window.xlwPlaySFX?.(isRealTribute ? 'tribute' : 'summon');
+  if(window.XLWAudio?.arrival)window.XLWAudio.arrival(isRealTribute?'tribute':'summon',specialCard,zone,idx);
+  else window.xlwPlaySFX?.(isRealTribute ? 'tribute' : 'summon');
   const key = `${zone}:${idx}`;
   window.XLW_animatingTributeSlots.add(key);
   
@@ -53830,7 +53836,8 @@ window.xlwShowSpellSuccessToast = function(card, subtitle = "") {
 
 function xlwShowSpellActivationOverlay(card, side) {
   window.XLWDuelEvents?.activation(card, side);
-  window.xlwPlaySFX?.(card?.type === 'field' || card?.type === '場地' ? 'field' : 'spell');
+  if(window.XLWAudio?.activation)window.XLWAudio.activation(card,side);
+  else window.xlwPlaySFX?.(card?.type === 'field' || card?.type === '場地' ? 'field' : 'spell');
   return new Promise((resolve) => {
     let overlay = document.getElementById("xlw-spell-activation-overlay");
     if (!overlay) {

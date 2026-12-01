@@ -76,10 +76,11 @@
     function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);clearTimeout(loadTimer);clearTimeout(hardTimer);clearTimeout(fadeTimer);document.removeEventListener('visibilitychange',hidden);global.removeEventListener('pagehide',finish);global.removeEventListener('resize',size);if(video){video.onended=video.onerror=null;video.pause();video.removeAttribute('src');video.load();}renderer?.dispose();overlay.remove();if(active?.promise===promise)active=null;if(oldFocus?.isConnected)oldFocus.focus?.({preventScroll:true});resolve(true);}
     function hidden(){if(document.hidden){finished=true;dispose();}}
     overlay.addEventListener('click',event=>event.stopPropagation());
-    const skip=overlay.querySelector('button');skip.onclick=finish;skip.focus({preventScroll:true});overlay.onkeydown=event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();finish();}if(event.key==='Tab'){event.preventDefault();skip.focus();}};
+    const skip=overlay.querySelector('button');skip.onclick=()=>{global.XLWAudio?.stopCue?.(effect.sound);finish();};skip.focus({preventScroll:true});overlay.onkeydown=event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();global.XLWAudio?.stopCue?.(effect.sound);finish();}if(event.key==='Tab'){event.preventDefault();skip.focus();}};
     size();global.addEventListener('resize',size);global.addEventListener('pagehide',finish);document.addEventListener('visibilitychange',hidden);
-    active={key:zone+':'+idx,promise,cancel(){finished=true;dispose();}};
-    global.xlwPlaySFX?.(effect.sound);
+    active={key:zone+':'+idx,promise,cancel(){global.XLWAudio?.stopCue?.(effect.sound);finished=true;dispose();}};
+    if(global.XLWAudio?.arrival)global.XLWAudio.arrival(effect.sound,card,zone,idx);
+    else global.xlwPlaySFX?.(effect.sound);
     if(!reduced){try{renderer=compositor(canvas);}catch(_){renderer=null;}}
     if(renderer){
       video=warmedVideos.get(effect.key)||createVideo(effect);warmedVideos.delete(effect.key);video.className='xlw-yuki-source';overlay.appendChild(video);video.currentTime=0;video.onended=finish;

@@ -6,6 +6,7 @@ root=Path(__file__).resolve().parents[1]
 import argparse
 parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:19171')
+parser.add_argument('--audio',action='store_true')
 args=parser.parse_args()
 base=args.url.rstrip('/')
 room='orc-check-'+str(time.time_ns())
@@ -55,6 +56,12 @@ async def run():
             await tab.evaluate('localStorage.clear();sessionStorage.clear()')
             await tab.evaluate("window.xlwStartOnline"+('Host' if i==0 else 'Guest')+"('"+room+"','orc-player-"+str(i)+"')")
         for tab in tabs:await wait(tab,'!!window.XLW_sync?.ready')
+        if args.audio:
+            for tab in tabs:
+                await tab.evaluate("(()=>{const b=document.createElement('button');b.id='audioQA';b.style='position:fixed;top:0;left:0;width:50px;height:40px;z-index:2147483647';document.body.append(b)})()")
+                for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,x=20,y=20)
+                assert await tab.evaluate('XLWAudio.prepare()')
+                await tab.evaluate("document.getElementById('audioQA').remove();XLWAudio.resetBattle()")
         async def settle():
             for tab in tabs:await wait(tab,'XLW_sync.pending.size===0&&XLW_sync.processing===0')
         async def reset(owner):
@@ -155,10 +162,16 @@ async def run():
             assert await tabs[peer].evaluate('enemyBonusScore===4'),state
             print('PASS full five-lane defense and turn handoff retain Unbeaten +4:',owner+1,flush=True)
             for tab in tabs:assert not await tab.evaluate('XLW_sync.failed')
+        if args.audio:
+            for tab in tabs:
+                diagnostics=await tab.evaluate('XLWAudio.diagnostics')
+                assert diagnostics['spritePlays']>0 and diagnostics['peakVoices']<=24,diagnostics
+                assert diagnostics['byType'].get('spell',0)>0 and diagnostics['byType'].get('equip',0)>0,diagnostics
+                print('PASS live two-client sound events and bounded mixing',diagnostics,flush=True)
         for tab in tabs:await tab.evaluate('ws.close()')
 with tempfile.TemporaryDirectory() as profile, open(Path(tempfile.gettempdir())/"xlw-observatory-browser.log","wb") as log:
     server=None if args.url!='http://127.0.0.1:19171' else subprocess.Popen([sys.executable,"-m","uvicorn","app:app","--port","19171"],cwd=root,stdout=log,stderr=log,creationflags=flag)
-    browser=subprocess.Popen([str(chrome),"--headless","--disable-gpu","--remote-debugging-port=19172",f"--user-data-dir={profile}","about:blank"],stdout=log,stderr=log,creationflags=flag)
+    browser=subprocess.Popen([str(chrome),"--headless","--mute-audio","--disable-gpu","--remote-debugging-port=19172",f"--user-data-dir={profile}","about:blank"],stdout=log,stderr=log,creationflags=flag)
     try:
         for endpoint in (base+"/","http://127.0.0.1:19172/json/list"):
             for _ in range(45):

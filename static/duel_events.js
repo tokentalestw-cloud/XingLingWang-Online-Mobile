@@ -3,7 +3,7 @@
   'use strict';
   const titles = {summon:'召喚',move:'移動',grave:'送入墓地',exile:'除外',leave:'離開場上',
     draw:'抽牌',hand:'手牌變動',deck:'牌庫變動',extra:'額外區變動',recover:'回收卡牌',
-    attack:'進攻宣言',cancel:'取消進攻',tap:'橫放',stand:'轉正',stats:'能力變化',equip:'裝備變化',
+    charge:'充能',spend:'耗能',wheel:'輪轉',attack:'進攻宣言',cancel:'取消進攻',tap:'橫放',stand:'轉正',stats:'能力變化',equip:'裝備變化',
     field:'場地變更',phase:'階段推進',spell:'魔法／反制發動',effect:'效果發動'};
   const cardView = card => card ? {id:card.id, instance:card._xlwInstanceId,
     name:String(card.name || card.id || '卡牌').slice(0,80),
@@ -18,7 +18,7 @@
       const data=raw.sides?.[side] || {};
       result.sides[side]={board:[],grave:(data.grave||[]).filter(Boolean).map(cardView),
         exile:(data.exile||[]).filter(Boolean).map(cardView),extra:count(data.extra),
-        hand:Number(data.hand)||0,deck:Number(data.deck)||0,field:cardView(data.field)};
+        hand:Number(data.hand)||0,deck:Number(data.deck)||0,energy:Number(data.energy)||0,wheel:Number(data.wheel)||0,field:cardView(data.field)};
       for(const row of ['front','back']) (data[row]||[]).forEach((unit,idx)=>{
         if(!unit?.card)return;
         result.sides[side].board.push({card:cardView(unit.card),zone:side+'_'+row,idx,
@@ -42,14 +42,14 @@
   function diff(before,after) {
     if(!before || !after.active || after.quiet || !before.active || before.quiet || after.turn<before.turn)return [];
     const events=[];
-    const add=(kind,side,card,detail)=>events.push({kind,side,card,detail});
+    const add=(kind,side,card,detail,position)=>events.push({kind,side,card,detail,...(position?{zone:position.zone,idx:position.idx}:{})});
     for(const side of ['player','enemy']) {
       const old=before.sides[side],next=after.sides[side],pool=[...old.board];
       const graves=additions(old.grave,next.grave),exiles=additions(old.exile,next.exile);
       for(const item of next.board) {
         let idx=pool.findIndex(previous=>same(previous.card,item.card)&&previous.zone===item.zone&&previous.idx===item.idx);
         if(idx<0)idx=pool.findIndex(previous=>same(previous.card,item.card));
-        if(idx<0){add('summon',side,item.card,location(item));continue;}
+        if(idx<0){add('summon',side,item.card,location(item),item);continue;}
         const previous=pool.splice(idx,1)[0];
         if(previous.zone!==item.zone||previous.idx!==item.idx)add('move',side,item.card,`${location(previous)} → ${location(item)}`);
         if(item.attacking&&(!previous.attacking||item.target!==previous.target))add('attack',side,item.card,location(item));
@@ -59,7 +59,7 @@
         if(item.equip!==previous.equip)add('equip',side,item.card,location(item));
       }
       for(const item of pool)if(!graves.some(c=>same(c,item.card))&&!exiles.some(c=>same(c,item.card)))
-        add('leave',side,item.card,location(item));
+        add('leave',side,item.card,location(item),item);
       for(const card of graves)add('grave',side,card,'卡牌已進入墓地');
       for(const card of exiles)add('exile',side,card,'卡牌已進入除外區');
       if(!same(old.field,next.field)&&(old.field||next.field))add('field',side,next.field||old.field,next.field?'場地卡已放置':'場地卡已離場');
@@ -68,6 +68,8 @@
       else if(hand)add('hand',side,null,`手牌 ${hand>0?'+':''}${hand} 張，目前 ${next.hand} 張`);
       if(deck&&!(hand>0&&deck<0))add('deck',side,null,`牌庫 ${deck>0?'+':''}${deck} 張，剩餘 ${next.deck} 張`);
       if(next.extra!==old.extra)add('extra',side,null,`額外區 ${next.extra-old.extra>0?'+':''}${next.extra-old.extra} 張`);
+      if(next.energy!==old.energy)add(next.energy>old.energy?'charge':'spend',side,null,`能量 ${old.energy} → ${next.energy}`);
+      if(next.wheel<old.wheel)add('wheel',side,null,'輪轉已開盤');
     }
     if(before.phase!==after.phase||before.myTurn!==after.myTurn||before.turn!==after.turn)
       add('phase',after.myTurn?'player':'enemy',null,`第 ${after.turn} 回合・${after.phase}`);
@@ -112,7 +114,9 @@
     if(!raw)return;
     if(!raw.active){reset();return;}
     const next=capture(raw);nextText=next.next;
-    for(const event of group(diff(previous,next)))push(event);
+    const changes=diff(previous,next);
+    global.XLWAudio?.observeEvents?.(changes,{quiet:next.quiet,turn:next.turn,myTurn:next.myTurn,phase:next.phase});
+    for(const event of group(changes))push(event);
     previous=next;
     if(box)box.querySelector('.duel-event-next').textContent=nextText;
   }
