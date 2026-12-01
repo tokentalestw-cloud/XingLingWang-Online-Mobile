@@ -263,3 +263,51 @@ test('enemy fusion targets cannot be offered as a local reverse initiator',async
  g.showXLWChoiceModal=async(title)=>{if(title==='機械合體階段')return 'combine';if(title==='確認合體方向'){reversed++;return true;}return 0;};
  await g.xlwBeginMechanicalPhase();assert.equal(reversed,0);assert.equal(g.field.player_front[0],null);assert.equal(g.field.enemy_front[0].isCombined,true);
 });
+
+function loadMechanicalFields(g){
+ vm.runInContext(slice('window.xlwTryRepairShop =','window.xlwExpireOrcCampDiscount ='),g);
+ g.xlwRequireSpellCompletion=()=>false;
+}
+test('both mechanical fields enter the field even without immediate effect targets, and replacement buries only the old field',async()=>{
+ for(const id of ['RBT-0018','RBT-0019']){
+  const {g}=fixture();const c=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/cards.json'),'utf8')).find(c=>c.id===id);
+  assert.equal(c.art_subtype,'場地');g.hand=[c];const old={id:'old',name:'old',type:'magic'};g.xlwSetFactionFieldCard(old);
+  g.xlwShowSpellActivationOverlay=async()=>{};g.castSpellChain=async(c,resolve)=>resolve();
+  const branch=slice('  } else if (card.id === "RBT-0018" || card.name === "分解場"','  } else if (card.id === "RBT-0020"');
+  vm.runInContext('window.castField=async function(){const handIndex=0,card=hand[0];if(false){'+branch+'}};',g);
+  await g.castField();assert.equal(g.hand.length,0);assert.equal(g.xlwGetFactionFieldCard().id,id);assert.deepEqual(Array.from(g.graveyard,c=>c.id),['old']);
+ }
+});
+test('repair uses the live field and owner choice, allows top or bottom, and stops after the field leaves',async()=>{
+ for(const side of ['player','enemy'])for(const pick of [0,1]){
+  const {g,nodes}=fixture();loadMechanicalFields(g);const z=side+'_front',u=unit('top');u.devourCards=[{card:card('bottom')}];u.isCombined=true;u.fusionType='mechanical';g.field[z][0]=u;
+  g.xlwSetFactionFieldCard({id:'RBT-0019',name:'緊急維修廠'},side==='player');let local;
+  g.xlwChooseFactionAction=async(own)=>{local=own;return pick;};
+  assert.equal(await g.xlwTryRepairShop(u,z,0),true);assert.equal(local,side==='player');assert.equal(u.card.id,pick===0?'bottom':'top');assert.equal(u.devourCards.length,0);assert.equal(u.isCombined,false);
+  assert.equal((side==='player'?g.graveyard:g.XLW_ENEMY.grave)[0].id,pick===0?'top':'bottom');
+  u.devourCards=[{card:card('extra')}];nodes[side+'Field'].dataset.card='';g.XLW_repairShopActive=true;assert.equal(await g.xlwTryRepairShop(u,z,0),false);
+ }
+});
+test('repair cancellation or replacement during the choice does not consume a physical card',async()=>{
+ for(const cancel of [true,false]){const {g}=fixture();loadMechanicalFields(g);const u=unit('top');u.devourCards=[{card:card('bottom')}];g.field.player_front[0]=u;g.xlwSetFactionFieldCard({id:'RBT-0019',name:'緊急維修廠'});
+  g.xlwChooseFactionAction=async()=>{if(!cancel)g.xlwSetFactionFieldCard({id:'other'});return cancel?-1:0;};
+  assert.equal(await g.xlwTryRepairShop(u,'player_front',0),false);assert.equal(u.card.id,'top');assert.equal(u.devourCards.length,1);
+ }
+});
+test('disassembly is a reusable field action with confirmed physical payments, and not an immediate consumable spell',async()=>{
+ const {g}=fixture();loadMechanicalFields(g);g.xlwSetFactionFieldCard({id:'RBT-0018',name:'分解場'});g.hand=[card('payment1'),card('payment2')];const a=unit('a'),b=unit('b');a.devourCards=[{card:card('lowerA')}];b.devourCards=[{card:card('lowerB')}];g.field.player_front[0]=a;g.field.player_front[1]=b;
+ g.showXLWChoiceModal=async(title)=>title==='分解場'?1:0;let split=0;g.xlwSeparateSingleFusedUnit=async(z,i)=>{split++;g.field[z][i].devourCards=[];};
+ assert.equal(await g.xlwActivateDisassemblyField(),true);assert.equal(await g.xlwActivateDisassemblyField(),true);assert.equal(split,2);assert.equal(g.hand.length,0);assert.equal(g.graveyard.length,2);assert.equal(g.xlwGetFactionFieldCard().id,'RBT-0018');assert.equal(g.XLW_castSpellBusy,false);
+});
+test('disassembly cancellation and a stale field do not discard cards or split units',async()=>{
+ for(const stale of [false,true]){const {g}=fixture();loadMechanicalFields(g);g.xlwSetFactionFieldCard({id:'RBT-0018',name:'分解場'});const u=unit('a');u.devourCards=[{card:card('lower')}];g.field.player_front[0]=u;g.hand=[card('payment')];
+  g.showXLWChoiceModal=async(title)=>{if(title==='分解場')return 1;if(stale)g.xlwSetFactionFieldCard({id:'other'});return null;};
+  assert.equal(await g.xlwActivateDisassemblyField(),false);assert.equal(g.hand.length,1);assert.equal(u.devourCards.length,1);assert.equal(g.XLW_castSpellBusy,false);
+ }
+});
+test('manual fusion chooses mode before units and cannot reverse the lane-ordered initiator',async()=>{
+ for(const mode of ['combine','mecha']){const {g}=fixture(),a=unit('a'),b=unit('b');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');const seen=[];
+  g.showXLWChoiceModal=async(title,message,options)=>{seen.push(title);return title==='機械合體階段'?mode:0;};
+  await g.xlwBeginMechanicalPhase();assert.equal(seen[0],'機械合體階段');assert.match(seen[1],/發動單位/);assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
+ }
+});

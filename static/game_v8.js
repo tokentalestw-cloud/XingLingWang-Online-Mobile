@@ -6784,22 +6784,21 @@ window.xlwBeginMechanicalPhase = async function(){
       if(!unit?.card||xlwFused(unit)||state.names.has(xlwFusionName(unit.card))||state.slots.has(zone+":"+idx)||
           !window.xlwHasMechCombine(unit.card)||window.xlwIsUnitUnmovable?.(unit,zone,idx,"mechanical")||window.isUnitSilenced?.(unit,zone,idx))continue;
       const targets=xlwMechanicalTargets(unit,zone,idx,state);if(!targets.length)continue;
-      const choices=[{text:"發動機械合體",value:"combine"},{text:"跳過此位置",value:"skip"},{text:"結束機械合體階段",value:"end"}];
+      const mechaTargets=targets.filter(target=>xlwMechaAbility(unit,zone,idx)&&target.zone.startsWith('player_')&&xlwMechaType(target.unit,target.zone,target.idx)&&
+        ['player_front','player_back'].some(z=>(field[z]||[]).some((u,i)=>u&&u!==unit&&u!==target.unit&&!window.xlwIsUnitUnmovable?.(u,z,i))));
+      const choices=[{text:"機械合體",value:"combine"},...(mechaTargets.length?[{text:"機甲合體",value:"mecha"}]:[]),{text:"跳過此位置",value:"skip"},{text:"結束機械合體階段",value:"end"}];
       const pick=await showXLWChoiceModal("機械合體階段",`${idx+1}號戰線${zone.endsWith("front")?"前排":"後排"}：【${unit.card.name}】`,choices,{actionChoices:true,preventOverlayClose:true,preventExternalCancel:true});
       if(pick==="end")break mechanicalSlots;
-      if(pick!=="combine")continue;
-      const options=targets.map((target,value)=>({text:target.unit.card.name,value,boardTarget:{zone:target.zone,idx:target.idx}}));
-      const selected=await showXLWChoiceModal("機械合體目標","請點選目標單位。",options,{boardOnly:true,required:true});
-      const target=targets[selected];if(!target)continue;
-      let reverse=false;
-      if(target.zone.startsWith("player_")&&window.xlwHasMechCombine(target.unit.card)&&!window.xlwIsUnitUnmovable?.(target.unit,target.zone,target.idx,"mechanical")&&!window.isUnitSilenced?.(target.unit,target.zone,target.idx)&&!state.slots.has(target.zone+':'+target.idx)&&xlwMechanicalTargets(target.unit,target.zone,target.idx,state).some(t=>t.unit===unit)){
-        reverse=await showXLWChoiceModal('確認合體方向','箭頭左側是發動者，右側是目標；合體後留在目標原格。',[
-          {text:unit.card.name+' → '+target.unit.card.name,value:false,fusionPair:[unit.card,target.unit.card]},
-          {text:target.unit.card.name+' → '+unit.card.name,value:true,fusionPair:[target.unit.card,unit.card]}
-        ],{actionChoices:true,required:true});
-      }
-      if(reverse)await window.xlwExecuteMechCombine(target.unit,unit,target.zone,target.idx,zone,idx,true,{state});
-      else await window.xlwExecuteMechCombine(unit,target.unit,zone,idx,target.zone,target.idx,true,{state});
+      if(pick!=="combine"&&pick!=="mecha")continue;
+      const mode=pick==='mecha',pool=mode?mechaTargets:targets;
+      const initiator=await showXLWChoiceModal(mode?'機甲合體：發動單位':'機械合體：發動單位',"依戰線順序發動，請點選目前發動單位。",[
+        {text:unit.card.name,value:0,boardTarget:{zone,idx}}
+      ],{boardOnly:true,required:true});
+      if(initiator!==0||field[zone]?.[idx]!==unit)continue;
+      const options=pool.map((target,value)=>({text:target.unit.card.name,value,boardTarget:{zone:target.zone,idx:target.idx}}));
+      const selected=await showXLWChoiceModal(mode?"機甲合體目標":"機械合體目標",`【${unit.card.name}】發動，請點選目標；合體後留在目標原格。`,options,{boardOnly:true,required:true});
+      const target=pool[selected];if(!Number.isInteger(selected)||!target)continue;
+      await window.xlwExecuteMechCombine(unit,target.unit,zone,idx,target.zone,target.idx,true,{state,mecha:mode});
     }
     return true;
   }finally{window.XLW_mechPhase=null;render();if(isMultiplayer)sendFullGameStateToOpponent(false);}
@@ -14298,6 +14297,63 @@ function xlwIsOrcCamp(card) {
   return Boolean(card && (card.id?.includes("ORC-0065") || card.name?.includes("獸人傭兵營")));
 }
 
+window.xlwTryRepairShop = async function(unit,zone,idx){
+  const own=zone.startsWith('player_'),fieldCard=window.xlwGetFactionFieldCard?.(own);
+  if(!fieldCard||!(fieldCard.id==='RBT-0019'||fieldCard.name==='緊急維修廠')||!unit?.devourCards?.length)return false;
+  const key=xlwFactionDecisionKey(unit,zone,'repair',unit._xlwRepairSerial=(unit._xlwRepairSerial||0)+1);
+  const valid=()=>field[zone]?.[idx]===unit&&JSON.stringify(window.xlwGetFactionFieldCard?.(own))===JSON.stringify(fieldCard)&&unit.devourCards?.length;
+  const cards=[unit.card,...unit.devourCards.map(part=>part.card)];
+  const pick=await window.xlwChooseFactionAction(own,key,'緊急維修廠：代替破壞','可使其中一張合體單位卡進墓，代替本次破壞（不視為分開）。',[
+    ...cards.map((card,value)=>({text:card.name,card,value})),{text:'不發動',value:-1}
+  ],{confirmCard:true});
+  if(!Number.isInteger(pick)||pick<0||!cards[pick]||!valid())return false;
+  let discarded;
+  if(pick===0){discarded=unit.card;unit.card=unit.devourCards.shift().card;}
+  else {const index=unit.devourCards.findIndex(part=>part.card===cards[pick]);if(index<0)return false;discarded=unit.devourCards.splice(index,1)[0].card;}
+  if(!unit.devourCards.length){unit.isCombined=false;delete unit.fusionType;delete unit.fusionOrigin;}
+  const pile=own?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard);
+  pile.push(discarded);
+  if(pile.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,own,false);
+  logBattle(`🏭【緊急維修廠】將【${discarded.name}】送入墓地，代替本次破壞。`);
+  render();
+  return true;
+};
+
+window.xlwActivateDisassemblyField = async function(){
+  if(!isMyTurn||!['召喚階段','戰術佈陣','進攻宣言','主要階段'].includes(phase)||window.XLW_mechPhase){setStatus('分解場只能在我方主要階段發動。');return false;}
+  if(window.XLW_disassemblyBusy||window.XLW_castSpellBusy||xlwRequireSpellCompletion())return false;
+  const node=document.getElementById('playerField'),raw=node?.dataset.card,card=window.xlwGetFactionFieldCard(true),effectTurn=turn;
+  if(!card||!(card.id==='RBT-0018'||card.name==='分解場'))return false;
+  const valid=()=>isMyTurn&&turn===effectTurn&&node.dataset.card===raw&&['召喚階段','戰術佈陣','進攻宣言','主要階段'].includes(phase);
+  const combined=()=>['player_front','player_back'].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.devourCards?.length?[{unit,zone,idx}]:[]));
+  const max=Math.min(hand.length,combined().length);
+  if(!max){setStatus('分解場需要可棄的手牌及我方合體單位。');return false;}
+  window.XLW_disassemblyBusy=true;window.XLW_castSpellBusy=true;
+  try{
+    const count=await showXLWChoiceModal('分解場','選擇棄牌及分開單位的數量。',[
+      ...Array.from({length:max},(_,i)=>({text:`棄${i+1}張手牌，分開${i+1}個合體單位`,value:i+1})),{text:'取消',value:0}
+    ],{actionChoices:true});
+    if(!Number.isInteger(count)||count<1||count>max||!valid())return false;
+    const payment=[],targets=[];
+    for(let i=0;i<count;i++){
+      const pool=hand.filter(c=>!payment.includes(c));
+      const pick=await showXLWChoiceModal('分解場：選擇棄牌',`選擇第${i+1}/${count}張手牌。`,pool.map((card,value)=>({text:card.name,card,value})),{confirmCard:true});
+      if(!Number.isInteger(pick)||!pool[pick]||!valid())return false;payment.push(pool[pick]);
+    }
+    for(let i=0;i<count;i++){
+      const pool=combined().filter(t=>!targets.some(old=>old.unit===t.unit));
+      const pick=await showXLWChoiceModal('分解場：選擇單位',`點選第${i+1}/${count}個合體單位。`,pool.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true});
+      if(!Number.isInteger(pick)||!pool[pick]||!valid())return false;targets.push(pool[pick]);
+    }
+    if(!valid()||!payment.every(c=>hand.includes(c))||!targets.every(t=>field[t.zone]?.[t.idx]===t.unit&&t.unit.devourCards?.length))return false;
+    for(const c of payment){hand.splice(hand.indexOf(c),1);graveyard.push(c);}
+    for(const c of payment)if(graveyard.includes(c))await window.xlwOnCardEntersGraveyard?.(c,true,false);
+    for(const t of targets)if(field[t.zone]?.[t.idx]===t.unit&&t.unit.devourCards?.length)await xlwSeparateSingleFusedUnit(t.zone,t.idx,true);
+    logBattle(`🏭【分解場】棄掉${count}張手牌，處理${count}個合體單位的分開。`);
+    return true;
+  }finally{window.XLW_disassemblyBusy=false;window.XLW_castSpellBusy=false;render();if(isMultiplayer)sendFullGameStateToOpponent(false);}
+};
+
 window.xlwExpireOrcCampDiscount = function(){window.XLW_orcTributeDiscount=0;window.XLW_orcTributeDiscountTurn=null;};
 
 async function xlwActivateOrcCamp(card) {
@@ -16562,64 +16618,12 @@ async function castSpell(handIndex) {
       render();
     });
     return;
-  } else if (card.id === "RBT-0018" || card.name === "分解場") {
-    const myCombined = [];
-    for (const z of ["player_front", "player_back"]) {
-      (field[z] || []).forEach((u, i) => {
-        if (u && u.devourCards && u.devourCards.length > 0) myCombined.push({ zone: z, idx: i, name: u.card.name });
-      });
-    }
-    const otherHand = hand.filter((c, i) => i !== handIndex);
-    const maxCount = Math.min(myCombined.length, otherHand.length);
-    if (maxCount === 0) {
-      setStatus("需要至少 1 張可棄手牌與 1 個我方合體單位！");
-      return;
-    }
+  } else if (card.id === "RBT-0018" || card.name === "分解場" || card.id === "RBT-0019" || card.name === "緊急維修廠") {
     const spellCard = hand.splice(handIndex, 1)[0];
     await xlwShowSpellActivationOverlay(spellCard, "player");
     await castSpellChain(spellCard, async () => {
-      const numChoices = [];
-      for (let k = 1; k <= maxCount; k++) {
-        numChoices.push({ text: `棄掉 ${k} 張手牌，分開 ${k} 個合體單位`, value: k });
-      }
-      const chosenCountVal = await showXLWChoiceModal("【分解場】選擇分解數量", "請選擇要進行分解的數量：", numChoices);
-      const chosenCount = chosenCountVal !== null && chosenCountVal !== undefined ? Number(chosenCountVal) : 1;
-      for (let k = 0; k < chosenCount; k++) {
-        const hChoices = hand.map((c, i) => ({ text: c.name, value: i }));
-        if (hChoices.length > 0) {
-          const hPick = await showXLWChoiceModal(`【分解場】選擇棄牌 (${k + 1}/${chosenCount})`, "請選擇要棄掉的手牌：", hChoices);
-          const pIdx = hPick !== null && hPick !== undefined ? hPick : 0;
-          const discarded = hand.splice(pIdx, 1)[0];
-          graveyard.push(discarded);
-          if(graveyard.includes(discarded))await window.xlwOnCardEntersGraveyard?.(discarded,true,false);
-          logBattle(`🗑️【分解場】棄掉了手牌【${discarded.name}】！`);
-        }
-      }
-      for (let k = 0; k < chosenCount; k++) {
-        const currentCombined = [];
-        for (const z of ["player_front", "player_back"]) {
-          (field[z] || []).forEach((u, i) => {
-            if (u && u.devourCards && u.devourCards.length > 0) currentCombined.push({ zone: z, idx: i, name: u.card.name });
-          });
-        }
-        if (currentCombined.length > 0) {
-          const uChoices = currentCombined.map((u, i) => ({ text: `${u.name} (${u.zone.includes("front") ? "前排" : "後排"}${u.idx + 1})`, value: i }));
-          const uPick = await showXLWChoiceModal(`【分解場】選擇分開單位 (${k + 1}/${chosenCount})`, "請選擇要分開的單位：", uChoices);
-          const targetUnit = currentCombined[uPick !== null && uPick !== undefined ? uPick : 0];
-          await xlwSeparateSingleFusedUnit(targetUnit.zone, targetUnit.idx, true);
-        }
-      }
-      graveyard.push(spellCard);
-      render();
-    });
-    return;
-  } else if (card.id === "RBT-0019" || card.name?.includes("緊急維修廠")) {
-    const spellCard = hand.splice(handIndex, 1)[0];
-    await xlwShowSpellActivationOverlay(spellCard, "player");
-    await castSpellChain(spellCard, async () => {
-      window.XLW_repairShopActive = true;
-      logBattle("🏭【緊急維修廠】啟動：我方合體單位受到破壞時，可棄掉其中 1 張合體卡代替破壞！");
-      graveyard.push(spellCard);
+      window.xlwSetFactionFieldCard(spellCard, true);
+      logBattle(`🏭【${spellCard.name}】設置於場地區。${spellCard.name === "分解場" ? "主要階段點選場地可棄牌分開合體單位。" : "合體單位被破壞時可選其中一張單位卡代替破壞。"}`);
       render();
     });
     return;
@@ -34286,25 +34290,8 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     }
   }
 
-  // 🤖 緊急維修廠 (RBT-0019): 棄掉合體卡代替破壞
-  if (window.XLW_repairShopActive && zone.startsWith("player_") && unit.devourCards && unit.devourCards.length > 0) {
-    const doRepair = await showXLWConfirm("【緊急維修廠】代替破壞", `【${unit.card.name}】即將被破壞，是否棄掉其中 1 張合體卡代替破壞？`);
-    if (doRepair) {
-      const candidates = [...unit.devourCards];
-      const choices = candidates.map((d, i) => ({ text: d.card.name, value: i }));
-      const pick = await showXLWChoiceModal("選擇替補破壞的合體卡", "選擇棄掉的合體卡：", choices);
-      const chosen = pick == null ? null : candidates[pick];
-      const index = chosen ? unit.devourCards.indexOf(chosen) : -1;
-      if (index >= 0) {
-        const [dumped] = unit.devourCards.splice(index, 1);
-        graveyard.push(dumped.card);
-        if(graveyard.includes(dumped.card))await window.xlwOnCardEntersGraveyard?.(dumped.card,true,true);
-        logBattle(`🏭【緊急維修廠】緊急維修：棄掉合體卡【${dumped.card.name}】代替了本次破壞！`);
-        render();
-        return;
-      }
-    }
-  }
+  // The live field card controls this replacement, including the remote owner's choice.
+  if (await window.xlwTryRepairShop?.(unit, zone, idx)) return;
 
   // 小骷的好麻吉疊疊樂 (R-SKT-0052) 破壞前代替效果
   if (unit.card && (unit.card.id === "R-SKT-0052" || unit.card.name?.includes("小骷的好麻吉疊疊樂"))) {
@@ -47202,6 +47189,10 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
       div.onclick = async (e) => {
         e.stopPropagation();
         if (card.id === "R-EWD-0062" && await xlwShelterInSavageCave(pf, card)) return;
+        if (card.id === "RBT-0018" || card.name === "分解場") {
+          await window.xlwActivateDisassemblyField();
+          return;
+        }
         if (xlwIsOrcCamp(card) && isMyTurn && phase === "召喚階段") {
           await xlwActivateOrcCamp(card);
           return;

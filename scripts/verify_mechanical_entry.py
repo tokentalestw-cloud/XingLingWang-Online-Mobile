@@ -7,6 +7,7 @@ import argparse
 parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:19171')
 parser.add_argument('--audio',action='store_true')
+parser.add_argument('--fields-only',action='store_true')
 args=parser.parse_args()
 base=args.url.rstrip('/')
 room='orc-check-'+str(time.time_ns())
@@ -85,6 +86,8 @@ async def run():
                   window.u=(id,uid)=>({card:c(id,uid),equipments:[],summonedTurn:turn-1});
                   window.__errors=[];window.__done=false;render();
                 })()""".replace('OWN','true' if i==owner else 'false'))
+            # A real room exchanges both owners' collection baselines before effects.
+            await tabs[1-owner].evaluate('sendFullGameStateToOpponent(false)');await settle()
         async def sync(owner):
             await tabs[owner].evaluate('sendFullGameStateToOpponent(false)');await settle()
         async def start(owner,call):
@@ -94,9 +97,9 @@ async def run():
         async def click(tab,zone,index):
             point=await tab.evaluate("(()=>{const e=document.querySelector('.slot[data-zone=\"ZONE\"][data-index=\"INDEX\"]'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()".replace('ZONE',zone).replace('INDEX',str(index)))
             for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
-        for owner in [0,1]:
+        for owner in ([] if args.fields_only else [0,1]):
             peer=1-owner
-            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段'),('reverse','召喚階段')]:
+            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段')]:
                 await reset(owner)
                 dest=0 if mode=='reverse' else 1
                 for tab in tabs:await tab.evaluate('window.__fusionDest='+str(dest)+';window.__sawFusionDiagram=false')
@@ -113,12 +116,12 @@ async def run():
                 for _ in range(160):
                     if await tabs[owner].evaluate('!window.XLW_mechPhase&&!!field.player_front[window.__fusionDest]?.isCombined'):break
                     if await tabs[owner].evaluate("!!document.querySelector('.xlw-direct-board-target')"):
-                        await click(tabs[owner],'player_front',1)
+                        pos=await tabs[owner].evaluate("(()=>{const e=document.querySelector('.xlw-direct-board-target');return {zone:e.dataset.zone,index:Number(e.dataset.index)}})()");await click(tabs[owner],pos['zone'],pos['index'])
                     else:
                         if await tabs[owner].evaluate("!!document.querySelector('.xlw-fusion-pair-choice')"):
                             await asyncio.sleep(.3)
                             shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('fusion-direction-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
-                        await tabs[owner].evaluate("(()=>{const buttons=[...document.querySelectorAll('.xlw-choice-btn')].filter(b=>b.offsetParent);if(buttons.some(b=>b.classList.contains('xlw-fusion-pair-choice'))){if(document.querySelectorAll('.xlw-fusion-pair-choice img').length!==4)throw Error('Missing paired images');window.__sawFusionDiagram=true;}let b=buttons.find(b=>b.classList.contains('xlw-fusion-pair-choice')&&b.dataset.value==='DIR')||buttons.find(b=>b.dataset.value==='combine')||buttons.find(b=>b.dataset.value==='MODE')||buttons.find(b=>b.dataset.value==='target')||buttons.find(b=>b.dataset.value==='atk')||buttons[0];if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click();})()".replace('MODE','mecha' if mode=='mecha' else 'normal').replace('DIR','true' if mode=='reverse' else 'false'))
+                        await tabs[owner].evaluate("(()=>{const buttons=[...document.querySelectorAll('.xlw-choice-btn')].filter(b=>b.offsetParent);if(buttons.some(b=>b.classList.contains('xlw-fusion-pair-choice'))){if(document.querySelectorAll('.xlw-fusion-pair-choice img').length!==4)throw Error('Missing paired images');window.__sawFusionDiagram=true;}let b=buttons.find(b=>b.classList.contains('xlw-fusion-pair-choice')&&b.dataset.value==='DIR')||buttons.find(b=>b.dataset.value==='MODE')||buttons.find(b=>b.dataset.value==='combine')||buttons.find(b=>b.dataset.value==='target')||buttons.find(b=>b.dataset.value==='atk')||buttons[0];if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click();})()".replace('MODE','mecha' if mode=='mecha' else 'combine').replace('DIR','true' if mode=='reverse' else 'false'))
                     await asyncio.sleep(.1)
                 else:raise RuntimeError(await tabs[owner].evaluate("JSON.stringify({phase,mech:!!window.XLW_mechPhase,buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.textContent)})"))
                 assert await tabs[owner].evaluate("phase==='STAGE'&&$('stableActionMechanical').disabled&&field.player_front[window.__fusionDest].devourCards.length===1".replace('STAGE',stage))
@@ -137,7 +140,6 @@ async def run():
                 if mode=='reverse':
                     assert await tabs[owner].evaluate("__sawFusionDiagram&&field.player_front[0].fusionOrigin.source==='鋼鐵哥'&&playerExtraDeck.length===1&&graveyard.length===0")
                 if mode=='mecha':
-                    assert await tabs[owner].evaluate('__sawFusionDiagram')
                     shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('mecha-middle-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
                 if mode=='normal' and stage=='召喚階段':
                     await start(owner,"xlwSeparateSingleFusedUnit('player_front',1,true)")
@@ -150,6 +152,41 @@ async def run():
                     await wait(tabs[peer],"field.enemy_front.filter(u=>u?.card).length===3&&!field.enemy_front.some(u=>u?.isCombined)")
                 assert not await tabs[owner].evaluate('XLW_sync.failed')
                 print('PASS visible entry, real choices, return phase and peer fused/captive sync:',owner+1,mode,stage,flush=True)
+        async def drive(owner,limit=160):
+            for _ in range(limit):
+                if await tabs[owner].evaluate('__done'):break
+                for tab in tabs:
+                    pos=await tab.evaluate("(()=>{const e=document.querySelector('.xlw-direct-board-target');return e?{zone:e.dataset.zone,index:Number(e.dataset.index)}:null})()")
+                    if pos:await click(tab,pos['zone'],pos['index'])
+                    else:await tab.evaluate("(()=>{const b=[...document.querySelectorAll('.xlw-choice-btn')].find(b=>b.offsetParent);if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click()})()")
+                await asyncio.sleep(.1)
+            await done(owner)
+        for owner in [0,1]:
+            peer=1-owner
+            for field_id in ['RBT-0019','RBT-0018']:
+                await reset(owner)
+                await tabs[owner].evaluate("hand=[c('FIELD','field')];render()".replace('FIELD',field_id))
+                await sync(owner);await start(owner,'castSpell(0)');await drive(owner)
+                assert await tabs[owner].evaluate("hand.length===0&&xlwGetFactionFieldCard(true)?.id==='FIELD'&&graveyard.length===0".replace('FIELD',field_id))
+                await sync(owner);await wait(tabs[peer],"xlwGetFactionFieldCard(false)?.id==='FIELD'".replace('FIELD',field_id))
+                print('PASS field placement and peer display without immediate targets:',owner+1,field_id,flush=True)
+                if field_id=='RBT-0018':
+                    await tabs[owner].evaluate("field.player_front[0]=u('C-RBT-0012','fused');field.player_front[0].devourCards=[{card:c('RBT-0013','bottom'),expose:'atk',value:3}];field.player_front[0].isCombined=true;hand=[c('RBT-0020','payment')];render()")
+                    await sync(owner)
+                    # Trigger the real field-card click handler.
+                    await tabs[owner].evaluate("window.__done=false;window.__error=null;const e=document.querySelector('#playerField .field-magic-full-fixed');const original=xlwActivateDisassemblyField;window.xlwActivateDisassemblyField=async()=>{try{return await original()}catch(e){__error=e.stack}finally{__done=true}};e.click()")
+                    await drive(owner);await sync(owner)
+                    assert await tabs[owner].evaluate("hand.length===0&&graveyard.filter(c=>c._xlwInstanceId==='payment').length===1&&xlwGetFactionFieldCard().id==='RBT-0018'&&field.player_front.filter(u=>u?.card).length===2")
+                    await wait(tabs[peer],"enemyGraveyard.some(c=>c._xlwInstanceId==='payment')&&field.enemy_front.filter(u=>u?.card).length===2")
+                    print('PASS real field click, confirmed discard, split placements and peer sync:',owner+1,flush=True)
+                    await tabs[owner].evaluate('window.xlwActivateDisassemblyField=original')
+            # The active player destroys an opposing fused unit; its owner must choose repair.
+            await reset(owner)
+            await tabs[owner].evaluate("xlwSetFactionFieldCard(c('RBT-0019','opponent-factory'),false);field.enemy_front[0]=u('C-RBT-0012','repair-top');field.enemy_front[0].devourCards=[{card:c('RBT-0013','repair-bottom'),expose:'atk',value:3}];field.enemy_front[0].isCombined=true;render()")
+            await sync(owner);await start(owner,"destroyUnit('enemy_front',0,'player',false,false)");await drive(owner)
+            assert await tabs[owner].evaluate("!!field.enemy_front[0]&&field.enemy_front[0].devourCards.length===0&&enemyGraveyard.filter(c=>c._xlwInstanceId==='repair-top').length===1")
+            await sync(owner);await wait(tabs[peer],"!!field.player_front[0]&&field.player_front[0].devourCards.length===0&&graveyard.filter(c=>c._xlwInstanceId==='repair-top').length===1")
+            print('PASS opposing owner repair choice and surviving physical card sync:',owner+1,flush=True)
         for tab in tabs:await tab.evaluate('ws.close()')
 with tempfile.TemporaryDirectory() as profile, open(Path(tempfile.gettempdir())/"xlw-observatory-browser.log","wb") as log:
     server=None if args.url!='http://127.0.0.1:19171' else subprocess.Popen([sys.executable,"-m","uvicorn","app:app","--port","19171"],cwd=root,stdout=log,stderr=log,creationflags=flag)
