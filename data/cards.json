@@ -22834,7 +22834,7 @@
   },
   {
     "id": "R-SPT-0039",
-    "name": "生產旅人",
+    "name": "複製旅人",
     "deck": "特殊旅人",
     "type": "unit",
     "faction": "特殊旅人",
@@ -22845,7 +22845,7 @@
     "keywords": [
       "立即"
     ],
-    "effect_text": "立即：召喚小旅人直到雙方前排戰線沒有位置。",
+    "effect_text": "立即：使雙方玩家召喚X個小旅人。X=其前排戰線空格數量。",
     "original_file": "特殊旅人/0060_SPT-0039.jpg",
     "deck_eligible": true,
     "mana": 0,
@@ -28839,7 +28839,7 @@
     "keywords": [
       "立即"
     ],
-    "effect_text": "立即：使你手牌1張妖精單位卡進入墓地，然後使你墓地另1張妖精單位卡放回牌庫頂。",
+    "effect_text": "立即：使你手牌1張妖精單位卡進入墓地，若成功則使你墓地另1張妖精單位卡放回牌庫頂。",
     "original_file": "妖精/0076_EVL0053_煉魂黑妖精.jpg",
     "deck_eligible": true,
     "mana": 0,

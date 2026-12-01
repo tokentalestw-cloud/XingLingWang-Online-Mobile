@@ -990,23 +990,11 @@ test("fairy reduction count uses base stats without calling the queen award recu
   assert.equal(c.window.xlwGetTotalStarsReducedByEffects(true), 3);
 });
 
-test("soul refiner does not discard the first choice if the second selection is canceled", async () => {
-  const c = fixture(), offered = unit("offered").card, old = unit("old").card;
-  c.deck = [{id: "existing"}];
-  c.hand = [offered];
-  c.graveyard = [old];
-  c.window.xlwIsUnitFairy = () => true;
-  vm.runInContext(slice("window.xlwResolveFairySoulRefiner =", "window.xlwResolvePG2Summon ="), c);
-  const picks = [0, null];
-  c.showXLWChoiceModal = async () => picks.shift();
-  assert.equal(await c.window.xlwResolveFairySoulRefiner(true), false);
-  assert.deepEqual(c.hand, [offered]);
-  assert.deepEqual(c.graveyard, [old]);
-  c.showXLWChoiceModal = async () => 0;
-  assert.equal(await c.window.xlwResolveFairySoulRefiner(true), true);
-  assert.deepEqual(c.graveyard, [offered]);
-  assert.equal(c.deck.at(-1), old);
-  assert.equal(c.hand.length, 0);
+test("soul refiner pays the hand-to-grave step before the later recovery choice", async () => {
+  const c=fixture(),offered=unit('offered').card,old=unit('old').card;c.deck=[{id:'existing'}];c.hand=[offered];c.graveyard=[old];c.window.xlwIsUnitFairy=()=>true;
+  vm.runInContext(slice('window.xlwResolveFairySoulRefiner =','window.xlwResolvePG2Summon ='),c);
+  const picks=[0,null];c.showXLWChoiceModal=async()=>picks.shift();
+  assert.equal(await c.window.xlwResolveFairySoulRefiner(true),true);assert.equal(c.hand.length,0);assert.deepEqual(c.graveyard,[old,offered]);assert.equal(c.deck.length,1);
 });
 
 test("Balloon Fairy gives the AI its actual top card once, while a silenced copy gives no draw", async () => {
@@ -1361,7 +1349,7 @@ test("Fairy draw rewards distinguish empty draw attempts and post-phase checks f
   assert.equal(reward(true, false), 2);
   assert.equal(reward(true, false), 0);
   c.draw(2);
-  assert.equal(c.playerBonusScore, 3);
+  assert.equal(c.playerBonusScore, 4);
   c.window.XLW_ENEMY.deck.pop();
   c.turn++;
   assert.equal(reward(true, false), 0);

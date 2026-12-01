@@ -29,6 +29,7 @@
       : card.id === selected.id && card.name === selected.name)) || null;
   }
   function takeKnownCard(source, selected) {
+    global.xlwPG2InstallPiles?.();
     const card=findKnownCard(source,selected);
     return card ? source.splice(source.indexOf(card),1)[0] : null;
   }
