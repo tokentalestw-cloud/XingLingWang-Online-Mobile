@@ -6892,18 +6892,22 @@ window.xlwBeginMechanicalPhase = async function(){
       const mechaTargets=targets.filter(target=>xlwMechaAbility(unit,zone,idx)&&target.zone.startsWith('player_')&&xlwMechaType(target.unit,target.zone,target.idx)&&
         ['player_front','player_back'].some(z=>(field[z]||[]).some((u,i)=>u&&u!==unit&&u!==target.unit&&!window.xlwIsUnitUnmovable?.(u,z,i))));
       const choices=[{text:"機械合體",value:"combine"},...(mechaTargets.length?[{text:"機甲合體",value:"mecha"}]:[]),{text:"跳過此位置",value:"skip"},{text:"結束機械合體階段",value:"end"}];
-      const pick=await showXLWChoiceModal("機械合體階段",`${idx+1}號戰線${zone.endsWith("front")?"前排":"後排"}：【${unit.card.name}】`,choices,{actionChoices:true,preventOverlayClose:true,preventExternalCancel:true});
+      state.current={zone,idx,name:unit.card.name};
+      const pick=await showXLWChoiceModal("機械合體階段",`${idx+1}號戰線${zone.endsWith("front")?"前排":"後排"}：【${unit.card.name}】`,choices,{mechanicalDock:true,actionChoices:true,preventOverlayClose:true,preventExternalCancel:true});
       if(pick==="end")break mechanicalSlots;
       if(pick!=="combine"&&pick!=="mecha")continue;
       const mode=pick==='mecha',pool=mode?mechaTargets:targets;
       const initiator=await showXLWChoiceModal(mode?'機甲合體：發動單位':'機械合體：發動單位',"依戰線順序發動，請點選目前發動單位。",[
         {text:unit.card.name,value:0,boardTarget:{zone,idx}}
-      ],{boardOnly:true,required:true});
+      ],{boardOnly:true,required:true,mechanicalDock:true});
       if(initiator!==0||field[zone]?.[idx]!==unit)continue;
       const options=pool.map((target,value)=>({text:target.unit.card.name,value,boardTarget:{zone:target.zone,idx:target.idx}}));
-      const selected=await showXLWChoiceModal(mode?"機甲合體目標":"機械合體目標",`【${unit.card.name}】發動，請點選目標；合體後留在目標原格。`,options,{boardOnly:true,required:true});
+      const selected=await showXLWChoiceModal(mode?"機甲合體目標":"機械合體目標",`【${unit.card.name}】發動，請點選目標；合體後留在目標原格。`,options,{boardOnly:true,required:true,mechanicalDock:true});
       const target=pool[selected];if(!Number.isInteger(selected)||!target)continue;
-      await window.xlwExecuteMechCombine(unit,target.unit,zone,idx,target.zone,target.idx,true,{state,mecha:mode});
+      state.current.target={zone:target.zone,idx:target.idx,name:target.unit.card.name};
+      const combined=await window.xlwExecuteMechCombine(unit,target.unit,zone,idx,target.zone,target.idx,true,{state,mecha:mode});
+      state.lastResult=combined?`已完成：${unit.card.name} ＋ ${target.unit.card.name} → ${target.idx+1}號${target.zone.endsWith("front")?"前排":"後排"}`:"上一組未完成，盤面已更新";
+      render();if(isMultiplayer)sendFullGameStateToOpponent(false);
     }
     return true;
   }finally{window.XLW_mechPhase=null;render();if(isMultiplayer)sendFullGameStateToOpponent(false);}
@@ -6923,7 +6927,8 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   if(!isMechanical&&!hug)return false;
   const serial=sourceUnit._xlwCombineSerial=(sourceUnit._xlwCombineSerial||0)+1;
   const key=xlwFactionDecisionKey(sourceUnit,sourceZone||actorPrefix+"front","combine",serial);
-  const choose=(local,suffix,title,text,choices,config={})=>window.xlwChooseFactionAction(local,key+suffix,title,text,choices,config);
+  const choose=(local,suffix,title,text,choices,config={})=>window.xlwChooseFactionAction(local,key+suffix,title,text,choices,
+    options.state?.manual&&local===true?{...config,mechanicalDock:true}:config);
   const candidates=()=>[actorPrefix+"front",actorPrefix+"back"].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit&&unit!==sourceUnit&&unit!==targetUnit&&
     !window.xlwIsUnitUnmovable?.(unit,zone,idx)?[{unit,zone,idx}]:[]));
   let mecha=false,third=null;
@@ -27690,7 +27695,7 @@ function xlwResolveClockPrompts() {
   if(window.XLW_clockTargetDispatch&&window.XLW_clockTargetDispatch.generation!==window.XLW_turnClock?.generation)window.XLW_clockTargetDispatch=null;
   if(window.XLW_exileExcessHandActive){document.querySelector('#hand .card:last-child')?.click();return;}
   window.XLW_directBoardPrompt?._xlwTimeout?.();
-  document.querySelectorAll('.xlw-premium-choice-overlay,.xlw-premium-confirm-overlay').forEach(n=>n._xlwTimeout?.());
+  document.querySelectorAll('.xlw-premium-choice-overlay,.xlw-premium-confirm-overlay,#xlwMechanicalFlow').forEach(n=>n._xlwTimeout?.());
   document.querySelector('.chain-action-btn.pass-btn:not([disabled])')?.click();
   if(window.XLW_battleRuleWindow&&!window.XLW_battleRuleWindow.localPassed)window.XLW_battleRuleWindow.pass();
   if(window.XLW_pendingSummonCounterResolve)return;
@@ -47670,6 +47675,19 @@ window.xlwPositionMechanicalDock=function(){
   const a=enemy.getBoundingClientRect(),b=own.getBoundingClientRect();
   dock.style.left=Math.min(a.left,b.left)+"px";dock.style.width=Math.max(a.width,b.width)+"px";
   dock.style.top=(a.bottom+b.top)/2+"px";
+  const flow=document.querySelector('.xlw-mechanical-flow');
+  document.querySelectorAll('.xlw-mech-source,.xlw-mech-target').forEach(e=>e.classList.remove('xlw-mech-source','xlw-mech-target'));
+  const current=window.XLW_mechPhase?.current;
+  if(current)for(const [slot,kind] of [[current,'source'],[current.target,'target']]){
+    if(slot)document.querySelector(`.slot[data-zone="${slot.zone}"][data-index="${slot.idx}"]`)?.classList.add('xlw-mech-'+kind);
+  }
+  if(flow){
+    flow.style.setProperty('left',Math.min(a.left,b.left)+'px','important');
+    flow.style.setProperty('width',Math.max(a.width,b.width)+'px','important');
+    flow.style.setProperty('top',(a.bottom+6)+'px','important');
+    flow.style.setProperty('max-height',Math.max(64,b.top-a.bottom-12)+'px','important');
+  }
+  dock.style.visibility=flow?'hidden':'';
 };
 window.addEventListener("resize",()=>window.xlwPositionMechanicalDock?.(),{passive:true});
 // 實作清爽的一體化右下主操作面板
@@ -51786,6 +51804,33 @@ function xlwChoiceCardImage(option) {
 
 function showXLWChoiceModal(title, message, options, config = {}) {
   if(window.XLW_turnClock?.autoResolving)return Promise.resolve(config.multiSelect?[]:xlwTimeoutChoice(options));
+  if(config.mechanicalDock && !options.some(opt=>opt.boardTarget)){
+    return new Promise(resolve=>{
+      const panel=document.createElement('section');panel.id='xlwMechanicalFlow';panel.className='xlw-mechanical-flow';
+      panel.setAttribute('aria-label','合體操作');
+      const heading=document.createElement('strong');heading.textContent=title;panel.appendChild(heading);
+      const description=document.createElement('p');description.textContent=message;panel.appendChild(description);
+      const pair=window.XLW_mechPhase?.current;
+      if(pair?.target){const line=document.createElement('small');line.textContent=pair.name+' → '+pair.target.name+'（'+(pair.target.idx+1)+'號'+(pair.target.zone.endsWith('front')?'前排':'後排')+'）';panel.appendChild(line);}
+      const last=window.XLW_mechPhase?.lastResult;
+      if(last){const result=document.createElement('small');result.className='xlw-mechanical-last';result.textContent=last;panel.appendChild(result);}
+      let settled=false;
+      const finish=value=>{if(settled)return;settled=true;panel.remove();window.xlwPositionMechanicalDock?.();resolve(value);};
+      panel._xlwTimeout=()=>finish(options.find(o=>o.value==='end')?.value??xlwTimeoutChoice(options));
+      panel._xlwCancel=()=>finish(null);
+      const details=document.createElement('div');details.className='xlw-mechanical-details';
+      while(panel.firstChild)details.appendChild(panel.firstChild);panel.appendChild(details);
+      const controls=document.createElement('div');controls.className='xlw-mechanical-controls';panel.appendChild(controls);
+      options.forEach(opt=>{
+        const button=document.createElement('button');button.type='button';button.className='xlw-choice-btn';button.dataset.value=String(opt.value);
+        if(opt.card?.image){const img=document.createElement('img');img.src=opt.card.image;img.alt='';button.appendChild(img);}
+        const label=document.createElement('span');label.textContent=opt.value==='end'?'結束':opt.value==='skip'?'跳過':opt.text;button.appendChild(label);
+        if(opt.value==='end'||opt.value==='skip')button.classList.add('secondary');
+        button.onclick=e=>{e.stopPropagation();finish(opt.value);};controls.appendChild(button);
+      });
+      document.body.appendChild(panel);window.xlwPositionMechanicalDock?.();
+    });
+  }
   return new Promise((resolve) => {
     // 1. Check if the options map to battlefield elements (lanes, slots, or units)
     const parseTarget = (opt) => {
@@ -51887,7 +51932,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       // Create floating prompt banner
       const promptBar = document.createElement("div");
       promptBar.id = "xlwDirectTargetPromptBar";
-      promptBar.className = "xlw-direct-prompt-bar" + (config.boardOnly ? " xlw-board-only" : "");
+      promptBar.className = "xlw-direct-prompt-bar" + (config.boardOnly ? " xlw-board-only" : "") + (config.mechanicalDock ? " xlw-mechanical-flow" : "");
 
       const isSummonMode = boardTargets.some(b => b.target.type === "summon");
       if(config.boardOnly){
@@ -51914,13 +51959,14 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
       promptBar.innerHTML = promptTitleHtml + promptMsgHtml + pillsHtml;
       document.body.appendChild(promptBar);
+      if(config.mechanicalDock)window.xlwPositionMechanicalDock?.();
       window.XLW_directBoardPrompt = promptBar;
 
       const cleanup = (val) => {
         if (settled) return;
         settled = true;
         if (window.XLW_directBoardPrompt === promptBar) window.XLW_directBoardPrompt = null;
-        try { promptBar.remove(); } catch (e) {}
+        try { promptBar.remove();if(config.mechanicalDock)window.xlwPositionMechanicalDock?.(); } catch (e) {}
         attachedSlotCleanups.forEach(fn => fn());
         resolve(val);
       };

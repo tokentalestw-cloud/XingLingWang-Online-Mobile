@@ -8,6 +8,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--url',default='http://127.0.0.1:19171')
 parser.add_argument('--audio',action='store_true')
 parser.add_argument('--fields-only',action='store_true')
+parser.add_argument('--flow-only',action='store_true')
 args=parser.parse_args()
 base=args.url.rstrip('/')
 room='orc-check-'+str(time.time_ns())
@@ -97,7 +98,7 @@ async def run():
         async def click(tab,zone,index):
             point=await tab.evaluate("(()=>{const e=document.querySelector('.slot[data-zone=\"ZONE\"][data-index=\"INDEX\"]'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()".replace('ZONE',zone).replace('INDEX',str(index)))
             for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
-        for owner in ([] if args.fields_only else [0,1]):
+        for owner in ([] if args.fields_only or args.flow_only else [0,1]):
             peer=1-owner
             for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段')]:
                 await reset(owner)
@@ -161,7 +162,35 @@ async def run():
                     else:await tab.evaluate("(()=>{const b=[...document.querySelectorAll('.xlw-choice-btn')].find(b=>b.offsetParent);if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click()})()")
                 await asyncio.sleep(.1)
             await done(owner)
-        for owner in [0,1]:
+        # Two consecutive groups must keep the battlefield visible and pause for explicit input.
+        for owner in ([] if args.fields_only else [0,1]):
+            await reset(owner)
+            await tabs[owner].evaluate("window.XLW_mechanicalManualTurn=null;field.player_front[0]=u('C-RBT-0012','group-a');field.player_front[1]=u('RBT-0013','group-b');field.player_front[2]=u('RBT-0015','group-c');field.player_front[3]=u('RBT-0025','group-d');render();window.__done=false;xlwBeginMechanicalPhase().then(()=>__done=true);void 0")
+            for group,(src,dst) in enumerate([(0,1),(2,3)]):
+                await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=combine]')")
+                assert await tabs[owner].evaluate("!document.querySelector('.xlw-premium-choice-overlay')"),'A central modal obscures the next group'
+                assert await tabs[owner].evaluate("(()=>{const r=$('xlwMechanicalFlow').getBoundingClientRect();return [...document.querySelectorAll('.slot[data-zone]')].every(e=>{const s=e.getBoundingClientRect();return r.right<=s.left||r.left>=s.right||r.bottom<=s.top||r.top>=s.bottom})})()"),'Fusion workflow overlaps battlefield slots'
+                assert await tabs[owner].evaluate("(()=>{const panel=$('xlwMechanicalFlow').getBoundingClientRect();return [...document.querySelectorAll('#xlwMechanicalFlow button')].every(b=>{const r=b.getBoundingClientRect();return r.top>=panel.top&&r.bottom<=panel.bottom&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})})()"),'Fusion buttons are clipped or blocked'
+                if group:
+                    assert await tabs[owner].evaluate("$('xlwMechanicalFlow').textContent.includes('已完成：')&&field.player_front[1].isCombined&&!field.player_front[2].isCombined")
+                    await asyncio.sleep(.5)
+                    assert await tabs[owner].evaluate("!field.player_front[2].isCombined"),'Next group started without input'
+                    shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('mechanical-flow-next-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
+                await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=combine]').click()")
+                await wait(tabs[owner],"!!document.querySelector('.xlw-direct-board-target')");await click(tabs[owner],'player_front',src)
+                await wait(tabs[owner],"!!document.querySelector('.xlw-direct-board-target')");await click(tabs[owner],'player_front',dst)
+                await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=target]')")
+                await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=target]').click()")
+                await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=atk]')")
+                await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=atk]').click()")
+                await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=\"0\"]')")
+                await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=\"0\"]').click()")
+                await wait(tabs[owner],"!!field.player_front[DST]?.isCombined".replace('DST',str(dst)))
+            await wait(tabs[owner],'__done');await sync(owner)
+            await wait(tabs[1-owner],"field.enemy_front[1]?.isCombined&&field.enemy_front[3]?.isCombined")
+            assert await tabs[owner].evaluate("!document.querySelector('.xlw-mechanical-flow')&&!document.querySelector('.xlw-mech-source,.xlw-mech-target')")
+            print('PASS two ordered groups, non-obscuring dock, result review and peer synchronization:',owner+1,flush=True)
+        for owner in ([] if args.flow_only else [0,1]):
             peer=1-owner
             for field_id in ['RBT-0019','RBT-0018']:
                 await reset(owner)

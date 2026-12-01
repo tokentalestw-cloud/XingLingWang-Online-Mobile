@@ -2231,3 +2231,28 @@ html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar {
 .xlw-mecha-middle {position:absolute;left:0;width:calc(100% + 26px);height:28%;z-index:8;pointer-events:auto;overflow:hidden;border:1px solid #b7a27c;border-radius:3px;background:#253643;box-shadow:0 1px 4px #0008;}
 .xlw-mecha-middle img {position:absolute;left:50%;top:50%;width:140%;height:auto;transform:translate(-50%,-50%) rotate(90deg);opacity:.45;}
 .xlw-mecha-middle span {position:absolute;right:1px;top:0;bottom:0;display:flex;align-items:center;background:#18232cf5;color:#ffe2a1;font:bold 13px/1 system-ui;padding:0 3px;}
+
+/* A persistent side workflow leaves every battlefield slot unobstructed. */
+.xlw-mechanical-flow, #xlwDirectTargetPromptBar.xlw-mechanical-flow {
+ position:fixed!important;z-index:9710!important;right:auto!important;bottom:auto!important;transform:none!important;
+ box-sizing:border-box;overflow:auto;overscroll-behavior:contain;display:flex!important;flex-direction:column!important;
+ gap:5px;padding:8px!important;border:1px solid #8a7a5d!important;border-radius:8px!important;
+ background:#182b35fa!important;color:#eee8da;box-shadow:0 3px 12px #0008;
+ font:clamp(10px,.9vw,13px)/1.4 system-ui;text-align:left!important;pointer-events:auto;
+}
+.xlw-mechanical-flow strong,.xlw-mechanical-flow .xlw-direct-prompt-title {font-size:1.05em!important;color:#c5e2e1!important;}
+.xlw-mechanical-flow p,.xlw-mechanical-flow .xlw-direct-prompt-message {margin:0!important;font:inherit!important;color:#eee8da!important;white-space:normal!important;}
+.xlw-mechanical-flow .xlw-mechanical-last {color:#a6d6bd;border-left:2px solid #8bb69d;padding-left:5px;}
+.xlw-mechanical-flow .xlw-choice-btn {flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:4px;width:100%;min-height:29px!important;margin:0!important;padding:5px!important;border:1px solid #7c999b!important;border-radius:5px!important;background:#29474b!important;color:#fff!important;font:inherit!important;white-space:normal!important;}
+.xlw-mechanical-flow .xlw-choice-btn.secondary {background:#1c2b35!important;border-color:#526069!important;color:#c9cdd0!important;}
+.xlw-mechanical-flow .xlw-choice-btn img {height:34px;width:auto;}
+.xlw-mechanical-flow .xlw-direct-prompt-pills {display:flex;flex-wrap:wrap;gap:4px;}
+
+.slot.xlw-mech-source {outline:2px solid #d4b86e!important;outline-offset:2px;}
+.slot.xlw-mech-target {outline:2px solid #85d9da!important;outline-offset:2px;}
+
+#xlwMechanicalFlow {overflow:hidden;padding:6px!important;font-size:clamp(9px,.9vw,13px);}
+#xlwMechanicalFlow .xlw-mechanical-details {min-height:24px;overflow:auto;overscroll-behavior:contain;}
+#xlwMechanicalFlow .xlw-mechanical-controls {flex-shrink:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+#xlwMechanicalFlow .xlw-mechanical-controls .xlw-choice-btn {min-height:24px!important;padding:3px 1px!important;}
+#xlwMechanicalFlow .xlw-mechanical-controls .xlw-choice-btn:first-child:nth-last-child(3) {grid-column:1 / -1;}
