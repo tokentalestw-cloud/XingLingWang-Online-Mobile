@@ -6499,13 +6499,9 @@ function xlwRecoverGummyPhantom(card, isPlayer) {
 // Recompute row priority after every placement and asynchronous position choice.
 function xlwFusionSeparationSlots(origZone, isPlayer) {
   const side=isPlayer?'player_':'enemy_';
-  const rows=origZone.includes('front')?['front','back']:['back','front'];
-  for(const row of rows){
-    const zone=side+row;
-    const free=(field[zone] || []).flatMap((unit,idx)=>unit?[]:[{zone,idx}]);
-    if(free.length)return free;
-  }
-  return [];
+  const free=row=>(field[side+row]||[]).flatMap((unit,idx)=>unit?[]:[{zone:side+row,idx}]);
+  const front=free('front'),back=free('back');
+  return origZone.includes('front')?(front.length?front:back):[...front,...back];
 }
 
 async function xlwSeparateAllFusedUnits(isPlayer = true) {
@@ -6525,12 +6521,15 @@ async function xlwSeparateAllFusedUnits(isPlayer = true) {
     const u = field[origZone] ? field[origZone][origIdx] : null;
     if (!u || !u.devourCards || u.devourCards.length === 0) continue;
 
+    await xlwDiscardFusionMagic(u,origZone);
+    if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
+    await cleanUnitLeavingField(u,origZone);
     const devouredList = u.devourCards.filter(piece => piece?.card?.id);
     u.devourCards = [];
     u.isCombined = false;
 
     // 先清空原位置，讓玩家在符合規則下可自由選擇兩個單位（主體與合體卡）的放置位置
-    field[origZone][origIdx] = null;
+    if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
 
     const unitsToPlace = [
       {
@@ -6562,15 +6561,8 @@ async function xlwSeparateAllFusedUnits(isPlayer = true) {
 
       const legalSlots = xlwFusionSeparationSlots(origZone,isPlayer);
       if (legalSlots.length === 0) {
-        if (isPlayer) {
-          hand.push(item.card);
-          logBattle(`✨ 戰場已滿，分開的【${item.card.name}】回到我方手牌！`);
-        } else {
-          if (!window.XLW_ENEMY) window.XLW_ENEMY = { hand: [] };
-          if (!window.XLW_ENEMY.hand) window.XLW_ENEMY.hand = [];
-          window.XLW_ENEMY.hand.push(item.card);
-          logBattle(`✨ 戰場已滿，分開的【${item.card.name}】回到對手手牌！`);
-        }
+        (isPlayer?graveyard:(window.XLW_ENEMY.grave ||= [])).push(item.card);
+        logBattle(`戰場已滿，分開的【${item.card.name}】進入墓地。`);
         separatedCount++;
         continue;
       }
@@ -6602,7 +6594,7 @@ async function xlwSeparateAllFusedUnits(isPlayer = true) {
       const liveSlots=xlwFusionSeparationSlots(origZone,isPlayer);
       if(!liveSlots.some(s=>s.zone===chosenSlot.zone&&s.idx===chosenSlot.idx))chosenSlot=liveSlots[0];
       if(!chosenSlot){
-        (isPlayer?hand:(window.XLW_ENEMY.hand ||= [])).push(item.card);
+        (isPlayer?graveyard:(window.XLW_ENEMY.grave ||= [])).push(item.card);
         separatedCount++;
         continue;
       }
@@ -6866,6 +6858,7 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   }
   field[targetZone][targetIdx]=result;
   await window.xlwResolvePG2Summon?.(result.card,targetZone,targetIdx,destinationLocal);
+  await window.xlwResolveScrapAfterCombine(context,isPlayer);
   if(context.destroyAfterEntry)await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
   if(context.separateAfterEntry&&field[targetZone][targetIdx]===result)await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
   if(context.breakAfterEntry&&field[targetZone][targetIdx]===result){
@@ -6874,6 +6867,24 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   }
   logBattle(`【${sourceCard.name}】與【${targetCard.name}】完成${mecha?"機甲":"機械"}合體。`);
   render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+};
+// The extra-zone gear responds only AFTER Scrap Parts successfully initiates a fusion.
+window.xlwResolveScrapAfterCombine = async function(context,isPlayer){
+  if(context.scrapAfterHandled)return;context.scrapAfterHandled=true;
+  const source=context.sourceCard;
+  if(!source||!(source.id?.includes("RBT-0031")||source.name==="廢棄的零件"))return;
+  const extra=isPlayer?playerExtraDeck:enemyExtraDeck;
+  const chips=(extra||[]).filter(c=>c&&(c.id?.includes("RBT-0054")||c.name==="廢棄的齒輪屑屑"));
+  for(let n=0;n<chips.length;n++){
+    const chip=chips[n];
+    const pick=await window.xlwChooseFactionAction(isPlayer,(context.key||"fusion")+":scrap-after:"+n,"廢棄的齒輪屑屑：合體後","廢棄的零件已發動合體成功。是否將額外區的此卡送入墓地？",[{text:"送入墓地",value:true,card:chip},{text:"不發動",value:false}],{actionChoices:true});
+    if(!pick)continue;
+    const index=extra.indexOf(chip);if(index<0)continue;
+    const moved=extra.splice(index,1)[0];
+    (isPlayer?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard)).push(moved);
+    logBattle(`【廢棄的齒輪屑屑】因【廢棄的零件】發動合體完成，由額外區送入墓地。`);
+    renderExtraDecks();
+  }
 };
 window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCards,reactOnly){
   const {sourceCard,targetCard,targetUnit,targetZone,targetIdx,combinedCards}=context;
@@ -6922,18 +6933,6 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
         });
         if(summoned)logBattle(`♻️【${scrapToSummon.name}】效果觸發：從墓地特殊召喚至戰場！`);
       }
-    }
-  }
-
-  // (C) 廢棄的齒輪屑屑 (RBT-0054 / R-RBT-0054) 額外效果：場上「廢棄的零件」合體後，額外區的此卡入墓
-  if (sourceCard.id === "RBT-0031" || sourceCard.id === "R-RBT-0031" || sourceCard.name?.includes("廢棄的零件")) {
-    const extraDeck = isPlayer ? playerExtraDeck : (window.XLW_enemyExtraDeck || enemyExtraDeck || []);
-    const chipIdx = extraDeck.findIndex(c => c && (c.id === "RBT-0054" || c.id === "R-RBT-0054" || c.name?.includes("廢棄的齒輪屑屑")));
-    if (chipIdx >= 0) {
-      const chip = extraDeck.splice(chipIdx, 1)[0];
-      graveList.push(chip);
-      logBattle(`⚙️【廢棄的齒輪屑屑】額外效果：由於【廢棄的零件】合體，額外區的齒輪屑屑進入墓地！`);
-      if (typeof renderExtraDecks === "function") renderExtraDecks();
     }
   }
 
@@ -7263,11 +7262,14 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
 
   const sidePrefix = isPlayer ? "player_" : "enemy_";
   const wasBananaBoat = u.card && (u.card.id?.includes("CND-0035") || u.card.name?.includes("香蕉船"));
+  await xlwDiscardFusionMagic(u,origZone);
+  if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
+  await cleanUnitLeavingField(u,origZone);
   const devouredList = u.devourCards.filter(piece => piece?.card?.id);
   u.devourCards = [];
   u.isCombined = false;
 
-  field[origZone][origIdx] = null;
+  if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
 
   const unitsToPlace = [
     {
@@ -7307,10 +7309,10 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
       return [];
     };
     const returnToHand = async () => {
-      const destination = isPlayer ? hand : (window.XLW_ENEMY.hand ||= []);
+      const destination = isPlayer ? graveyard : (window.XLW_ENEMY.grave ||= []);
       destination.push(item.card);
       if (item.isHost) await cleanUnitLeavingField(item.unitObj, origZone);
-      logBattle(`戰場已滿，分開的【${item.card.name}】回到手牌。`);
+      logBattle(`戰場已滿，分開的【${item.card.name}】進入墓地。`);
     };
     const legalSlots = freeSlots();
     if (!legalSlots.length) {
@@ -40696,6 +40698,7 @@ function render() {
   renderScore();
   renderEnemyPanel();
   renderRaceCards();
+  window.xlwPositionMechanicalDock?.();
   if (typeof window.xlwRender3DStacks === 'function') window.xlwRender3DStacks();
   scheduleLocalGameStateSave();
 }
@@ -47573,8 +47576,17 @@ function renderEnemyPanel() {
   if (panel) panel.style.display = "none";
 }
 
+window.xlwPositionMechanicalDock=function(){
+  const dock=$("xlwMechanicalDock"),enemy=document.querySelector("#scoreBadgeFixed .score-badge-card.enemy"),own=document.querySelector("#scoreBadgeFixed .score-badge-card.player");
+  if(!dock||dock.hidden||!enemy||!own)return;
+  const a=enemy.getBoundingClientRect(),b=own.getBoundingClientRect();
+  dock.style.left=Math.min(a.left,b.left)+"px";dock.style.width=Math.max(a.width,b.width)+"px";
+  dock.style.top=(a.bottom+b.top)/2+"px";
+};
+window.addEventListener("resize",()=>window.xlwPositionMechanicalDock?.(),{passive:true});
 // 實作清爽的一體化右下主操作面板
 function renderStablePanel() {
+  const oldMechDock=$("xlwMechanicalDock");if(oldMechDock)oldMechDock.hidden=true;
   let panel = $("stableActionPanel") || (() => {
     const div = document.createElement("div");
     div.id = "stableActionPanel";
@@ -47687,10 +47699,13 @@ function renderStablePanel() {
   // A dedicated entry avoids tactical-move / attack-click handlers consuming the shortcut.
   const mechEntry=window.xlwMechanicalPhaseEntry();
   const mechControl=mechEntry.visible?`<div class="xlw-mechanical-entry"><button id="stableActionMechanical" class="stable-action-btn mechanical" ${mechEntry.enabled?"":"disabled"} onclick="event.stopPropagation(); window.xlwBeginMechanicalPhase()"><span aria-hidden="true">⚙</span><span>機械／機甲合體</span></button><small id="xlwMechanicalEntryHint">${mechEntry.reason||"每回合一次・機甲合體在此選擇"}</small></div>`:"";
+  let mechDock=$("xlwMechanicalDock");
+  if(!mechDock){mechDock=document.createElement("div");mechDock.id="xlwMechanicalDock";document.body.appendChild(mechDock);}
+  mechDock.innerHTML=mechControl;mechDock.hidden=!mechEntry.visible;
+  window.xlwPositionMechanicalDock?.();
   // 正常對戰操作
   const isEnding = Boolean(window.XLW_isPlayerTurnEnding || phase === "結束階段");
   setContent(`
-    ${mechControl}
     <div class="stable-action-choice-group">
       <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 二選一</span></div>
       <div class="stable-action-row">

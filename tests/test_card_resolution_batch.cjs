@@ -23,7 +23,7 @@ function fixture() {
       xlwIsUnitBarbarian: u => Boolean(u?.savage), xlwIsUnitPatron: c => Boolean(c?.patron), isDemonUnit: () => false,
       xlwCardHasKeyword: () => false},
     isUnitMagicImmune: u => Boolean(u?.magicImmune), isUnitConfined: () => false,
-    xlwIsUnitUnmovable: u => Boolean(u?.fixed), cleanUnitLeavingField: async () => {},
+    xlwDiscardFusionMagic: async () => {}, xlwIsUnitUnmovable: u => Boolean(u?.fixed), cleanUnitLeavingField: async () => {},
     showXLWConfirm: async () => true, showXLWChoiceModal: async () => 0, render() {}, logBattle() {},
     castSpellChain: async (_, apply) => apply(), aiCastSpell: async (_, apply) => apply()
   });

@@ -48,8 +48,9 @@ async def run():
         await tab.call('Page.navigate',url=base+'/')
         await wait(tab,"!!window.XLWAudio&&document.readyState==='complete'")
         assert await tab.evaluate("XLWAudio.diagnostics.state==='locked'")
-        await tab.evaluate("(()=>{const b=document.createElement('button');b.id='audioQA';b.textContent='QA';b.style='position:fixed;top:0;left:0;width:60px;height:40px;z-index:2147483647';document.body.append(b)})()")
-        for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,x=20,y=20)
+        await wait(tab,"document.getElementById('xlwWelcomeAiBtn')?.getBoundingClientRect().width>0")
+        point=await tab.evaluate("(()=>{const r=document.getElementById('xlwWelcomeAiBtn').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
+        for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
         assert await tab.evaluate('XLWAudio.prepare()'),await tab.evaluate('XLWAudio.diagnostics')
         print('PASS trusted gesture unlock and cached MP3 decode',await tab.evaluate('XLWAudio.diagnostics'),flush=True)
         result=await tab.evaluate("""(async()=>{
@@ -94,6 +95,27 @@ async def run():
         assert not await tab.evaluate("xlwPlaySFX('attack')")
         assert await tab.evaluate('XLWAudio.diagnostics.activeVoices===0')
         print('PASS mute and immediate cleanup',flush=True)
+        async with websockets.connect(target['webSocketDebuggerUrl'],max_size=20_000_000) as browser_ws:
+            extra=(await Tab(browser_ws).call('Target.createTarget',url='about:blank'))['targetId']
+        inventory={t['id']:t for t in json.loads(read('http://127.0.0.1:19172/json/list'))}
+        async with websockets.connect(inventory[extra]['webSocketDebuggerUrl'],max_size=20_000_000) as touch_ws:
+            phone=Tab(touch_ws)
+            await phone.call('Emulation.setDeviceMetricsOverride',width=844,height=390,deviceScaleFactor=1,mobile=True)
+            await phone.call('Emulation.setTouchEmulationEnabled',enabled=True,maxTouchPoints=1)
+            await phone.call('Page.navigate',url=base+'/')
+            await wait(phone,"!!window.XLWAudio&&document.readyState==='complete'")
+            await phone.evaluate("localStorage.setItem('xlw_sfx_enabled','false');localStorage.setItem('xlw_sfx_volume','0');localStorage.setItem('xlw_sfx_musicEnabled','false')")
+            await phone.call('Page.reload')
+            await wait(phone,"!!window.XLWAudio&&document.readyState==='complete'")
+            assert await phone.evaluate("XLWAudio.settings.enabled===false&&XLWAudio.settings.volume===0&&XLWAudio.diagnostics.state==='locked'")
+            await phone.evaluate('xlwOpenAudioSettings()')
+            point=await phone.evaluate("(()=>{const r=document.querySelector('[data-enable-all]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
+            await phone.call('Input.dispatchTouchEvent',type='touchStart',touchPoints=[dict(point,id=1)])
+            await phone.call('Input.dispatchTouchEvent',type='touchEnd',touchPoints=[])
+            await wait(phone,"XLWAudio.diagnostics.state==='running'&&XLWAudio.settings.enabled&&XLWAudio.settings.musicEnabled&&XLWAudio.settings.volume>0")
+            assert await phone.evaluate('XLWAudio.prepare()')
+            print('PASS native touch restores saved mute/zero volume through explicit enable control',flush=True)
+
 with tempfile.TemporaryDirectory() as profile, open(Path(tempfile.gettempdir())/"xlw-observatory-browser.log","wb") as log:
     server=None if args.url!='http://127.0.0.1:19171' else subprocess.Popen([sys.executable,"-m","uvicorn","app:app","--port","19171"],cwd=root,stdout=log,stderr=log,creationflags=flag)
     browser=subprocess.Popen([str(chrome),"--headless","--mute-audio","--disable-gpu","--remote-debugging-port=19172",f"--user-data-dir={profile}","about:blank"],stdout=log,stderr=log,creationflags=flag)

@@ -96,14 +96,15 @@ async def run():
             for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
         for owner in [0,1]:
             peer=1-owner
-            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言')]:
+            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段')]:
                 await reset(owner)
-                await tabs[owner].evaluate("phase='STAGE';window.XLW_mechanicalManualTurn=null;field.player_front[0]=u('SOURCE','fusion-source');field.player_front[1]=u('TARGET','fusion-target');field.player_front[2]=u('C-ORC-0012','third');render()".replace('STAGE',stage).replace('SOURCE','ASSR-RBT-0072' if mode=='mecha' else 'C-RBT-0012').replace('TARGET','C-RBT-0068' if mode=='mecha' else 'RBT-0013'))
+                await tabs[owner].evaluate("phase='STAGE';window.XLW_mechanicalManualTurn=null;field.player_front[0]=u('SOURCE','fusion-source');field.player_front[1]=u('TARGET','fusion-target');field.player_front[2]=u('C-ORC-0012','third');render()".replace('STAGE',stage).replace('SOURCE','R-RBT-0031' if mode=='scrap' else 'ASSR-RBT-0072' if mode=='mecha' else 'C-RBT-0012').replace('TARGET','C-RBT-0068' if mode=='mecha' else 'RBT-0013'))
+                if mode=='scrap':await tabs[owner].evaluate("playerExtraDeck=[c('R-RBT-0054','extra-chip')];render()")
                 await sync(owner)
                 await wait(tabs[owner],"!!document.getElementById('stableActionMechanical')&&!document.getElementById('stableActionMechanical').disabled")
                 point=await tabs[owner].evaluate("(()=>{const e=$('stableActionMechanical'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.y>=0&&r.bottom<=innerHeight,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===e}})()")
                 assert point.pop('visible') and point.pop('hit'),point
-                assert await tabs[owner].evaluate("(()=>{const a=$('stableActionMechanical').getBoundingClientRect(),b=$('phaseDisplayPanelHard').getBoundingClientRect();return a.top>=b.bottom+2})()"),'Fusion control overlaps phase plaque'
+                assert await tabs[owner].evaluate("(()=>{const a=$('stableActionMechanical').getBoundingClientRect(),b=$('phaseDisplayPanelHard').getBoundingClientRect();const e=document.querySelector('#scoreBadgeFixed .enemy').getBoundingClientRect(),p=document.querySelector('#scoreBadgeFixed .player').getBoundingClientRect();return a.top>=e.bottom&&a.bottom<=p.top&&Math.abs((a.left+a.right)/2-(e.left+e.right)/2)<3})()"),'Fusion control is not between the two score plaques'
                 shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('mechanical-entry-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
                 for kind in ['mousePressed','mouseReleased']:await tabs[owner].call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
                 await wait(tabs[owner],'!!window.XLW_mechPhase')
@@ -120,6 +121,18 @@ async def run():
                 await sync(owner)
                 await wait(tabs[peer],'!!field.enemy_front[1]?.isCombined&&field.enemy_front[1].devourCards?.length===1')
                 if mode=='mecha':assert await tabs[peer].evaluate('field.enemy_front[1].kidnappedCards?.length===1&&!field.enemy_front[2]')
+                if mode=='scrap':
+                    assert await tabs[owner].evaluate("playerExtraDeck.length===0&&graveyard.filter(c=>c._xlwInstanceId==='extra-chip').length===1")
+                    await wait(tabs[peer],"enemyExtraDeck.length===0&&enemyGraveyard.filter(c=>c._xlwInstanceId==='extra-chip').length===1")
+                if mode=='normal' and stage=='召喚階段':
+                    await start(owner,"xlwSeparateSingleFusedUnit('player_front',1,true)")
+                    for _ in range(100):
+                        if await tabs[owner].evaluate('__done'):break
+                        pos=await tabs[owner].evaluate("(()=>{const e=document.querySelector('.xlw-direct-board-target');return e?{zone:e.dataset.zone,index:Number(e.dataset.index)}:null})()")
+                        if pos:await click(tabs[owner],pos['zone'],pos['index'])
+                        await asyncio.sleep(.1)
+                    await done(owner);await sync(owner)
+                    await wait(tabs[peer],"field.enemy_front.filter(u=>u?.card).length===3&&!field.enemy_front.some(u=>u?.isCombined)")
                 assert not await tabs[owner].evaluate('XLW_sync.failed')
                 print('PASS visible entry, real choices, return phase and peer fused/captive sync:',owner+1,mode,stage,flush=True)
         for tab in tabs:await tab.evaluate('ws.close()')

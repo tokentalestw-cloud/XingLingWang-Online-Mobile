@@ -200,3 +200,15 @@ test('printed mecha-combine keyword grants access even when mechanical-combine i
  assert.equal(g.xlwHasMechCombine({id:'R-RBT-0073',keywords:['機甲合體']}),true);
  assert.equal(g.xlwHasMechCombine({keywords:[],effect_text:'其他單位合體時獎勵+1'}),false);
 });
+
+for(const own of [true,false])test('Scrap Parts initiator sends physical extra chips only after entry, once: '+own,async()=>{
+ const {g}=fixture(),zone=(own?'player':'enemy')+'_front',a=unit('R-RBT-0031'),b=unit('target'),chip={id:'R-RBT-0054',name:'廢棄的齒輪屑屑'};
+ g.field[zone][0]=a;g.field[zone][1]=b;(own?g.playerExtraDeck:g.enemyExtraDeck).push(chip);g.renderExtraDecks=()=>{};
+ const choose=g.xlwChooseFactionAction;let prompted=0;g.xlwChooseFactionAction=async(local,key,...args)=>{if(key.includes(':scrap-after:')){prompted++;assert.equal(local,own);assert.equal(g.field[zone][1].isCombined,true);assert.equal((own?g.graveyard:g.XLW_ENEMY.grave).includes(chip),false);}return choose(local,key,...args);};
+ assert.equal(await g.xlwExecuteMechCombine(a,b,zone,0,zone,1,own),true);assert.equal(prompted,1);assert.equal((own?g.playerExtraDeck:g.enemyExtraDeck).length,0);assert.equal((own?g.graveyard:g.XLW_ENEMY.grave).filter(c=>c===chip).length,1);
+});
+test('Scrap Parts as target cannot trigger the initiator-only extra effect; optional decline preserves chip',async()=>{
+ for(const sourceScrap of [false,true]){const {g}=fixture(),a=unit(sourceScrap?'R-RBT-0031':'starter'),b=unit(sourceScrap?'other':'R-RBT-0031'),chip={id:'R-RBT-0054'};g.field.player_front[0]=a;g.field.player_front[1]=b;g.playerExtraDeck.push(chip);g.renderExtraDecks=()=>{};
+ const choose=g.xlwChooseFactionAction;let prompts=0;g.xlwChooseFactionAction=async(local,key,...args)=>{if(key.includes(':scrap-after:')){prompts++;return false;}return choose(local,key,...args);};
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.equal(prompts,sourceScrap?1:0);assert.equal(g.playerExtraDeck[0],chip);}
+});

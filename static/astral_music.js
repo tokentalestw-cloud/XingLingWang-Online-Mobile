@@ -1,7 +1,7 @@
 /* Original background score; local presentation only, no game-state mutations. */
 (function(global){
  'use strict';
- const TRACK={url:'/static/audio/star_altar_theme.mp3?v=20261201-star-music-v1',offset:.28,duration:64*5/6,syncTime:.065};
+ const TRACK={url:'/static/audio/star_altar_theme.mp3?v=20261201-scrap-sound-v2',offset:.28,duration:96*5/9,syncTime:.065};
  function createController(api){
   let buffer=null,loading=null,source=null,envelope=null,started=0,position=0,retryAt=0,ended=false,generation=0,asset='idle',starts=0;
   const now=()=>Date.now();
@@ -19,7 +19,7 @@
   function sync(){
    if(!desired()){if(source)stop(api.hidden()?0:.22);return;}
    const ctx=api.context(),input=api.input();if(!ctx||ctx.state!=='running'||!input)return;
-   if(!buffer){if(!loading&&now()>=retryAt){const token=generation;void prepare().then(ok=>{if(ok&&token===generation)sync();});}return;}
+   if(!buffer){if(!loading&&now()>=retryAt){void prepare().then(ok=>{if(ok)sync();});}return;}
    if(source)return;
    const node=ctx.createBufferSource(),gain=ctx.createGain();node.buffer=buffer.data;node.loop=true;node.loopStart=buffer.start;node.loopEnd=buffer.start+TRACK.duration;node.connect(gain);gain.connect(input);gain.gain.setValueAtTime(0,ctx.currentTime);gain.gain.linearRampToValueAtTime(1,ctx.currentTime+1.2);
    node.onended=()=>{node.disconnect();gain.disconnect();if(source===node){source=null;envelope=null;}};
