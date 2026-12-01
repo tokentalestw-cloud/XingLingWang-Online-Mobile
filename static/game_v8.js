@@ -6693,7 +6693,7 @@ window.xlwHasMechCombine = function(card) {
   if (!card) return false;
   if (card.id === "C-RBT-0012" || card.id === "RBT-0012" || card.id === "RBT-0015" || card.name?.includes("鋼鐵哥") || card.name?.includes("小砲")) return true;
   if (card.id === "GOT-0010" || card.id === "R-GOT-0010" || card.name?.includes("鋼鐵山羊")) return true;
-  if (card.keywords && card.keywords.includes("機械合體")) return true;
+  if (card.keywords && (card.keywords.includes("機械合體") || card.keywords.includes("機甲合體"))) return true;
   if (card.effect_text && (card.effect_text.includes("機械合體") || card.effect_text.includes("可與敵方單位合體"))) return true;
   return false;
 };
@@ -6739,10 +6739,35 @@ function xlwMechanicalTargets(source,sourceZone,sourceIdx,state){
   return rows.flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.card&&unit!==source&&!xlwFused(unit)&&
     !state?.names.has(xlwFusionName(unit.card))&&(hug||window.xlwIsUnitMech(unit,zone,idx))?[{unit,zone,idx}]:[]));
 }
+// The action panel and the legacy card shortcut share this entry validator.
+window.xlwMechanicalPhaseEntry = function(){
+  const own=["player_front","player_back"].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.card?[{unit,zone,idx}]:[]));
+  const visible=own.some(x=>window.xlwHasMechCombine(x.unit.card)||(x.unit.devourCards||[]).some(part=>window.xlwHasMechCombine(part.card))) || (typeof factionSelect!=="undefined"&&factionSelect?.value==="機械軍團");
+  const state={names:new Set(),slots:new Set()};
+  const candidates=own.filter(({unit,zone,idx})=>!xlwFused(unit)&&window.xlwHasMechCombine(unit.card)&&
+    !window.xlwIsUnitUnmovable?.(unit,zone,idx)&&!window.isUnitSilenced?.(unit,zone,idx)&&xlwMechanicalTargets(unit,zone,idx,state).length);
+  let reason="";
+  if(!isMyTurn)reason="等待我方回合";
+  else if((typeof isGameOverFlag!=="undefined"&&isGameOverFlag)||(typeof mulliganActive!=="undefined"&&mulliganActive)||!["召喚階段","戰術佈陣","進攻宣言","主要階段"].includes(phase))reason="主要階段可發動";
+  else if(window.XLW_mechPhase)reason="正在進行機械合體";
+  else if(window.XLW_mechanicalManualTurn===turn)reason="本回合已宣告機械合體";
+  else if(window.XLW_playerNeedsToDraw)reason="請先完成抽牌";
+  else if(window.XLW_isPlayerTurnEnding||window.XLW_pendingSpellResolve||window.XLW_pendingSummonCounterResolve||window.XLW_battleRuleWindow||window.XLW_defenseCounterActive||window.XLW_castSpellBusy||window.XLW_equipSpellActive||window.XLW_tempEquipSpellActive||window.XLW_directBoardPrompt||
+    (typeof spellChainStack!=="undefined"&&spellChainStack.length)||
+    (typeof selectedHandForSummon!=="undefined"&&selectedHandForSummon!==null)||
+    (typeof selectedHandForTribute!=="undefined"&&selectedHandForTribute!==null)||
+    (typeof tributeWaitingPosition!=="undefined"&&tributeWaitingPosition))reason="請先完成目前的召喚或效果";
+  else if(!candidates.length)reason="需有可合體單位及另一個未合體的機械單位";
+  return {visible,enabled:!reason,reason,candidates};
+};
 window.xlwBeginMechanicalPhase = async function(){
-  if(window.XLW_mechPhase||window.XLW_mechanicalManualTurn===turn||!isMyTurn||!["召喚階段","戰術佈陣","進攻宣言","主要階段"].includes(phase))return false;
+  const entry=window.xlwMechanicalPhaseEntry();
+  if(!entry.enabled){setStatus(entry.reason);return false;}
+  window.XLW_tacticalSelected=null;
+  window.xlwCloseLeftPanel?.();
   const state={turn,names:new Set(),slots:new Set(),manual:true};
   window.XLW_mechanicalManualTurn=turn;window.XLW_mechPhase=state;
+  render();
   try{
     mechanicalSlots: for(let idx=0;idx<5;idx++)for(const zone of ["player_front","player_back"]){
       const unit=field[zone]?.[idx];
@@ -47659,9 +47684,13 @@ function renderStablePanel() {
     return;
   }
 
+  // A dedicated entry avoids tactical-move / attack-click handlers consuming the shortcut.
+  const mechEntry=window.xlwMechanicalPhaseEntry();
+  const mechControl=mechEntry.visible?`<div class="xlw-mechanical-entry"><button id="stableActionMechanical" class="stable-action-btn mechanical" ${mechEntry.enabled?"":"disabled"} onclick="event.stopPropagation(); window.xlwBeginMechanicalPhase()"><span aria-hidden="true">⚙</span><span>機械／機甲合體</span></button><small id="xlwMechanicalEntryHint">${mechEntry.reason||"每回合一次・機甲合體在此選擇"}</small></div>`:"";
   // 正常對戰操作
   const isEnding = Boolean(window.XLW_isPlayerTurnEnding || phase === "結束階段");
   setContent(`
+    ${mechControl}
     <div class="stable-action-choice-group">
       <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 二選一</span></div>
       <div class="stable-action-row">

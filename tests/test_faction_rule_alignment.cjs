@@ -180,3 +180,23 @@ test('active-player board authority still accepts peer collection baselines',()=
  const handler=slice('} else if (data.action === "sync_game_state") {','const quietEventRecovery');
  assert.match(handler,/xlwAcceptSpellOwnerCollections\(\{hand:s\.playerHand,deck:s\.playerDeck/);
 });
+
+test('manual entry rejects empty, busy and opposing turns without consuming the turn allowance',async()=>{
+ const {g}=fixture();assert.equal(await g.xlwBeginMechanicalPhase(),false);assert.equal(g.XLW_mechanicalManualTurn,undefined);
+ g.field.player_front[0]=unit('a');g.field.player_front[1]=unit('b');
+ for(const blocked of ['draw','spell','summon','opponent']){
+  g.XLW_playerNeedsToDraw=blocked==='draw';g.XLW_pendingSpellResolve=blocked==='spell'?()=>{}:null;g.selectedHandForSummon=blocked==='summon'?0:null;g.isMyTurn=blocked!=='opponent';
+  assert.equal(g.xlwMechanicalPhaseEntry().enabled,false,blocked);assert.equal(await g.xlwBeginMechanicalPhase(),false);assert.equal(g.XLW_mechanicalManualTurn,undefined);
+ }
+});
+test('explicit entry works in summon, tactical and attack phases and returns to that same phase',async()=>{
+ for(const phase of ['召喚階段','戰術佈陣','進攻宣言']){
+  const {g}=fixture();g.phase=phase;g.field.player_front[0]=unit('a');g.field.player_front[1]=unit('b');g.showXLWChoiceModal=async()=> 'end';
+  assert.equal(g.xlwMechanicalPhaseEntry().enabled,true);assert.equal(await g.xlwBeginMechanicalPhase(),true);assert.equal(g.phase,phase);assert.equal(g.xlwMechanicalPhaseEntry().enabled,false);
+ }
+});
+test('printed mecha-combine keyword grants access even when mechanical-combine is not separately printed',()=>{
+ const {g}=fixture();vm.runInContext(slice('window.xlwHasMechCombine = function(card)','// 卡牌是否為古代機神核心'),g);
+ assert.equal(g.xlwHasMechCombine({id:'R-RBT-0073',keywords:['機甲合體']}),true);
+ assert.equal(g.xlwHasMechCombine({keywords:[],effect_text:'其他單位合體時獎勵+1'}),false);
+});
