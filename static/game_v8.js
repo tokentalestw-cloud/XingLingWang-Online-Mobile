@@ -6792,7 +6792,7 @@ window.xlwBeginMechanicalPhase = async function(){
       const selected=await showXLWChoiceModal("機械合體目標","請點選目標單位。",options,{boardOnly:true,required:true});
       const target=targets[selected];if(!target)continue;
       let reverse=false;
-      if(window.xlwHasMechCombine(target.unit.card)&&!window.xlwIsUnitUnmovable?.(target.unit,target.zone,target.idx,"mechanical")&&!window.isUnitSilenced?.(target.unit,target.zone,target.idx)&&!state.slots.has(target.zone+':'+target.idx)&&xlwMechanicalTargets(target.unit,target.zone,target.idx,state).some(t=>t.unit===unit)){
+      if(target.zone.startsWith("player_")&&window.xlwHasMechCombine(target.unit.card)&&!window.xlwIsUnitUnmovable?.(target.unit,target.zone,target.idx,"mechanical")&&!window.isUnitSilenced?.(target.unit,target.zone,target.idx)&&!state.slots.has(target.zone+':'+target.idx)&&xlwMechanicalTargets(target.unit,target.zone,target.idx,state).some(t=>t.unit===unit)){
         reverse=await showXLWChoiceModal('確認合體方向','箭頭左側是發動者，右側是目標；合體後留在目標原格。',[
           {text:unit.card.name+' → '+target.unit.card.name,value:false,fusionPair:[unit.card,target.unit.card]},
           {text:target.unit.card.name+' → '+unit.card.name,value:true,fusionPair:[target.unit.card,unit.card]}

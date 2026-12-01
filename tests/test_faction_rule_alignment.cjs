@@ -257,3 +257,9 @@ test('Mecha Maid responds to another initiator only when unsilenced',async()=>{
  await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true,{mecha:true});assert.equal(summoned,silenced?0:1);
  }
 });
+
+test('enemy fusion targets cannot be offered as a local reverse initiator',async()=>{
+ const {g}=fixture();const a=unit('RBT-0009'),b=unit('RBT-0009');g.field.player_front[0]=a;g.field.enemy_front[0]=b;let reversed=0;
+ g.showXLWChoiceModal=async(title)=>{if(title==='機械合體階段')return 'combine';if(title==='確認合體方向'){reversed++;return true;}return 0;};
+ await g.xlwBeginMechanicalPhase();assert.equal(reversed,0);assert.equal(g.field.player_front[0],null);assert.equal(g.field.enemy_front[0].isCombined,true);
+});
