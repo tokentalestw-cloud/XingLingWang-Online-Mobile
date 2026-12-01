@@ -96,10 +96,12 @@ async def run():
             for kind in ['mousePressed','mouseReleased']:await tab.call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
         for owner in [0,1]:
             peer=1-owner
-            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段')]:
+            for mode,stage in [('normal','召喚階段'),('normal','戰術佈陣'),('mecha','進攻宣言'),('scrap','召喚階段'),('reverse','召喚階段')]:
                 await reset(owner)
-                await tabs[owner].evaluate("phase='STAGE';window.XLW_mechanicalManualTurn=null;field.player_front[0]=u('SOURCE','fusion-source');field.player_front[1]=u('TARGET','fusion-target');field.player_front[2]=u('C-ORC-0012','third');render()".replace('STAGE',stage).replace('SOURCE','R-RBT-0031' if mode=='scrap' else 'ASSR-RBT-0072' if mode=='mecha' else 'C-RBT-0012').replace('TARGET','C-RBT-0068' if mode=='mecha' else 'RBT-0013'))
-                if mode=='scrap':await tabs[owner].evaluate("playerExtraDeck=[c('R-RBT-0054','extra-chip')];render()")
+                dest=0 if mode=='reverse' else 1
+                for tab in tabs:await tab.evaluate('window.__fusionDest='+str(dest)+';window.__sawFusionDiagram=false')
+                await tabs[owner].evaluate("phase='STAGE';window.XLW_mechanicalManualTurn=null;field.player_front[0]=u('SOURCE','fusion-source');field.player_front[1]=u('TARGET','fusion-target');field.player_front[2]=u('C-ORC-0012','third');render()".replace('STAGE',stage).replace('SOURCE','R-RBT-0031' if mode in ['scrap','reverse'] else 'ASSR-RBT-0072' if mode=='mecha' else 'C-RBT-0012').replace('TARGET','C-RBT-0068' if mode=='mecha' else 'C-RBT-0012' if mode=='reverse' else 'RBT-0013'))
+                if mode in ['scrap','reverse']:await tabs[owner].evaluate("playerExtraDeck=[c('R-RBT-0054','extra-chip')];render()")
                 await sync(owner)
                 await wait(tabs[owner],"!!document.getElementById('stableActionMechanical')&&!document.getElementById('stableActionMechanical').disabled")
                 point=await tabs[owner].evaluate("(()=>{const e=$('stableActionMechanical'),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.y>=0&&r.bottom<=innerHeight,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===e}})()")
@@ -109,21 +111,34 @@ async def run():
                 for kind in ['mousePressed','mouseReleased']:await tabs[owner].call('Input.dispatchMouseEvent',type=kind,button='left',clickCount=1,**point)
                 await wait(tabs[owner],'!!window.XLW_mechPhase')
                 for _ in range(160):
-                    if await tabs[owner].evaluate('!window.XLW_mechPhase&&!!field.player_front[1]?.isCombined'):break
+                    if await tabs[owner].evaluate('!window.XLW_mechPhase&&!!field.player_front[window.__fusionDest]?.isCombined'):break
                     if await tabs[owner].evaluate("!!document.querySelector('.xlw-direct-board-target')"):
                         await click(tabs[owner],'player_front',1)
                     else:
-                        await tabs[owner].evaluate("(()=>{const buttons=[...document.querySelectorAll('.xlw-choice-btn')].filter(b=>b.offsetParent);let b=buttons.find(b=>b.dataset.value==='combine')||buttons.find(b=>b.dataset.value==='MODE')||buttons.find(b=>b.dataset.value==='target')||buttons.find(b=>b.dataset.value==='atk')||buttons[0];if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click();})()".replace('MODE','mecha' if mode=='mecha' else 'normal'))
+                        if await tabs[owner].evaluate("!!document.querySelector('.xlw-fusion-pair-choice')"):
+                            await asyncio.sleep(.3)
+                            shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('fusion-direction-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
+                        await tabs[owner].evaluate("(()=>{const buttons=[...document.querySelectorAll('.xlw-choice-btn')].filter(b=>b.offsetParent);if(buttons.some(b=>b.classList.contains('xlw-fusion-pair-choice'))){if(document.querySelectorAll('.xlw-fusion-pair-choice img').length!==4)throw Error('Missing paired images');window.__sawFusionDiagram=true;}let b=buttons.find(b=>b.classList.contains('xlw-fusion-pair-choice')&&b.dataset.value==='DIR')||buttons.find(b=>b.dataset.value==='combine')||buttons.find(b=>b.dataset.value==='MODE')||buttons.find(b=>b.dataset.value==='target')||buttons.find(b=>b.dataset.value==='atk')||buttons[0];if(b)b.click();const confirm=document.querySelector('.xlw-card-search-controls [data-confirm]:not(:disabled)');if(confirm)confirm.click();})()".replace('MODE','mecha' if mode=='mecha' else 'normal').replace('DIR','true' if mode=='reverse' else 'false'))
                     await asyncio.sleep(.1)
                 else:raise RuntimeError(await tabs[owner].evaluate("JSON.stringify({phase,mech:!!window.XLW_mechPhase,buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.textContent)})"))
-                assert await tabs[owner].evaluate("phase==='STAGE'&&$('stableActionMechanical').disabled&&field.player_front[1].devourCards.length===1".replace('STAGE',stage))
-                if mode=='mecha':assert await tabs[owner].evaluate("field.player_front[1].kidnappedCards?.length===1&&!field.player_front[2]")
+                assert await tabs[owner].evaluate("phase==='STAGE'&&$('stableActionMechanical').disabled&&field.player_front[window.__fusionDest].devourCards.length===1".replace('STAGE',stage))
+                if mode=='mecha':assert await tabs[owner].evaluate("field.player_front[window.__fusionDest].kidnappedCards?.length===1&&!field.player_front[2]")
                 await sync(owner)
-                await wait(tabs[peer],'!!field.enemy_front[1]?.isCombined&&field.enemy_front[1].devourCards?.length===1')
-                if mode=='mecha':assert await tabs[peer].evaluate('field.enemy_front[1].kidnappedCards?.length===1&&!field.enemy_front[2]')
+                await wait(tabs[peer],'!!field.enemy_front[window.__fusionDest]?.isCombined&&field.enemy_front[window.__fusionDest].devourCards?.length===1')
+                if mode=='mecha':assert await tabs[peer].evaluate('field.enemy_front[window.__fusionDest].kidnappedCards?.length===1&&!field.enemy_front[2]')
                 if mode=='scrap':
                     assert await tabs[owner].evaluate("playerExtraDeck.length===0&&graveyard.filter(c=>c._xlwInstanceId==='extra-chip').length===1")
                     await wait(tabs[peer],"enemyExtraDeck.length===0&&enemyGraveyard.filter(c=>c._xlwInstanceId==='extra-chip').length===1")
+                for side,tab in enumerate(tabs):
+                    row='player_front' if side==owner else 'enemy_front'
+                    assert await tab.evaluate("(()=>{const u=field.ROW[__fusionDest];showModal(u.card,[],u);return $('xlwLeftCardPanel').textContent.includes(LABEL)&&!$('xlwLeftCardPanel').textContent.includes('吞食合體底層')})()".replace('ROW',row).replace('LABEL',json.dumps('機甲合體底層' if mode=='mecha' else '機械合體底層')))
+                    await tab.evaluate('xlwCloseLeftPanel()')
+                    if mode=='mecha':assert await tab.evaluate("document.querySelectorAll('.slot[data-zone=\"ROW\"] .xlw-mecha-middle').length===1".replace('ROW',row))
+                if mode=='reverse':
+                    assert await tabs[owner].evaluate("__sawFusionDiagram&&field.player_front[0].fusionOrigin.source==='鋼鐵哥'&&playerExtraDeck.length===1&&graveyard.length===0")
+                if mode=='mecha':
+                    assert await tabs[owner].evaluate('__sawFusionDiagram')
+                    shot=await tabs[owner].call('Page.captureScreenshot',format='png');(root.parent/('mecha-middle-'+str(owner)+'.png')).write_bytes(base64.b64decode(shot['data']))
                 if mode=='normal' and stage=='召喚階段':
                     await start(owner,"xlwSeparateSingleFusedUnit('player_front',1,true)")
                     for _ in range(100):

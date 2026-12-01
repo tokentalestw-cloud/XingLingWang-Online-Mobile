@@ -212,3 +212,48 @@ test('Scrap Parts as target cannot trigger the initiator-only extra effect; opti
  const choose=g.xlwChooseFactionAction;let prompts=0;g.xlwChooseFactionAction=async(local,key,...args)=>{if(key.includes(':scrap-after:')){prompts++;return false;}return choose(local,key,...args);};
  await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.equal(prompts,sourceScrap?1:0);assert.equal(g.playerExtraDeck[0],chip);}
 });
+
+test('all robot catalogue cards distinguish printed fusion ability from mentions in other effects',()=>{
+ const {g}=fixture();vm.runInContext(slice('window.xlwHasMechCombine = function(card)','// 卡牌是否為古代機神核心'),g);
+ const catalogue=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/cards.json'),'utf8'));
+ const nonInitiators=['C-RBT-0074','NY-RBT-0030','R-RBT-0030','R-RBT-0058','R-RBT-0073','SR-RBT-0024','SR-RBT-0051','SSR-RBT-0024'];
+ for(const id of nonInitiators)assert.equal(g.xlwHasMechCombine(catalogue.find(c=>c.id===id)),false,id);
+ for(const c of catalogue.filter(c=>c.faction==='機械軍團'&&c.type==='unit'))assert.equal(g.xlwHasMechCombine(c),/機械合體|機甲合體/.test(c.keywords.join(' ')),c.id);
+});
+test('Hero grants mecha type and ability only to eligible on-board mechanical units, and silence removes the aura',()=>{
+ const {g}=fixture(),a=unit('steel'),b=unit('hero');g.isUnitSilenced=u=>!!u?.silenced;b.card.id='SR-RBT-0071';g.field.enemy_front[0]=a;g.field.enemy_back[1]=b;
+ assert.equal(g.xlwMechaType(a,'enemy_front',0),true);assert.equal(g.xlwMechaAbility(a,'enemy_front',0),true);
+ assert.equal(g.xlwMechaAbility(a,'player_front',0),false);b.silenced=true;assert.equal(g.xlwMechaAbility(a,'enemy_front',0),false);
+ const maid=unit('maid');maid.card.art_subtype='機械，機甲';maid.card.keywords=[];maid.card.effect_text='其他單位機甲合體時召喚小旅人';assert.equal(g.xlwMechaAbility(maid,'player_front',0),false);assert.equal(g.xlwMechaType(maid,'player_front',0),true);
+});
+test('one extra-card condition sends at most one same-name chip, even when two copies are available',async()=>{
+ const {g}=fixture();g.renderExtraDecks=()=>{};g.playerExtraDeck.push({id:'R-RBT-0054'},{id:'R-RBT-0054'});const c={key:'once',sourceCard:{id:'R-RBT-0031'}};
+ await g.xlwResolveScrapAfterCombine(c,true);await g.xlwResolveScrapAfterCombine(c,true);assert.equal(g.playerExtraDeck.length,1);assert.equal(g.graveyard.length,1);
+});
+test('mechanical and mecha results carry distinct persisted labels, origins and captive markers',async()=>{
+ for(const mecha of [false,true]){const {g}=fixture(),a=unit('a'),b=unit('b');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true,{mecha});const result=g.field.player_front[1];assert.equal(result.fusionType,mecha?'mecha':'mechanical');assert.equal(g.xlwFusionLabel(result),mecha?'機甲合體':'機械合體');assert.equal(result.fusionOrigin.source,'a');if(mecha)assert.equal(result.kidnappedCards[0]._xlwMechaCaptive,true);
+ }
+});
+
+test('RBT faction humans are not mechanical targets unless a real type-changing effect applies',()=>{
+ const {g}=fixture();vm.runInContext(slice('window.xlwIsUnitMech = function(unit','// 卡牌是否具有機械合體'),g);
+ const cards=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/cards.json'),'utf8'));
+ for(const id of ['SR-RBT-0024','SR-RBT-0051','R-RBT-0058'])assert.equal(g.xlwIsUnitMech({card:cards.find(c=>c.id===id)},'player_front',0),false,id);
+ for(const id of ['R-RBT-0031','R-RBT-0073','C-RBT-0068'])assert.equal(g.xlwIsUnitMech({card:cards.find(c=>c.id===id)},'player_front',0),true,id);
+});
+
+test('Super Bumper Car can move by mechanical fusion, but confinement still blocks it',()=>{
+ const {g}=fixture();g.isUnitConfined=()=>false;vm.runInContext(slice('function xlwIsUnitUnmovable(','window.xlwIsUnitUnmovable ='),g);const car=unit('SR-RBT-0055');
+ assert.equal(g.xlwIsUnitUnmovable(car,'player_front',0),true);assert.equal(g.xlwIsUnitUnmovable(car,'player_front',0,'mechanical'),false);car.confined=true;assert.equal(g.xlwIsUnitUnmovable(car,'player_front',0,'mechanical'),true);
+});
+test('War God protection requires actual mecha fusion, including when its card is underneath',async()=>{
+ for(const mecha of [false,true]){const {g}=fixture(),a=unit('ASSR-RBT-0072'),b=unit('target');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true,{mecha});assert.equal(!!g.field.player_front[1].indestructible,mecha);
+ }
+});
+test('Mecha Maid responds to another initiator only when unsilenced',async()=>{
+ for(const silenced of [false,true]){const {g}=fixture();g.isUnitSilenced=u=>!!u?.silenced;const a=unit('a'),b=unit('b'),maid=unit('R-RBT-0073');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';maid.silenced=silenced;g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');g.field.player_back[3]=maid;let summoned=0;g.xlwSummonLittleTraveler=async()=>summoned++;
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true,{mecha:true});assert.equal(summoned,silenced?0:1);
+ }
+});

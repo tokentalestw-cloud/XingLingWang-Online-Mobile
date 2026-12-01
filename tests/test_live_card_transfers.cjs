@@ -14,7 +14,7 @@ for(const own of [true,false])for(const mode of ['replaced','removed','cancel','
  const g=fixture(),scrap=card('R-RBT-0031'),keep=card('keep');setGrave(g,own,[scrap,keep]);
  g.xlwIsAncientRemains=()=>false;g.xlwSpecialSummonUnitOriginal=g.xlwSpecialSummonUnit;
  const change=()=>{if(mode==='replaced')setGrave(g,own,[structuredClone(scrap),keep]);if(mode==='removed')setGrave(g,own,[keep]);if(mode==='occupied')for(const row of ['front','back'])g.field[(own?'player':'enemy')+'_'+row]=Array.from({length:5},()=>({card:keep}));};
- g.showXLWConfirm=async()=>{change();return true;};g.showXLWChoiceModal=async()=>{change();return mode==='cancel'?null:0;};
+ g.xlwChooseFactionAction=async()=>{change();return true;};g.showXLWConfirm=async()=>{change();return true;};g.showXLWChoiceModal=async()=>{change();return mode==='cancel'?null:0;};
  if(!own)change();vm.runInContext(slice('window.xlwResolveMechanicalEffects =','async function xlwSeparateSingleFusedUnit('),g);
  await g.xlwResolveMechanicalEffects({sourceCard:card('a'),targetCard:card('b'),combinedCards:[],targetUnit:{card:card('result')},targetZone:(own?'player':'enemy')+'_front',targetIdx:0},own,[],true);
  const summoned=['front','back'].flatMap(r=>g.field[(own?'player':'enemy')+'_'+r]).filter(u=>u?.card?._xlwInstanceId===scrap._xlwInstanceId).length;

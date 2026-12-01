@@ -4321,7 +4321,6 @@
     "score": 1,
     "tribute": 0,
     "keywords": [
-      "機械合體",
       "破圖"
     ],
     "effect_text": "此單位機械合體時，可使正前方的單位向其後方被推擠，並使破圖的單位卡回手牌",
@@ -9776,8 +9775,7 @@
     "score": 3,
     "tribute": 1,
     "keywords": [
-      "立即",
-      "機械合體"
+      "立即"
     ],
     "effect_text": "立即:使你墓地1個⭐為3或以下的機械合體單位被召喚，並可使其發動機械合體",
     "image": "/static/card_images/ny_rbt_0030.jpeg",
@@ -20921,8 +20919,7 @@
     "score": 3,
     "tribute": 1,
     "keywords": [
-      "立即",
-      "機械合體"
+      "立即"
     ],
     "effect_text": "立即：使你墓地1個3星或以下的機械合體單位被召喚，並可使其發動機械合體。",
     "image": "/static/card_images/r_rbt_0030.jpeg",
@@ -21425,8 +21422,7 @@
     "score": 2,
     "tribute": 0,
     "keywords": [
-      "遺骸",
-      "機械合體"
+      "遺骸"
     ],
     "effect_text": "一回合限一次，你場上的遺骸單位發動機械合體或成為機械合體的目標時，可使你額外區1張「盜版遺骸」被召喚。",
     "image": "/static/card_images/r_rbt_0058.jpeg",
@@ -21539,9 +21535,7 @@
     "attack": "1",
     "score": 2,
     "tribute": 0,
-    "keywords": [
-      "機甲合體"
-    ],
+    "keywords": [],
     "effect_text": "你場上其他單位發動機甲合體時，召喚1個小旅人",
     "image": "/static/card_images/r_rbt_0073.jpeg",
     "original_file": "機械軍團\\S007-PG2_RBT0073_機械女僕.jpg",
@@ -30345,7 +30339,6 @@
     "score": 3,
     "tribute": 0,
     "keywords": [
-      "機械合體",
       "獎勵"
     ],
     "effect_text": "每當你場上的單位發動機械合體時，獎勵+1。",
@@ -30436,8 +30429,7 @@
     "score": 3,
     "tribute": 0,
     "keywords": [
-      "機械",
-      "機械合體"
+      "機械"
     ],
     "effect_text": "你場上的機械單位進攻戰鬥成功時，可使你場上1個機械合體單位對其發動機械合體。",
     "image": "/static/card_images/sr_rbt_0051.jpeg",
@@ -34216,7 +34208,6 @@
     "score": 3,
     "tribute": 0,
     "keywords": [
-      "機械合體",
       "獎勵"
     ],
     "effect_text": "每當你場上的單位發動機械合體時，獎勵+1。",

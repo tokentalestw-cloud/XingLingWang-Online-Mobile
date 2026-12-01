@@ -44,10 +44,10 @@ add('select',.12,[(0,tone(D,.12,.55)),(.025,tone(A,.1,.2))],'ui','ui',.065,12,.0
 add('confirm',.23,[(0,tone(D,.2,.5)),(.06,tone(A,.18,.4))],'ui','ui',.09,15,.08)
 add('cancel',.15,[(0,tone(440,.15,.4,330,'warm'))],'ui','ui',.09,10,.03)
 add('error',.2,[(0,tone(294,.11,.5,260,'warm')),(.1,tone(220,.11,.35))],'ui','error',.7,50,.03)
-add('draw',.22,[(0,air(.2,.45,1600,6500,True)),(.055,tone(460,.14,.23,620,'warm'))],family='draw',gap=.13,priority=30,room=.02)
-add('move',.15,[(0,air(.13,.35,900,5000)),(.02,tone(250,.12,.2,190,'sine'))],family='movement',gap=.12,priority=22,room=0)
-add('tap',.12,[(0,tone(220,.08,.55,130,'sine')),(0,air(.045,.22,600,4000))],family='movement',gap=.1,priority=22,room=.02)
-add('stand',.15,[(0,tone(350,.14,.35,470,'warm')),(0,air(.07,.18,1200,4000))],family='movement',gap=.1,priority=22,room=.02)
+add('draw',.18,[(0,air(.09,.24,600,2100)),(.035,air(.10,.16,700,2400)),(.025,tone(660,.11,.06,kind='sine'))],family='draw',gap=.13,priority=30,room=0)
+add('move',.14,[(0,air(.09,.12,450,1600)),(.025,tone(390,.09,.14,kind='sine'))],family='movement',gap=.16,priority=22,room=0)
+add('tap',.12,[(0,tone(330,.10,.16,kind='sine')),(0,air(.045,.08,400,1300))],family='movement',gap=.12,priority=22,room=0)
+add('stand',.14,[(0,tone(440,.11,.13,kind='sine')),(0,air(.05,.08,500,1500))],family='movement',gap=.12,priority=22,room=0)
 add('summon',.65,[(0,air(.35,.23,150,2200,True)),(.07,tone(105,.4,.6,58,'sine')),(.12,tone(D,.45,.35)),(.2,tone(A,.45,.2))],family='summon',gap=.18,priority=50,room=.3)
 add('tribute',1.15,[(0,air(.35,.25,200,2600,True)),(.14,tone(92,.7,.8,46,'sine')),(.16,air(.25,.24,400,3000)),(.22,tone(294,.7,.35,kind='brass')),(.36,tone(D,.8,.3)),(.46,tone(A,.7,.22))],family='summon',gap=.55,priority=75,room=.45)
 add('declare',.27,[(0,air(.2,.32,900,4800,True)),(.1,tone(330,.15,.2,470,'warm'))],family='declare',gap=.18,priority=38,room=.05)
@@ -84,7 +84,7 @@ preamble=np.zeros(round(.28*SR));sync=round(.065*SR);preamble[sync]=.82;preamble
 parts=[preamble];offset=len(preamble)/SR;cues={};stats={}
 for name,item in spec.items():
  y=item.pop('samples');peak=float(np.max(np.abs(y)));rms=float(np.sqrt(np.mean(y*y)))
- cap=.48 if item['group']=='ui' else .72;target=.09 if item['group']=='ui' else .15
+ cap=.48 if item['group']=='ui' else .72;target=.07 if name in ['draw','move','tap','stand'] else .09 if item['group']=='ui' else .15
  y*=min(cap/max(peak,1e-9),target/max(rms,1e-9));stats[name]={'peak':float(np.max(np.abs(y))),'rms':float(np.sqrt(np.mean(y*y))),'dc':float(np.mean(y))}
  cues[name]={'offset':round(offset,6),'duration':round(len(y)/SR,6),**item}
  parts.extend([y,np.zeros(round(.08*SR))]);offset+=(len(y)/SR)+.08
@@ -93,7 +93,7 @@ raw=ROOT/'art_sources/audio';raw.mkdir(parents=True,exist_ok=True)
 with wave.open(str(raw/'astral_sfx.wav'),'wb')as out:out.setnchannels(1);out.setsampwidth(2);out.setframerate(SR);out.writeframes(samples.tobytes())
 enc=lameenc.Encoder();enc.set_bit_rate(128);enc.set_in_sample_rate(SR);enc.set_channels(1);enc.set_quality(2)
 out=ROOT/'static/audio';out.mkdir(parents=True,exist_ok=True);(out/'astral_sfx.mp3').write_bytes(enc.encode(samples.tobytes())+enc.flush())
-manifest={'version':'astral-studio-v1','url':'/static/audio/astral_sfx.mp3?v=20261201-audio-studio-v1','sampleRate':SR,'syncTime':sync/SR,'syncSearch':.18,'duration':len(samples)/SR,'cues':cues}
+manifest={'version':'astral-studio-v1','url':'/static/audio/astral_sfx.mp3?v=20261201-fusion-polish-v1','sampleRate':SR,'syncTime':sync/SR,'syncSearch':.18,'duration':len(samples)/SR,'cues':cues}
 (out/'astral_sfx.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 (raw/'measurements.json').write_text(json.dumps(stats,indent=2)+'\n',encoding='utf-8')
 module=ROOT/'static/astral_audio.js'
