@@ -29,18 +29,18 @@
   const clamp=(v,fallback=.65)=>v==null||v===''||!Number.isFinite(Number(v))?fallback:Math.max(0,Math.min(1,Number(v)));
   function createEngine(ctx,settings,{offline=false}={}){
     const master=ctx.createGain(),tone=ctx.createBiquadFilter(),highpass=ctx.createBiquadFilter(),compressor=ctx.createDynamicsCompressor();
-    const buses={ui:ctx.createGain(),battle:ctx.createGain()};
+    const buses={ui:ctx.createGain(),battle:ctx.createGain(),music:ctx.createGain()};
     highpass.type='highpass';highpass.frequency.value=48;highpass.Q.value=.5;
     tone.type='lowpass';tone.frequency.value=settings.mode==='soft'?4800:10000;tone.Q.value=.45;
     compressor.threshold.value=-10;compressor.knee.value=12;compressor.ratio.value=6;compressor.attack.value=.003;compressor.release.value=.16;
     for(const bus of Object.values(buses))bus.connect(highpass);highpass.connect(tone);tone.connect(compressor);compressor.connect(master);
     if(ctx.createWaveShaper){const limiter=ctx.createWaveShaper(),curve=new Float32Array(2048);for(let i=0;i<curve.length;i++){const x=i*2/(curve.length-1)-1;curve[i]=.95*Math.tanh(x/.95);}limiter.curve=curve;limiter.oversample='2x';master.connect(limiter);limiter.connect(ctx.destination);}else master.connect(ctx.destination);
-    master.gain.value=settings.enabled?clamp(settings.volume)*(settings.mode==='soft'?.68:.85):0;buses.ui.gain.value=clamp(settings.ui,.55);buses.battle.gain.value=clamp(settings.battle,.85);
+    master.gain.value=settings.enabled?clamp(settings.volume)*(settings.mode==='soft'?.68:.85):0;buses.ui.gain.value=clamp(settings.ui,.55);buses.battle.gain.value=clamp(settings.battle,.85);buses.music.gain.value=settings.musicEnabled===false?0:clamp(settings.music,.32);
     const active=new Set(),last=new Map(),families=new Map(),keys=new Map();let resultUntil=0,buffer=null,trim=0,serial=0;
     const stats={played:0,dropped:0,peakVoices:0,spritePlays:0,fallbackPlays:0,byType:{}};
     const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.35),ctx.sampleRate);let seed=7301;const samples=noise.getChannelData(0);
     for(let i=0;i<samples.length;i++){seed=seed*16807%2147483647;samples[i]=(seed/2147483647*2-1);}
-    function setVolume(){const now=ctx.currentTime;for(const [param,value]of [[master.gain,settings.enabled?clamp(settings.volume)*(settings.mode==='soft'?.68:.85):0],[buses.ui.gain,clamp(settings.ui,.55)],[buses.battle.gain,clamp(settings.battle,.85)]]){param.cancelScheduledValues(now);param.setTargetAtTime(value,now,.012);}tone.frequency.setTargetAtTime(settings.mode==='soft'?4800:10000,now,.02);}
+    function setVolume(){const now=ctx.currentTime;for(const [param,value]of [[master.gain,settings.enabled?clamp(settings.volume)*(settings.mode==='soft'?.68:.85):0],[buses.ui.gain,clamp(settings.ui,.55)],[buses.battle.gain,clamp(settings.battle,.85)],[buses.music.gain,settings.musicEnabled===false?0:clamp(settings.music,.32)]]){param.cancelScheduledValues(now);param.setTargetAtTime(value,now,.012);}tone.frequency.setTargetAtTime(settings.mode==='soft'?4800:10000,now,.02);}
     function release(entry,immediate=true){if(!active.has(entry))return;active.delete(entry);
       if(!immediate&&ctx.state==='running'){try{entry.gain.gain.cancelScheduledValues(ctx.currentTime);entry.gain.gain.setTargetAtTime(.0001,ctx.currentTime,.006);entry.source.stop(ctx.currentTime+.035);return;}catch(_){}}
       try{entry.source.stop();}catch(_){}entry.cleanup();
@@ -78,7 +78,7 @@
       while(active.size+count>24){const candidates=[...active].filter(e=>e.priority<item.priority).sort((a,b)=>a.priority-b.priority);if(!candidates.length)return fail();release(candidates[0],false);}
       last.set(key,now);families.set(item.family,{time:now,priority:item.priority,type});
       if(options.key){keys.set(options.key,{time:now,priority:item.priority});if(keys.size>128)keys.delete(keys.keys().next().value);}
-      if(item.priority>=70){buses.ui.gain.cancelScheduledValues(now);buses.ui.gain.setTargetAtTime(clamp(settings.ui,.55)*.45,now,.008);buses.ui.gain.setTargetAtTime(clamp(settings.ui,.55),now+.25,.04);}
+      if(item.priority>=70){buses.music.gain.cancelScheduledValues(now);buses.music.gain.setTargetAtTime((settings.musicEnabled===false?0:clamp(settings.music,.32))*.4,now,.025);buses.music.gain.setTargetAtTime(settings.musicEnabled===false?0:clamp(settings.music,.32),now+.7,.2);buses.ui.gain.cancelScheduledValues(now);buses.ui.gain.setTargetAtTime(clamp(settings.ui,.55)*.45,now,.008);buses.ui.gain.setTargetAtTime(clamp(settings.ui,.55),now+.25,.04);}
       if(sampled){
         const source=ctx.createBufferSource();source.buffer=buffer;
         const rate=['draw','move','attack','destroy','grave'].includes(type)?1+((serial++%3)-1)*.012:1;
@@ -97,10 +97,10 @@
       }
       stats.played++;stats.byType[type]=(stats.byType[type]||0)+1;stats.peakVoices=Math.max(stats.peakVoices,active.size);return true;
     }
-    return {play,stop,stopCue(type){for(const e of [...active])if(e.type===type)release(e,false);const family=BANK[type]?.family;if(families.get(family)?.type===type)families.delete(family);last.delete(type);},stopPreview(){for(const e of [...active])if(e.preview)release(e,false);for(const key of [...families.keys()])if(key.startsWith('preview:'))families.delete(key);for(const key of [...last.keys()])if(key.startsWith('preview:'))last.delete(key);},setVolume,setBank,get activeVoices(){return active.size;},get diagnostics(){return {...stats,byType:{...stats.byType},activeVoices:active.size,spriteReady:!!buffer,trim};}};
+    return {musicInput:buses.music,play,stop,stopCue(type){for(const e of [...active])if(e.type===type)release(e,false);const family=BANK[type]?.family;if(families.get(family)?.type===type)families.delete(family);last.delete(type);},stopPreview(){for(const e of [...active])if(e.preview)release(e,false);for(const key of [...families.keys()])if(key.startsWith('preview:'))families.delete(key);for(const key of [...last.keys()])if(key.startsWith('preview:'))last.delete(key);},setVolume,setBank,get activeVoices(){return active.size;},get diagnostics(){return {...stats,byType:{...stats.byType},activeVoices:active.size,spriteReady:!!buffer,trim};}};
   }
   function read(key,fallback){try{return global.localStorage?.getItem(key)??fallback;}catch(_){return fallback;}}
-  const settings={enabled:read('xlw_sfx_enabled','true')!=='false',volume:clamp(read('xlw_sfx_volume',.65)),battle:clamp(read('xlw_sfx_battle',.85),.85),ui:clamp(read('xlw_sfx_ui',.55),.55),mode:read('xlw_sfx_mode','standard')==='soft'?'soft':'standard'};
+  const settings={enabled:read('xlw_sfx_enabled','true')!=='false',volume:clamp(read('xlw_sfx_volume',.65)),battle:clamp(read('xlw_sfx_battle',.85),.85),ui:clamp(read('xlw_sfx_ui',.55),.55),music:clamp(read('xlw_sfx_music',.32),.32),musicEnabled:read('xlw_sfx_musicEnabled','true')!=='false',mode:read('xlw_sfx_mode','standard')==='soft'?'soft':'standard'};
   let ctx,engine,previousBattle=null,assetPromise=null,assetBuffer=null,assetState='idle',resumePromise=null,pending=null,epoch=0,lastGesture=-Infinity,nextAssetAttempt=0;
   const clockWarnings=new Set(),arrivalKeys=new Map();let arrivalSerial=0;const clockNow=()=>global.performance?.now?.()??Date.now();
   function save(){try{for(const [name,value]of Object.entries(settings))global.localStorage?.setItem('xlw_sfx_'+name,String(value));}catch(_){}updateButton();}
@@ -122,18 +122,18 @@
     lastGesture=clockNow();
     try{
       if(!ctx||ctx.state==='closed'){const Context=global.AudioContext||global.webkitAudioContext;if(!Context)return;ctx=new Context({latencyHint:'interactive'});engine=createEngine(ctx,settings);if(assetBuffer)engine.setBank(assetBuffer);}
-      if((ctx.state==='suspended'||ctx.state==='interrupted')&&!resumePromise){const generation=epoch;resumePromise=Promise.resolve(ctx.resume()).then(()=>{const request=pending;pending=null;if(request&&generation===epoch&&clockNow()-request.at<180&&canPlay(request.type,request.options))engine.play(request.type,request.options);}).catch(()=>{}).finally(()=>{resumePromise=null;});}
-      void prepare();
+      if((ctx.state==='suspended'||ctx.state==='interrupted')&&!resumePromise){const generation=epoch;resumePromise=Promise.resolve(ctx.resume()).then(()=>{const request=pending;pending=null;if(request&&generation===epoch&&clockNow()-request.at<180&&canPlay(request.type,request.options))engine.play(request.type,request.options);global.XLWMusic?.sync();}).catch(()=>{}).finally(()=>{resumePromise=null;});}
+      void prepare();global.XLWMusic?.sync();
     }catch(_){}
   }
   function play(type,options={}){
     if(!canPlay(type,options)||!engine)return false;
     if(['turn','enemyTurn','phase'].includes(type)&&!options.key){const state=global.xlwGetBattleFeedbackState?.();if(state)options={...options,key:'stage:'+state.myTurn+':'+state.phase};}
     if(ctx.state!=='running'&&resumePromise&&clockNow()-lastGesture<180){pending={type,options,at:clockNow()};return false;}
-    try{return engine.play(type,options);}catch(_){return false;}
+    try{if(!options.preview&&['victory','defeat'].includes(type))global.XLWMusic?.end();return engine.play(type,options);}catch(_){return false;}
   }
   function observeBattle(next,quiet){
-    const previous=previousBattle;previousBattle=next;
+    global.XLWMusic?.sync();const previous=previousBattle;previousBattle=next;
     if(!previous||quiet||!global.XLW_gameInProgress)return;
     const units=score=>Object.values(score?.units||{}).reduce((sum,unit)=>sum+unit.count,0);
     if(!global.XLWDuelEvents&&units(next.player)+units(next.enemy)>units(previous.player)+units(previous.enemy))play('summon');
@@ -165,22 +165,23 @@
   function observeClock(state,read){if(!state||!read?.ours||state.paused||read.over||read.ending||!read.enabled)return;const seconds=Math.ceil(Math.min(state.remaining,state.stageRemaining)/1000),tier=seconds>0&&seconds<=5?5:seconds<=15&&seconds>0?15:0;if(!tier)return;const key=[state.turn,state.owner,state.phase,tier].join(':');if(clockWarnings.has(key))return;if(play('timeWarning'))clockWarnings.add(key);if(clockWarnings.size>32)clockWarnings.delete(clockWarnings.values().next().value);}
   function status(text){if(clockNow()-lastGesture<800&&/^(?:⚠️|🚫|❌)|發動失敗|召喚失敗/.test(text))play('error');}
   function stop(immediate=true){epoch++;pending=null;engine?.stop(immediate);}
-  function toggle(){settings.enabled=!settings.enabled;save();if(!settings.enabled)stop(false);else unlock();engine?.setVolume();if(settings.enabled)play('select');}
+  function toggle(){settings.enabled=!settings.enabled;save();if(!settings.enabled)stop(false);else unlock();engine?.setVolume();global.XLWMusic?.sync();if(settings.enabled)play('select');}
   function openSettings(){
     unlock();const existing=document.getElementById('xlwAudioSettings');if(existing){engine?.stopPreview();existing.remove();return;}
     const panel=document.createElement('div');panel.id='xlwAudioSettings';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','xlwAudioTitle');
-    panel.innerHTML=`<div class="xlw-audio-card"><div class="xlw-audio-heading"><strong id="xlwAudioTitle">星靈音效</strong><button type="button" data-close aria-label="關閉音效設定">✕</button></div><label class="xlw-audio-enable"><span>啟用音效</span><input type="checkbox" data-enabled></label><label>總音量 <output data-output="volume"></output><input aria-label="總音量" type="range" min="0" max="100" data-volume="volume"></label><label>戰鬥與卡牌 <output data-output="battle"></output><input aria-label="戰鬥與卡牌音量" type="range" min="0" max="100" data-volume="battle"></label><label>操作提示 <output data-output="ui"></output><input aria-label="操作提示音量" type="range" min="0" max="100" data-volume="ui"></label><label class="xlw-audio-mode">聽感模式<select aria-label="聽感模式" data-mode><option value="standard">標準・清晰衝擊</option><option value="soft">柔和・降低刺激</option></select></label><div class="xlw-audio-preview"><select aria-label="試聽音效" data-sound><option value="summon">召喚</option><option value="attack">戰鬥</option><option value="spell">魔法</option><option value="counter">反制</option><option value="shield">防禦</option><option value="yuki">雪女</option><option value="emperor">始皇帝</option><option value="candy">糖果女孩</option><option value="annie">小哀妮</option><option value="victory">勝利</option></select><button type="button" data-preview>試聽</button></div><div class="xlw-audio-footer"><span>設定會自動保存</span><button type="button" data-reset>恢復預設</button></div></div>`;
+    panel.innerHTML=`<div class="xlw-audio-card"><div class="xlw-audio-heading"><strong id="xlwAudioTitle">星靈音效</strong><button type="button" data-close aria-label="關閉音效設定">✕</button></div><label class="xlw-audio-enable"><span>啟用聲音</span><input type="checkbox" data-enabled></label><label>總音量 <output data-output="volume"></output><input aria-label="總音量" type="range" min="0" max="100" data-volume="volume"></label><label>戰鬥與卡牌 <output data-output="battle"></output><input aria-label="戰鬥與卡牌音量" type="range" min="0" max="100" data-volume="battle"></label><label class="xlw-audio-enable"><span>對戰背景樂</span><input type="checkbox" data-music-enabled></label><label>背景樂音量 <output data-output="music"></output><input aria-label="背景樂音量" type="range" min="0" max="100" data-volume="music"></label><label>操作提示 <output data-output="ui"></output><input aria-label="操作提示音量" type="range" min="0" max="100" data-volume="ui"></label><label class="xlw-audio-mode">聽感模式<select aria-label="聽感模式" data-mode><option value="standard">標準・清晰衝擊</option><option value="soft">柔和・降低刺激</option></select></label><div class="xlw-audio-preview"><select aria-label="試聽音效" data-sound><option value="summon">召喚</option><option value="attack">戰鬥</option><option value="spell">魔法</option><option value="counter">反制</option><option value="shield">防禦</option><option value="yuki">雪女</option><option value="emperor">始皇帝</option><option value="candy">糖果女孩</option><option value="annie">小哀妮</option><option value="victory">勝利</option></select><button type="button" data-preview>試聽</button></div><div class="xlw-audio-footer"><span>設定會自動保存</span><button type="button" data-reset>恢復預設</button></div></div>`;
     const close=()=>{engine?.stopPreview();panel.remove();document.getElementById('xlwSfxToggleBtn')?.focus();};panel.querySelector('[data-close]').onclick=close;panel.onclick=e=>{if(e.target===panel)close();};
-    const fill=()=>{panel.querySelector('[data-enabled]').checked=settings.enabled;panel.querySelector('[data-mode]').value=settings.mode;for(const input of panel.querySelectorAll('[data-volume]')){input.value=Math.round(settings[input.dataset.volume]*100);panel.querySelector(`[data-output="${input.dataset.volume}"]`).textContent=input.value+'%';}};
+    const fill=()=>{panel.querySelector('[data-enabled]').checked=settings.enabled;panel.querySelector('[data-music-enabled]').checked=settings.musicEnabled;panel.querySelector('[data-mode]').value=settings.mode;for(const input of panel.querySelectorAll('[data-volume]')){input.value=Math.round(settings[input.dataset.volume]*100);panel.querySelector(`[data-output="${input.dataset.volume}"]`).textContent=input.value+'%';}};
     const enabled=panel.querySelector('[data-enabled]');enabled.onchange=()=>{if(enabled.checked!==settings.enabled)toggle();};
-    for(const input of panel.querySelectorAll('[data-volume]')){const name=input.dataset.volume,output=panel.querySelector(`[data-output="${name}"]`);input.oninput=()=>{settings[name]=clamp(Number(input.value)/100);output.textContent=input.value+'%';save();engine?.setVolume();if(settings.volume===0)stop(false);};input.onchange=()=>{unlock();play(name==='ui'?'select':'summon');};}
+    panel.querySelector('[data-music-enabled]').onchange=event=>{settings.musicEnabled=event.target.checked;save();engine?.setVolume();unlock();global.XLWMusic?.sync();};
+    for(const input of panel.querySelectorAll('[data-volume]')){const name=input.dataset.volume,output=panel.querySelector(`[data-output="${name}"]`);input.oninput=()=>{settings[name]=clamp(Number(input.value)/100);output.textContent=input.value+'%';save();engine?.setVolume();global.XLWMusic?.sync();if(settings.volume===0)stop(false);};input.onchange=()=>{unlock();if(name!=='music')play(name==='ui'?'select':'summon');global.XLWMusic?.sync();};}
     panel.querySelector('[data-mode]').onchange=event=>{settings.mode=event.target.value==='soft'?'soft':'standard';save();engine?.setVolume();play('select');};
     panel.querySelector('[data-preview]').onclick=()=>{unlock();engine?.stopPreview();play(panel.querySelector('[data-sound]').value,{preview:true});};
-    panel.querySelector('[data-reset]').onclick=()=>{Object.assign(settings,{enabled:true,volume:.65,battle:.85,ui:.55,mode:'standard'});save();engine?.setVolume();unlock();fill();play('select');};
+    panel.querySelector('[data-reset]').onclick=()=>{Object.assign(settings,{enabled:true,volume:.65,battle:.85,ui:.55,music:.32,musicEnabled:true,mode:'standard'});save();engine?.setVolume();unlock();fill();global.XLWMusic?.sync();play('select');};
     panel.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const nodes=[...panel.querySelectorAll('button,input,select')],first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};
     fill();document.body.appendChild(panel);panel.querySelector('[data-close]').focus();
   }
-  global.XLWAudio={createEngine,bank:BANK,sprite:SPRITE,settings,observeBattle,observeEvents,arrival,activation,observeClock,status,prepare,stopCue(type){if(pending?.type===type)pending=null;engine?.stopCue(type);},resetBattle(){previousBattle=null;clockWarnings.clear();arrivalKeys.clear();stop();},stop,get diagnostics(){return {state:ctx?.state||'locked',asset:assetState,pending:pending?1:0,...(engine?.diagnostics||{activeVoices:0})};}};
+  global.XLWAudio={get audioContext(){return ctx;},get musicInput(){return engine?.musicInput;},createEngine,bank:BANK,sprite:SPRITE,settings,observeBattle,observeEvents,arrival,activation,observeClock,status,prepare,stopCue(type){if(pending?.type===type)pending=null;engine?.stopCue(type);},resetBattle(){global.XLWMusic?.reset();previousBattle=null;clockWarnings.clear();arrivalKeys.clear();stop();},stop,get diagnostics(){return {state:ctx?.state||'locked',asset:assetState,pending:pending?1:0,...(engine?.diagnostics||{activeVoices:0})};}};
   global.xlwPlaySFX=play;global.xlwToggleSFX=toggle;global.xlwOpenAudioSettings=openSettings;
   if(global.document){
     for(const event of ['pointerdown','touchend','keydown'])document.addEventListener(event,unlock,{passive:true,capture:true});

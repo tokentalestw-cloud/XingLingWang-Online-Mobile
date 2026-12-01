@@ -11,3 +11,9 @@ Rebuild with Python, NumPy, SciPy and lameenc installed (`PYTHONPATH` may point 
 This also updates the embedded manifest in `static/astral_audio.js`, source WAV, measurements and a listening montage in the parent directory. Keep generated files together in a release. Runtime falls back to the original WebAudio synthesis when asset loading or decoding fails. Audio never waits in the game resolution path.
 
 Validation: `node --test tests/test_astral_audio.cjs`, `python scripts/verify_audio_studio.py`, and `python scripts/verify_orc_equipment.py --audio`. Browser tests mute the OS output and validate rendered samples; physical mobile-device listening remains a separate acceptance check.
+
+## Background score
+
+`star_altar_theme.mp3` is the original composition **星環祭壇・星軌之間**, 72 BPM, sixteen bars (53⅓ seconds). Build with `python scripts/build_astral_music.py` using the same build-only dependencies. No borrowed recordings or existing song melodies were supplied. Felt-key arpeggios, open suspended pads and sparse glass notes are synthesized offline into stereo audio. Wrapped reflections and contextual encoder pre/post-roll preserve the loop boundary. The standalone listening copy is written to the parent directory without the decoder calibration transient.
+
+`static/astral_music.js` plays through the shared sound mixer. One decoded buffer and one loop source are reused; it never changes game state or waits inside game resolution. Music is enabled only during active play after browser audio unlock, pauses when hidden/disconnected/muted, and fades under high-priority effects. Independent music on/off and volume are persisted with the existing sound preferences.

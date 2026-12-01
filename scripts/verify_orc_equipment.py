@@ -168,6 +168,11 @@ async def run():
                 assert diagnostics['spritePlays']>0 and diagnostics['peakVoices']<=24,diagnostics
                 assert diagnostics['byType'].get('spell',0)>0 and diagnostics['byType'].get('equip',0)>0,diagnostics
                 print('PASS live two-client sound events and bounded mixing',diagnostics,flush=True)
+                music=await tab.evaluate('XLWMusic.diagnostics')
+                assert music['asset']=='ready' and music['playing'],music
+                await tab.evaluate('for(let i=0;i<100;i++)XLWMusic.sync()')
+                assert await tab.evaluate('XLWMusic.diagnostics.starts')==music['starts']
+                print('PASS background score remains one loop during synchronized battle',music,flush=True)
         for tab in tabs:await tab.evaluate('ws.close()')
 with tempfile.TemporaryDirectory() as profile, open(Path(tempfile.gettempdir())/"xlw-observatory-browser.log","wb") as log:
     server=None if args.url!='http://127.0.0.1:19171' else subprocess.Popen([sys.executable,"-m","uvicorn","app:app","--port","19171"],cwd=root,stdout=log,stderr=log,creationflags=flag)

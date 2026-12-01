@@ -66,10 +66,30 @@ async def run():
             await tab.call('Emulation.setDeviceMetricsOverride',width=width,height=height,deviceScaleFactor=1,mobile=width==844)
             await tab.evaluate('xlwOpenAudioSettings()')
             state=await tab.evaluate("(()=>{const p=document.querySelector('.xlw-audio-card'),r=p.getBoundingClientRect();return {fits:r.top>=0&&r.bottom<=innerHeight+1,inputs:p.querySelectorAll('input').length,selects:p.querySelectorAll('select').length}})()")
-            assert state['fits'] and state['inputs']==4 and state['selects']==2,state
+            assert state['fits'] and state['inputs']==6 and state['selects']==2,state
             shot=await tab.call('Page.captureScreenshot',format='png');(root.parent/('audio-settings-'+str(width)+'.png')).write_bytes(base64.b64decode(shot['data']))
             await tab.evaluate("document.querySelector('#xlwAudioSettings [data-close]').click()")
         print('PASS desktop and iPhone landscape settings fit; screenshots saved',flush=True)
+        await tab.evaluate("window.__musicState={active:true,over:false,multi:false};window.xlwGetBattleFeedbackState=()=>__musicState;XLWMusic.reset();XLWMusic.sync()")
+        assert await tab.evaluate('XLWMusic.prepare()')
+        await tab.evaluate('XLWMusic.sync()')
+        assert await tab.evaluate('XLWMusic.diagnostics.playing'),await tab.evaluate('XLWMusic.diagnostics')
+        starts=await tab.evaluate('XLWMusic.diagnostics.starts')
+        await tab.evaluate('for(let i=0;i<100;i++)XLWMusic.sync()')
+        assert await tab.evaluate('XLWMusic.diagnostics.starts')==starts
+        music=await tab.evaluate("""(async()=>{
+          const raw=await(await fetch(XLWMusic.track.url)).arrayBuffer(),ctx=new AudioContext(),b=await ctx.decodeAudioData(raw);await ctx.close();
+          const d=b.getChannelData(0);let peak=0,at=0;for(let i=0;i<.18*b.sampleRate;i++)if(Math.abs(d[i])>peak){peak=Math.abs(d[i]);at=i;}
+          const start=Math.round((XLWMusic.track.offset+at/b.sampleRate-XLWMusic.track.syncTime)*b.sampleRate),end=start+Math.round(XLWMusic.track.duration*b.sampleRate);
+          let max=0,sum=0;for(let i=start;i<end;i++){max=Math.max(max,Math.abs(d[i]));sum+=d[i]*d[i];}
+          return {peak:max,rms:Math.sqrt(sum/(end-start)),seam:Math.abs(d[start]-d[end-1]),channels:b.numberOfChannels};
+        })()""")
+        assert .03<music['rms']<.2 and music['peak']<.85 and music['seam']<.025 and music['channels']==2,music
+        await tab.evaluate('XLWAudio.settings.musicEnabled=false;XLWMusic.sync()')
+        assert not await tab.evaluate('XLWMusic.diagnostics.playing')
+        await tab.evaluate('XLWAudio.settings.musicEnabled=true;XLWMusic.sync();__musicState.active=false;XLWMusic.sync()')
+        assert not await tab.evaluate('XLWMusic.diagnostics.playing')
+        print('PASS music single cached loop, seam, stereo balance, independent mute and leaving game',music,flush=True)
         await tab.evaluate("XLWAudio.stop();XLWAudio.settings.enabled=false")
         assert not await tab.evaluate("xlwPlaySFX('attack')")
         assert await tab.evaluate('XLWAudio.diagnostics.activeVoices===0')
