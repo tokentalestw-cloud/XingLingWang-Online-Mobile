@@ -2272,3 +2272,13 @@ html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar {
 @media(max-height:450px){#xlwMechanicalFlow:has(.xlw-effect-order-choice) .xlw-mechanical-details{min-height:16px;}#xlwMechanicalFlow .xlw-effect-order-choice img{height:22px;}#xlwMechanicalFlow .xlw-effect-order-badge{width:18px;height:18px;font-size:13px;top:1px;left:1px;}}
 
 #xlwMechanicalFlow:has(.xlw-effect-order-choice) {gap:3px;}
+
+.xlw-soul-return-overlay {padding:8px;box-sizing:border-box;}
+.xlw-soul-return-overlay .xlw-soul-return-box {max-height:calc(100dvh - 16px);padding:14px!important;gap:10px!important;box-sizing:border-box;overflow:hidden;}
+.xlw-soul-return-box>div:first-child {flex-shrink:0;}
+.xlw-soul-return-box h2 {font-size:18px;}
+.xlw-soul-return-box #xlwSoulList {min-height:0;flex:1;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))!important;gap:8px!important;overscroll-behavior:contain;}
+.xlw-soul-return-box>div:last-child {flex-shrink:0;padding-top:8px!important;gap:8px;flex-wrap:wrap;}
+.xlw-soul-return-box #xlwSoulConfirm,.xlw-soul-return-box #xlwSoulCancel {min-height:32px;padding:5px 10px!important;}
+.xlw-soul-card button {min-width:32px;min-height:30px;touch-action:manipulation;}
+@media(max-height:450px){.xlw-soul-return-box h2{font-size:15px;}.xlw-soul-return-box p{font-size:11px!important;margin-top:3px!important;}.xlw-soul-return-box #xlwSoulList{max-height:none!important;}.xlw-soul-return-box #xlwSoulList img{height:92px!important;}.xlw-soul-return-box>div:last-child>div:first-child{font-size:11px!important;}.xlw-soul-return-box #xlwCurrentSoulSum{font-size:15px!important;}}

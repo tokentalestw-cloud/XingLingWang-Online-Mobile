@@ -4,7 +4,12 @@
  function create(adapter){
   const local=new Map(),waiters=new Map(),answers=new Map();
   const trim=map=>{if(map.size>256)map.delete(map.keys().next().value);};
-  const valid=(options,value,config={})=>config.multiSelect?
+  const soulValid=(options,value,config)=>{
+   if(!Array.isArray(value))return false;
+   const parsed=value.map(v=>typeof v==='string'&&/^[0-9]+:-?[0-9]+$/.test(v)?v.split(':').map(Number):null);
+   return parsed.every(p=>p&&options.find(o=>o.soulIndex===p[0])?.soulValues?.includes(p[1]))&&new Set(parsed.map(p=>p[0])).size===parsed.length&&(!parsed.length||config.targetTotals?.includes(parsed.reduce((n,p)=>n+p[1],0)));
+  };
+  const valid=(options,value,config={})=>config.soulReturn?soulValid(options,value,config):config.multiSelect?
    Array.isArray(value)&&new Set(value).size===value.length&&value.length<=(config.maxSelected||Infinity)&&
    value.every(v=>options.some(o=>o.value===v))&&(!value.length||value.reduce((n,v)=>n+Number(options.find(o=>o.value===v).weight||0),0)===config.targetTotal):options.some(o=>o.value===value);
   const fallback=(options,config)=>config?.multiSelect?[]:options[0].value;

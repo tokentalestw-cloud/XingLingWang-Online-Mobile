@@ -134,6 +134,8 @@ module.exports=(async()=>{
    };
    vm.runInContext(section('function xlwBlueStarRequirement(', 'function canSummonCard('), g);
    vm.runInContext(section('window.xlwSpecialSummonUnit =', 'window.xlwIsImmediateEffectBlocked ='), g);
+   g.xlwSoulGrave=own=>own?g.graveyard:g.XLW_ENEMY.grave;g.xlwChooseFactionAction=(own,key,title,msg,opts)=>g.showXLWChoiceModal(title.includes('選擇亡靈')?'特殊召喚亡靈單位':title,msg,opts);g.xlwPrepareImmediateEffect=async()=>true;
+   vm.runInContext(section('window.xlwSoulSummon =','window.xlwExecuteSoulReturn ='),g);
    vm.runInContext(section('window.xlwSummonUndeadFromGraveyard =', '// 瘟疫之王 (SKT-0016) 抽牌階段後檢測'), g);
    const success = await g.xlwSummonUndeadFromGraveyard(isPlayer);
    assert.equal(success, ['replaced', 'enemy'].includes(scenario));

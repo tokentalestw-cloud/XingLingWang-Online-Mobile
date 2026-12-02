@@ -5042,9 +5042,9 @@
     "score": 1,
     "tribute": 0,
     "keywords": [
-      "遺魂"
+      "還魂"
     ],
-    "effect_text": "你的主要階段開始時限一次，可遺魂1-2，若成功使你墓地的此卡被召喚",
+    "effect_text": "你的主要階段開始時限一次，可還魂1-2，若成功使你墓地的此卡被召喚",
     "image": "/static/card_images/c_vrt_0075.jpeg",
     "original_file": "虛擬世界\\S007-PG2_VRT0075_失去戰意的戰士骨灰-1.jpg",
     "deck_eligible": true,
@@ -5067,7 +5067,7 @@
       "亡魂",
       "還魂"
     ],
-    "effect_text": "亡魂2。你的結束階段時，可遺魂1，若成功召喚2個小旅人",
+    "effect_text": "亡魂2。你的結束階段時，可還魂1，若成功召喚2個小旅人",
     "image": "/static/card_images/c_vrt_0076.jpeg",
     "original_file": "虛擬世界\\S007-PG2_VRT0076_亡靈阿姨-1.jpg",
     "deck_eligible": true,
@@ -25877,7 +25877,7 @@
       "還魂",
       "亡靈"
     ],
-    "effect_text": "亡魂6-8。若你還魂選擇的卡牌包含此卡，若使本次還魂的其他亡靈單位卡由回手牌改為被召喚",
+    "effect_text": "亡魂6-8。若你還魂選擇的卡牌包含此卡，則使本次還魂的其他亡靈單位卡由回手牌改為被召喚",
     "image": "/static/card_images/r_vrt_0060.jpeg",
     "original_file": "虛擬世界/IMG_6568.JPG",
     "deck_eligible": true,
@@ -35325,7 +35325,7 @@
       "還魂",
       "亡魂"
     ],
-    "effect_text": "一回合限一次，你還魂前可使該次遺魂所需的亡魂數+1或-1",
+    "effect_text": "一回合限一次，你還魂前可使該次還魂所需的亡魂數+1或-1",
     "image": "/static/card_images/ssr_vrt_0074.jpeg",
     "original_file": "虛擬世界\\S007-PG2_VRT0074_亡靈法醫-1.jpg",
     "deck_eligible": true,
