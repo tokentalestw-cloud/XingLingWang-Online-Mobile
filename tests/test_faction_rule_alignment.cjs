@@ -16,7 +16,7 @@ function fixture(){
  g.xlwIsUnitMech=u=>u?.card?.art_subtype?.includes('機械')||u?.card?.art_subtype?.includes('機甲');
  g.xlwIsUnitUnmovable=u=>!!u.fixed;g.xlwHasMechCombine=c=>c?.keywords?.includes('機械合體');
  g.xlwFactionDecisionKey=(u,z,reason,n)=>[u.card?.id,z,reason,n].join(':');
- vm.runInContext(transport+core+mechanical+slice('async function cleanUnitLeavingField(','async function kidnapCard('),g);
+ vm.runInContext(slice('// Envy reacts','// Official mechanical fusion:')+transport+core+mechanical+slice('async function cleanUnitLeavingField(','async function kidnapCard('),g);
  return {g,nodes};
 }
 test('normal mechanical fusion discards both equipments, preserves two physical cards and uses one exposed side',async()=>{
@@ -70,10 +70,10 @@ test('ordinary fusion of mecha cards does not receive mecha-only buffs',async()=
  assert.equal(result.atkModifier,2);assert.equal(result.flying,undefined);assert.equal(result.armorBreak,undefined);
 });
 test('the same owner chooses the order of both printed combine effects',async()=>{
- const {g}=fixture(),a=unit('a'),b=unit('b'),order=[];g.field.player_front[0]=a;g.field.player_front[1]=b;
+ const {g}=fixture(),a=unit('a'),b=unit('b'),order=[];a.card.effect_text=b.card.effect_text='此卡合體時，發動效果。';g.field.player_front[0]=a;g.field.player_front[1]=b;
  g.xlwChooseFactionAction=async(local,key,title,text,options)=>key.endsWith(':order')?1:options[0].value;
- g.xlwResolveMechanicalEffects=async(ctx,local,cards,react)=>{if(!react)order.push(cards[0].id);};
- await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.deepEqual(order,['b','a']);
+ g.xlwResolveMechanicalEffects=async(ctx,local,cards,react)=>{if(!react)order.push([ctx.effectStage||'during',cards[0].id]);};
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.deepEqual(order,[['during','b'],['during','a'],['after','b'],['after','a'],['complete','b'],['complete','a']]);
 });
 test('mecha aborts before discarding the other materials if the third unit leaves during effects',async()=>{
  const {g}=fixture(),a=unit('a'),b=unit('b'),c=unit('c');a.card.keywords.push('機甲合體');b.card.keywords.push('機甲合體');
@@ -311,3 +311,57 @@ test('manual fusion chooses mode before units and cannot reverse the lane-ordere
   await g.xlwBeginMechanicalPhase();assert.equal(seen[0],'機械合體階段');assert.match(seen[1],/發動單位/);assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
  }
 });
+
+for(const side of ['player','enemy'])for(const partner of ['SR-RBT-0023','R-RBT-0027'])for(const gearOnTop of [false,true])test(`midseason Gear separates before delayed destruction: ${side}/${partner}/${gearOnTop}`,async()=>{
+ const {g}=fixture(),z=side+'_front',op=side==='player'?'enemy_front':'player_front',a=unit('C-RBT-0064'),b=unit(partner),victim=unit('victim');
+ a.card.name='潤滑油齒輪';b.card.name=partner==='SR-RBT-0023'?'碰碰車':'深淵雷射眼';g.field[z][0]=a;g.field[z][1]=b;g.field[op][1]=victim;
+ const events=[];g.getUnitStars=()=>4;g.destroyUnit=async(zone,idx)=>{events.push(['destroy',zone,idx]);g.field[zone][idx]=null;};
+ g.xlwSeparateSingleFusedUnit=async(zone,idx)=>{events.push(['separate',zone,idx]);g.field[zone][idx]=unit('separated');g.field[z][0]=unit('other-separated');return 2;};
+ g.xlwChooseFactionAction=async(local,key,title,message,options)=>key.endsWith(':top')?(gearOnTop?'source':'target'):options[0].value;
+ await g.xlwExecuteMechCombine(a,b,z,0,z,1,side==='player');
+ assert.ok(events.some(e=>e[0]==='separate'));assert.equal(events.some(e=>e[0]==='destroy'&&e[1]===z),false);
+ assert.equal(events.filter(e=>e[0]==='destroy').length,partner==='SR-RBT-0023'?1:0);assert.ok(g.field[z][1]);
+});
+test('laser reads the live post-fusion stars only at completion',async()=>{
+ const {g}=fixture(),a=unit('R-RBT-0027'),b=unit('C-RBT-0068');g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.enemy_front[2]=unit('victim');
+ const seen=[];g.getUnitStars=u=>{if(u.isCombined)seen.push(u.atkModifier||0);return 4;};g.destroyUnit=async(z,i)=>{g.field[z][i]=null;};
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.ok(seen.length);assert.ok(seen.every(n=>n===2));assert.equal(g.field.enemy_front[2],null);
+});
+for(const top of ['source','target'])test('Super Bumper partial-material departure sends all remaining material to grave exactly once: '+top,async()=>{
+ const {g}=fixture(),a=unit('SR-RBT-0055'),b=unit('other');a.card.name='碰碰碰碰車';g.field.player_front[0]=a;g.field.player_front[1]=b;
+ g.xlwChooseFactionAction=async(local,key,title,message,options)=>key.endsWith(':top')?top:options[0].value;
+ await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.equal(g.field.player_front[1],null);assert.deepEqual(Array.from(g.graveyard,c=>c.id).sort(),['SR-RBT-0055','other']);
+});
+for(const side of ['player','enemy'])test('mecha cannot commit a newly confined third unit after choices: '+side,async()=>{
+ const {g}=fixture(),z=side+'_front',a=unit('a'),b=unit('b'),third=unit('third');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field[z][0]=a;g.field[z][1]=b;g.field[z][2]=third;
+ g.xlwChooseFactionAction=async(local,key,title,text,options)=>{if(key.endsWith(':top'))third.fixed=true;return options[0].value;};
+ assert.equal(await g.xlwExecuteMechCombine(a,b,z,0,z,1,side==='player',{mecha:true}),false);assert.equal(g.field[z][0],a);assert.equal(g.field[z][1],b);assert.equal(g.field[z][2],third);
+});
+for(const posture of [{tapped:false,attacking:false},{tapped:true,attacking:false},{tapped:false,attacking:true},{tapped:true,attacking:true}])test('posture target legality and stale repeat: '+JSON.stringify(posture),()=>{
+ const {g}=fixture();for(const target of ['tap','stand']){const u=unit('x',{...posture,target:{zone:'enemy_front',idx:0}});assert.equal(g.xlwCanChangePosture(u,target),target==='tap'?(!posture.tapped||posture.attacking):(posture.tapped||posture.attacking));if(g.xlwApplyEffectPosture(u,target)){assert.equal(u.attacking,false);assert.equal(u.target,null);assert.equal(g.xlwApplyEffectPosture(u,target),false);}}
+});
+for(const side of ['player','enemy'])test('nuclear upkeep only offers own hand and own field; owner chooses the physical card: '+side,async()=>{
+ const {g}=fixture(),own=side==='player',z=side+'_front',a=unit('ELE-0008'),victim=unit('own-victim');g.field[z][0]=a;g.field[z][1]=victim;g.field[(own?'enemy':'player')+'_front'][0]=unit('foreign');const cards=own?g.hand:g.XLW_ENEMY.hand;cards.push(card('own-hand'));
+ const exiled=[];g.xlwTrackBanishCard=async(c,local)=>exiled.push([c.id,local]);g.xlwChooseFactionAction=async(local,key,title,text,options)=>{assert.ok(options.every(o=>o.card.id!=='foreign'));return options.find(o=>o.card.id==='own-victim').value;};
+ assert.equal(await g.xlwResolveNuclearUpkeep(a,z,0,own),true);assert.equal(cards.length,1);assert.equal(g.field[z][1],null);assert.deepEqual(exiled,[['own-victim',own]]);
+});
+for(const side of ['player','enemy'])test('Royal Gem targets the captive, bypasses resistant captor, and chooses among captives: '+side,async()=>{
+ const {g}=fixture(),own=side==='player',z=(own?'enemy':'player')+'_front',captor=unit('captor',{magicImmune:true,effectImmune:true});const one=card('one',{originalOwner:side}),two=card('two',{originalOwner:side});captor.kidnappedCards=[one,two];g.field[z][0]=captor;const cards=own?g.hand:g.XLW_ENEMY.hand;cards.push(card('cost'));const exiled=[];g.exileCard=(c,holder)=>exiled.push([c.id,holder]);
+ g.xlwChooseFactionAction=async()=>1;assert.equal(await g.xlwRoyalGemRescue(own,'gem'),true);assert.equal(cards[0],two);assert.deepEqual(captor.kidnappedCards,[one]);assert.deepEqual(exiled,[['cost',side]]);
+});
+for(const kind of ['passive','stat','timed-unit','summon','magic'])for(const side of ['player','enemy'])test('Envy reacts only to declared timings and once per reactor turn: '+kind+'/'+side,async()=>{
+ const {g}=fixture(),sourceOwn=side==='player',rside=sourceOwn?'enemy':'player',r=unit('SSSR-NMS-0085');g.field[rside+'_front'][0]=r;const same=card('same',{name:'同名卡'}),pile=sourceOwn?g.XLW_ENEMY.deck:g.deck,holding=sourceOwn?g.XLW_ENEMY.hand:g.hand;pile.push(same,card('same2',{name:'同名卡'}));g.shuffle=()=>{};let asks=0;g.xlwChooseFactionAction=async()=>{asks++;return true;};
+ const valid=['timed-unit','summon','magic'].includes(kind);assert.equal(await g.xlwBeforeCardEvent(same,sourceOwn,kind,'event1'),valid);await g.xlwBeforeCardEvent(same,sourceOwn,kind,'event2');assert.equal(asks,valid?1:0);assert.equal(holding.length,valid?1:0);
+});
+
+test('fusion entry never repeats an Immediate effect printed on its top card',async()=>{const {g}=fixture(),a=unit('a'),b=unit('RBT-0016');b.card.effect_text='立即：展示牌庫頂';g.field.player_front[0]=a;g.field.player_front[1]=b;let called=0;g.xlwResolvePG2Summon=async()=>called++;await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.equal(called,0);});
+for(const side of ['player','enemy'])test('Bumper can choose an enemy back-row unit in its lane: '+side,async()=>{const {g}=fixture(),z=side+'_front',op=(side==='player'?'enemy':'player')+'_back',a=unit('SR-RBT-0023'),b=unit('b');g.field[z][0]=a;g.field[z][1]=b;g.field[op][1]=unit('victim');const calls=[];g.destroyUnit=async(z,i)=>{calls.push(z);g.field[z][i]=null;};await g.xlwExecuteMechCombine(a,b,z,0,z,1,side==='player');assert.ok(calls.includes(op));assert.ok(calls.includes(z));});
+
+for(const text of ['使左右邊單位+1攻擊力。','亡魂。此卡的張數視為你墓地不死族的數量。'])test('Envy rejects a continuous/stat effect even if an entry point incorrectly labels it timed: '+text,async()=>{const {g}=fixture(),r=unit('SSSR-NMS-0085');g.field.enemy_front[0]=r;const source=card('continuous',{effect_text:text});g.XLW_ENEMY.deck.push({...source});let asked=0;g.xlwChooseFactionAction=async()=>{asked++;return true;};assert.equal(await g.xlwBeforeCardEvent(source,true,'timed-unit','bad-label'),false);assert.equal(asked,0);});
+for(const zero of [false,true])test('Mecha X chooses all targets before changes, resolves by lane and can choose zero: '+zero,async()=>{const {g}=fixture(),source=card('C-RBT-0066',{effect_text:'此單位機甲合體時，可使敵方場上至多3個單位被橫放。'}),result=unit('fusion');g.field.player_front[0]=result;g.field.enemy_front[4]=unit('last');g.field.enemy_back[0]=unit('first');g.field.enemy_front[1]=unit('already-tapped',{tapped:true});let asks=0;g.xlwChooseFactionAction=async(local,key,title,message,options)=>{asks++;assert.equal(g.field.enemy_front[4].tapped,undefined);assert.equal(g.field.enemy_back[0].tapped,undefined);assert.ok(options.every(o=>o.text!=='already-tapped'));return zero?'end':0;};const sequence=[];g.xlwHandleUnitTappedTriggers=async(u,z,i)=>sequence.push(i);await g.xlwResolveMechanicalEffects({sourceCard:source,targetCard:card('b'),targetUnit:result,targetZone:'player_front',targetIdx:0,combinedCards:[source],mecha:true,key:'qa'},true,[source],false);assert.deepEqual(sequence,zero?[]:[0,4]);assert.equal(asks,zero?1:2);});
+
+for(const side of ['player','enemy'])test('sniper post-entry relocation updates the fusion context and leaves two physical materials together: '+side,async()=>{const {g}=fixture(),z=side+'_front',to=side+'_back',a=unit('SR-RBT-0075'),b=unit('b');g.field[z][0]=a;g.field[z][1]=b;g.xlwChooseFactionAction=async(local,key,title,message,options)=>title.includes('合體後移動')?options.find(o=>o.boardTarget.zone===to&&o.boardTarget.idx===4).value:options[0].value;await g.xlwExecuteMechCombine(a,b,z,0,z,1,side==='player');assert.equal(g.field[z][1],null);assert.equal(g.field[to][4].devourCards.length,1);assert.equal(g.field[to][4].summonedZone,to);});
+for(const mecha of [false,true])for(const own of [false,true])test('sniper hand destruction only follows real mecha battle success and is owner-directed: '+mecha+'/'+own,async()=>{const {g}=fixture(),z=(own?'player':'enemy')+'_front',att=unit('SR-RBT-0075',{fusionType:mecha?'mecha':'mechanical',devourCards:[{card:card('bottom'),expose:'atk'}]});g.field[z][0]=att;const pile=own?g.XLW_ENEMY.hand:g.hand,grave=own?g.XLW_ENEMY.grave:g.graveyard;const victim=card('victim');pile.push(victim);g.xlwOnCardEntersGraveyard=async()=>{};assert.equal(await g.xlwResolveMechaSniper(att,z,0,own),mecha);assert.equal(grave.includes(victim),mecha);assert.equal(pile.includes(victim),!mecha);});
+test('stacked Shiny Lamp debuffs expire once at the source owners next main phase',()=>{const {g}=fixture(),u=unit('victim',{atkModifier:-2,shinyLampDebuffUntil:6,shinyLampEffects:[{owner:'player',expires:6,value:1},{owner:'player',expires:6,value:1}]});g.field.enemy_front[0]=u;g.turn=6;g.xlwClearShinyLampDebuffs(false);assert.equal(u.atkModifier,-2);g.xlwClearShinyLampDebuffs(true);assert.equal(u.atkModifier,0);g.xlwClearShinyLampDebuffs(true);assert.equal(u.atkModifier,0);});
+
+for(const partner of ['SR-RBT-0023','R-RBT-0027'])test('real split reentering the original cell clears buffs and never receives completion effects: '+partner,async()=>{const {g}=fixture();vm.runInContext(slice('async function xlwSeparateSingleFusedUnit(','// 單位真實攻擊力'),g);const a=unit('C-RBT-0064'),b=unit(partner);g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.enemy_front[1]=unit('victim');g.xlwFusionSeparationSlots=()=>g.field.player_front.flatMap((u,idx)=>u?[]:[{zone:'player_front',idx}]);g.showXLWChoiceModal=async(t,m,options)=>options.find(o=>o.boardTarget.idx===1)?.value??0;const calls=[];g.destroyUnit=async(z,i)=>{calls.push(z);g.field[z][i]=null;};g.getUnitStars=()=>4;await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.ok(g.field.player_front[1]);assert.equal(g.field.player_front[1].isCombined,undefined);assert.equal(g.field.player_front[1].atkModifier,undefined);assert.ok(!calls.includes('player_front'));assert.equal(!!g.field.enemy_front[1],partner==='R-RBT-0027');});

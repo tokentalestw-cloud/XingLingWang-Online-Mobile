@@ -2947,6 +2947,7 @@ window.xlwTrackBanishCard = async function(card, isPlayer) {
   const hIdx = targetHand.indexOf(card);
   if (hIdx >= 0) targetHand.splice(hIdx, 1);
   
+  exileCard(card,isPlayer?"player":"enemy");
   logBattle(`🌀 【${card.name}】被除外（移出遊戲）。`);
 };
 
@@ -3921,6 +3922,7 @@ window.xlwOnCardEntersGraveyard = async function(card, isPlayer, fromField) {
   if (!card) return;
   if(card._xlwPG2ReturnedTo || (window.XLWPG2 && card._xlwPG2NoReturnZone!==(isPlayer?'player':'enemy')+':grave' && window.XLWPG2.owner(card,isPlayer?'player':'enemy')!==(isPlayer?'player':'enemy')))return;
   if(card._xlwPG2EntryEvent&&window.XLWPG2&&!window.XLWPG2.once(card._xlwPG2EntryEvent,card,'grave-entry'))return;
+  if(/(?:進入|進到|送入|進)墓地(?:時|後)|被破壞(?:時|後)/.test(card.effect_text||''))await window.xlwBeforeCardEvent?.(card,isPlayer,'timed-unit',card._xlwPG2EntryEvent||'grave:'+turn+':'+card._xlwInstanceId);
   window.xlwPG2RuinExplorerDraw?.(card,isPlayer);
 
   if (!fromField) {
@@ -4625,6 +4627,7 @@ window.xlwTriggerSktImmediateEffects = async function(card, zone, idx, isPlayer)
 
   // 13. 老骷 (SKT-0009 / ASSR-SKT-0009): 立即：使你場上1不死族單位被破壞，使敵方場上1單位被破壞。
   if (cid.includes("SKT-0009") || cid === "ASSR-SKT-0009" || name.includes("老骷")) {
+    await window.xlwBeforeCardEvent?.(card,isPlayer,'timed-unit','immediate:'+turn+':'+(card._xlwInstanceId||card.id));
     const myUndeadUnits = [];
     for (const z of [mySidePrefix + "front", mySidePrefix + "back"]) {
       field[z]?.forEach((u, i) => {
@@ -5303,6 +5306,10 @@ window.xlwPrepareImmediateEffect = async function(card, zone, idx, isPlayer) {
   const unit = field[zone]?.[idx];
   if (!unit) return true;
   const immediate=hasImmediateEffect(card);
+  if(!unit._xlwEnvySummonChecked){
+    unit._xlwEnvySummonChecked=true;
+    if(window.xlwBeforeCardEvent)await window.xlwBeforeCardEvent(card,isPlayer,'summon',unit._xlwBoardEntryId||card._xlwInstanceId||String(unit.summonedTurn));
+  }
   if (unit.xlwSummonCounterSettled || (immediate&&unit.xlwImmediateSettled)) return !unit.xlwImmediateNegated;
   unit.xlwSummonCounterSettled=true;
   if(immediate){
@@ -6810,6 +6817,94 @@ window.xlwIsAncientRemains = function(card) {
 };
 
 // 執行機械合體核心處理
+// Envy reacts to declared events, never continuous/stat-recalculation getters.
+window.xlwBeforeCardEvent = async function(card,isPlayer,kind,eventId){
+  if(!card||!['summon','timed-unit','magic'].includes(kind))return false;
+  if(kind==='timed-unit'&&!['unit','單位','單位卡'].includes(card.type))return false;
+  if(kind==='timed-unit'&&card.effect_text&&!/(?:立即[：:]|(?:發動|選擇|完成|進入墓地|進入|回到|入場|離場|合體|被破壞|被獻祭|灌溉|戰鬥成功|戰鬥失敗|進攻|抽牌|橫放|轉正|使用魔法卡|階段)(?:前|時|後))/.test(card.effect_text))return false;
+  const prefix=isPlayer?'enemy_':'player_',local=!isPlayer;
+  const reactors=['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((unit,idx)=>unit?.card&&(unit.card.id==='SSSR-NMS-0085'||unit.card.name==='神罰七宗罪 嫉妒')&&unit.envyUsedTurn!==turn&&!window.isUnitSilenced?.(unit,prefix+row,idx)?[{unit,zone:prefix+row,idx}]:[]));
+  if(!reactors.length)return false;
+  const pile=()=>local?deck:(window.XLW_ENEMY.deck ||= []),holding=()=>local?hand:(window.XLW_ENEMY.hand ||= []);
+  if(!pile().some(c=>c?.name===card.name))return false;
+  let used=false;
+  for(const r of reactors){
+    const key=xlwFactionDecisionKey(r.unit,r.zone,'envy:'+kind+':'+String(eventId||card._xlwPG2SpellEvent||card._xlwInstanceId||card.id),turn);
+    if(window.XLWPG2&&!window.XLWPG2.once(key,r.unit,'envy-offer'))continue;
+    const n=await window.xlwChooseFactionAction(local,key,'神罰七宗罪 嫉妒',`敵方${kind==='summon'?'召喚':kind==='magic'?'使用魔法卡':'發動有特定時機的單位效果'}【${card.name}】。是否尋找同名卡加入手牌？`,[{text:'發動嫉妒',value:true},{text:'不發動',value:false}],{actionChoices:true});
+    if(!n||field[r.zone]?.[r.idx]!==r.unit||r.unit.envyUsedTurn===turn||window.isUnitSilenced?.(r.unit,r.zone,r.idx))continue;
+    const i=pile().findIndex(c=>c?.name===card.name);if(i<0)continue;
+    r.unit.envyUsedTurn=turn;holding().push(pile().splice(i,1)[0]);shuffle(pile());used=true;
+    logBattle(`【神罰七宗罪 嫉妒】在對方效果選取目標前，將【${card.name}】加入手牌。`);
+  }
+  if(used){render();if(isMultiplayer)sendFullGameStateToOpponent(false);}
+  return used;
+};
+// PG2 midseason: effect target posture is independent of combat-resolution posture.
+window.xlwCanChangePosture = function(unit,to){
+  return !!unit?.card&&(to==='tap'?(!unit.tapped||!!unit.attacking):to==='stand'?(!!unit.tapped||!!unit.attacking):false);
+};
+window.xlwApplyEffectPosture = function(unit,to){
+  if(!window.xlwCanChangePosture(unit,to))return false;
+  unit.tapped=to==='tap';unit.attacking=false;unit.target=null;unit.secondTarget=null;unit.trophyTargetId=null;
+  return true;
+};
+window.xlwResolveNuclearUpkeep = async function(unit,zone,idx,isPlayer){
+  if(field[zone]?.[idx]!==unit)return false;
+  const cards=isPlayer?hand:(window.XLW_ENEMY.hand ||= []),prefix=isPlayer?'player_':'enemy_';
+  const choices=[...cards.map(card=>({card,kind:'hand'})),...['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((u,i)=>u?.card?[{card:u.card,unit:u,zone:prefix+row,idx:i,kind:'unit'}]:[]))];
+  const n=await window.xlwChooseFactionAction(isPlayer,xlwFactionDecisionKey(unit,zone,'nuclear-upkeep',turn),'核能發電獸：結束階段','選擇除外我方1張手牌或我方場上1個單位。',choices.map((t,value)=>({text:(t.kind==='hand'?'手牌：':'場上：')+t.card.name,card:t.card,value})),{confirmCard:true});
+  const chosen=choices[n];
+  if(chosen?.kind==='hand'){
+    const card=window.XLWDuelConsistency.takeKnownCard(cards,chosen.card);if(!card)return false;
+    await window.xlwTrackBanishCard(card,isPlayer);return true;
+  }
+  if(chosen?.kind==='unit'&&field[chosen.zone]?.[chosen.idx]===chosen.unit){
+    const forest=['TOKEN_TRAVELER','SPT-LITTLE'].includes(chosen.unit.card.id);
+    field[chosen.zone][chosen.idx]=null;await xlwDiscardFusionMagic(chosen.unit,chosen.zone);await cleanUnitLeavingField(chosen.unit,chosen.zone);
+    if(forest){window.XLW_travelersReturnedToForestThisTurn=(window.XLW_travelersReturnedToForestThisTurn||0)+1;window.xlwCheckGreenConsumerReward?.(isPlayer);}
+    else await window.xlwTrackBanishCard(chosen.unit.card,isPlayer);
+    for(const part of chosen.unit.devourCards||[])if(part?.card)await window.xlwTrackBanishCard(part.card,isPlayer);return true;
+  }
+  return false;
+};
+window.xlwRoyalGemRescue = async function(isPlayer,key){
+  const side=isPlayer?'player':'enemy',prefix=isPlayer?'enemy_':'player_',cards=isPlayer?hand:(window.XLW_ENEMY.hand ||= []);
+  if(!cards.length)return false;
+  // The captive is the target. Its captor's magic/effect resistance is irrelevant.
+  const pool=['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((unit,idx)=>(unit?.kidnappedCards||[]).flatMap(card=>(card.originalOwner||card.owner)===side?[{unit,zone:prefix+row,idx,card}]:[])));
+  const cost=cards.splice(Math.floor(Math.random()*cards.length),1)[0];exileCard(cost,side);
+  if(!pool.length)return false;
+  const n=await window.xlwChooseFactionAction(isPlayer,key,'皇家寶石：贖回卡牌','選擇被綁架的我方卡牌；綁架者的魔法抗性不會阻擋。',pool.map((t,value)=>({text:t.card.name,card:t.card,value})),{confirmCard:true});
+  const t=pool[n];if(!t||field[t.zone]?.[t.idx]!==t.unit)return false;
+  const i=t.unit.kidnappedCards.indexOf(t.card);if(i<0)return false;
+  cards.push(t.unit.kidnappedCards.splice(i,1)[0]);return true;
+};
+
+window.xlwClearShinyLampDebuffs = function(isPlayer){
+  const side=isPlayer?'player':'enemy';
+  for(const row of ['player_front','player_back','enemy_front','enemy_back'])for(const u of field[row]||[]){
+    if(!u)continue;
+    const tags=u.shinyLampEffects||[];let restored=0;
+    u.shinyLampEffects=tags.filter(tag=>{if(tag.owner===side&&tag.expires<=turn){restored+=tag.value;return false;}return true;});
+    if(!tags.length&&u.shinyLampDebuffUntil&&u.shinyLampDebuffUntil<=turn)restored=1;
+    if(restored)u.atkModifier=(u.atkModifier||0)+restored;
+    if(!u.shinyLampEffects.length)delete u.shinyLampDebuffUntil;
+  }
+};
+window.xlwResolveMechaSniper = async function(attacker,zone,idx,isPlayer){
+  const cards=[attacker?.card,...(attacker?.devourCards||[]).filter(p=>p.expose==='atk').map(p=>p.card)];
+  if(attacker?.fusionType!=='mecha'||window.isUnitSilenced?.(attacker,zone,idx)||!cards.some(c=>c?.id==='SR-RBT-0075'||c?.name?.includes('星兔狙擊號')))return false;
+  const pile=isPlayer?(window.XLW_ENEMY.hand ||= []):hand,grave=isPlayer?(window.XLW_ENEMY.grave ||= []):graveyard;
+  const choices=pile.filter(c=>['unit','單位','單位卡'].includes(c?.type));
+  if(!choices.length)return false;
+  const card=cards.find(c=>c?.id==='SR-RBT-0075'||c?.name?.includes('星兔狙擊號'));
+  const serial=attacker._xlwSniperSerial=(attacker._xlwSniperSerial||0)+1;
+  await window.xlwBeforeCardEvent?.(card,isPlayer,'timed-unit','sniper:'+serial);
+  const n=await window.xlwChooseFactionAction(isPlayer,xlwFactionDecisionKey(attacker,zone,'sniper',serial),'星兔狙擊號-R：戰鬥成功','查看敵方手牌，選擇1張單位卡進入墓地。',choices.map((card,value)=>({text:card.name,card,value})),{confirmCard:true});
+  const chosen=choices[n],i=pile.indexOf(chosen);if(i<0)return false;
+  pile.splice(i,1);grave.push(chosen);if(grave.includes(chosen))await window.xlwOnCardEntersGraveyard?.(chosen,!isPlayer,false);return true;
+};
 // Official mechanical fusion: the manual phase and effect-created phases share one validator.
 window.xlwFusedKeyword = function(unit,word){
   return (unit?.devourCards||[]).some(part=>part.expose==="atk"&&part.card&&
@@ -6852,7 +6947,7 @@ function xlwMechanicalTargets(source,sourceZone,sourceIdx,state){
   const hug=source.card?.id?.includes("RBT-0009")||source.card?.name?.includes("抱抱熊");
   if(hug)rows.push(...(own?["enemy_front","enemy_back"]:["player_front","player_back"]));
   return rows.flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.card&&unit!==source&&!xlwFused(unit)&&
-    !state?.names.has(xlwFusionName(unit.card))&&(hug||window.xlwIsUnitMech(unit,zone,idx))?[{unit,zone,idx}]:[]));
+    !state?.names.has(xlwFusionName(unit.card))&&!window.xlwIsUnitUnmovable?.(unit,zone,idx,"mechanical")&&(hug||window.xlwIsUnitMech(unit,zone,idx))?[{unit,zone,idx}]:[]));
 }
 // The action panel and the legacy card shortcut share this entry validator.
 window.xlwMechanicalPhaseEntry = function(){
@@ -6916,7 +7011,7 @@ window.xlwBeginMechanicalPhase = async function(){
 window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,sourceIdx,targetZone,targetIdx,isPlayer=true,options={}){
   if(!sourceUnit?.card||!targetUnit?.card||sourceUnit===targetUnit||
       sourceZone&&field[sourceZone]?.[sourceIdx]!==sourceUnit||field[targetZone]?.[targetIdx]!==targetUnit)return false;
-  if(xlwFused(sourceUnit)||xlwFused(targetUnit))return false;
+  if(xlwFused(sourceUnit)||xlwFused(targetUnit)||window.xlwIsUnitUnmovable?.(targetUnit,targetZone,targetIdx,"mechanical"))return false;
   if(sourceZone&&(window.xlwIsUnitUnmovable?.(sourceUnit,sourceZone,sourceIdx,"mechanical")||window.isUnitSilenced?.(sourceUnit,sourceZone,sourceIdx)))return false;
   const state=options.state||(!options.effect&&window.XLW_mechPhase)||{turn,names:new Set(),slots:new Set(),manual:false};
   const names=[xlwFusionName(sourceUnit.card),xlwFusionName(targetUnit.card)];
@@ -6940,7 +7035,7 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   const top=await choose(isPlayer,":top","合體上方單位","選擇上方卡牌。",[{text:targetUnit.card.name,value:"target",card:targetUnit.card},{text:sourceUnit.card.name,value:"source",card:sourceUnit.card}],{confirmCard:true});
   const bottom=top==="source"?targetUnit:sourceUnit,topUnit=top==="source"?sourceUnit:targetUnit;
   const expose=await choose(isPlayer,":expose","合體下方顯示","選擇露出攻擊力或分數。",[{text:"露出攻擊力",value:"atk"},{text:"露出分數",value:"stars"}],{actionChoices:true});
-  if(sourceZone&&field[sourceZone]?.[sourceIdx]!==sourceUnit||field[targetZone]?.[targetIdx]!==targetUnit||third&&field[third.zone]?.[third.idx]!==third.unit)return false;
+  if(sourceZone&&field[sourceZone]?.[sourceIdx]!==sourceUnit||field[targetZone]?.[targetIdx]!==targetUnit||third&&(field[third.zone]?.[third.idx]!==third.unit||window.xlwIsUnitUnmovable?.(third.unit,third.zone,third.idx)))return false;
   const sourceMuted=window.isUnitSilenced?.(sourceUnit,sourceZone,sourceIdx);
   const targetMuted=window.isUnitSilenced?.(targetUnit,targetZone,targetIdx);
   const maidReactors=[actorPrefix+'front',actorPrefix+'back'].flatMap(z=>(field[z]||[]).flatMap((u,i)=>u&&u!==sourceUnit&&u.card?.id==='R-RBT-0073'&&!window.isUnitSilenced?.(u,z,i)?[u]:[]));
@@ -6954,16 +7049,17 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   for(const name of names)state.names.add(name);if(sourceZone)state.slots.add(sourceZone+":"+sourceIdx);
   if(sourceZone)field[sourceZone][sourceIdx]=null;
   field[targetZone][targetIdx]=result;
+  const fusedResultLive=()=>field[targetZone]?.[targetIdx]===result&&result.isCombined===true&&(result.devourCards||[]).length>0;
   const context={key,sourceUnit,targetUnit,sourceCard,targetCard,targetZone,targetIdx,targetUnit:result,mecha,third,
     combinedCards:[sourceCard,targetCard],destroyAfterEntry:false,separateAfterEntry:false,breakAfterEntry:false};
   await window.xlwResolveMechanicalEffects(context,isPlayer,[],true);
   const effects=[{card:sourceCard,local:isPlayer,muted:sourceMuted},{card:targetCard,local:targetZone.startsWith("player_"),muted:targetMuted}].filter(e=>!e.muted);
-  if(effects.length===2&&effects[0].local===effects[1].local){
+  if(effects.length===2&&effects[0].local===effects[1].local&&effects.every(e=>/(?:機械|機甲)?合體時/.test(e.card.effect_text||""))){
     const first=await choose(effects[0].local,":order","合體時效果順序","選擇先處理哪張卡的合體時效果。",effects.map((e,value)=>({text:e.card.name,value,card:e.card})),{confirmCard:true});
     if(first===1)effects.reverse();
   }
   for(const effect of effects)await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
-  if(third&&field[third.zone]?.[third.idx]!==third.unit){
+  if(third&&(field[third.zone]?.[third.idx]!==third.unit||window.xlwIsUnitUnmovable?.(third.unit,third.zone,third.idx))){
     if(field[targetZone]?.[targetIdx]===result)field[targetZone][targetIdx]=targetUnit;
     if(sourceZone&&!field[sourceZone][sourceIdx])field[sourceZone][sourceIdx]=sourceUnit;
     return false;
@@ -6975,7 +7071,7 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   await cleanUnitLeavingField(sourceUnit,sourceZone||actorPrefix+"front");
   await cleanUnitLeavingField(targetUnit,targetZone);
   if(third){
-    if(field[third.zone]?.[third.idx]!==third.unit){
+    if(field[third.zone]?.[third.idx]!==third.unit||window.xlwIsUnitUnmovable?.(third.unit,third.zone,third.idx)){
       if(sourceZone&&!field[sourceZone][sourceIdx])field[sourceZone][sourceIdx]=sourceUnit;
       if(!field[targetZone][targetIdx])field[targetZone][targetIdx]=targetUnit;
       return false;
@@ -6994,11 +7090,24 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
     await cleanUnitLeavingField(result,targetZone);return false;
   }
   field[targetZone][targetIdx]=result;
-  await window.xlwResolvePG2Summon?.(result.card,targetZone,targetIdx,destinationLocal);
+  // Fusion entry is not a play/summon: do not repeat the top card's Immediate effect.
   await window.xlwResolveScrapAfterCombine(context,isPlayer);
   if(mecha)for(const maid of maidReactors){await window.xlwSummonLittleTraveler?.(isPlayer);logBattle(`【${maid.card.name}】回應其他單位機甲合體，召喚小旅人。`);}
-  if(context.destroyAfterEntry)await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
-  if(context.separateAfterEntry&&field[targetZone][targetIdx]===result)await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
+  context.effectStage='after';
+  for(const effect of effects)if(fusedResultLive()){
+    await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+    targetZone=context.targetZone;targetIdx=context.targetIdx;
+    if(context.separateAfterEntry&&fusedResultLive())await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
+  }
+  context.effectStage='complete';
+  for(const effect of effects)if(fusedResultLive())await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  if(context.destroyAfterEntry&&fusedResultLive())await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
+  if(context.megaBumperCard&&fusedResultLive()){
+    // Official fusion rule 11: when some material leaves, all remaining material enters grave.
+    const pieces=[result.card,...(result.devourCards||[]).map(p=>p.card)];
+    field[targetZone][targetIdx]=null;await cleanUnitLeavingField(result,targetZone);
+    (destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= [])).push(...pieces);
+  }
   if(context.breakAfterEntry&&field[targetZone][targetIdx]===result){
     field[targetZone][targetIdx]=null;const grave=destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= []);
     grave.push(result.card,...result.devourCards.map(p=>p.card));await cleanUnitLeavingField(result,targetZone);
@@ -7027,7 +7136,7 @@ window.xlwResolveScrapAfterCombine = async function(context,isPlayer){
 window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCards,reactOnly){
   const {sourceCard,targetCard,targetUnit,targetZone,targetIdx,combinedCards}=context;
   let decisionSerial=0;
-  const chooseEffect=(title,message,options,config={})=>window.xlwChooseFactionAction(isPlayer,(context.key||'fusion')+':printed:'+triggerCards.map(c=>c.id).join(',')+':'+(++decisionSerial),title,message,options,config);
+  const chooseEffect=(title,message,options,config={})=>window.xlwChooseFactionAction(isPlayer,(context.key||'fusion')+':printed:'+(context.effectStage||'during')+':'+triggerCards.map(c=>c.id).join(',')+':'+(++decisionSerial),title,message,options,config);
   const sidePrefix=isPlayer?"player_":"enemy_";
   const graveList=isPlayer?graveyard:(window.XLW_ENEMY?.grave||enemyGraveyard||[]);
   if(reactOnly){
@@ -7077,8 +7186,71 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
 
     return true;
   }
-  // 4. 觸發「此卡合體時」個別卡牌效果
   const isMechaCombine = context.mecha;
+  if(context.effectStage==='complete'){
+    if(field[targetZone]?.[targetIdx]!==targetUnit||!targetUnit.isCombined||!targetUnit.devourCards?.length)return false;
+  // 4.11 深淵雷射眼 (RBT-0027 / R-RBT-0027 / SSRS-RBT-0027 / SW-RBT-0027): 破壞1個與此合體後單位★相同的敵方單位
+  if (triggerCards.some(c => c.id === "RBT-0027" || c.id === "R-RBT-0027" || c.id === "SSRS-RBT-0027" || c.id === "SW-RBT-0027" || c.name?.includes("深淵雷射眼"))) {
+    const myStars = getUnitStars(targetUnit, targetZone, targetIdx);
+    const oppSide = isPlayer ? "enemy_" : "player_";
+    const sameStarUnits = [];
+    for (const z of [oppSide + "front", oppSide + "back"]) {
+      (field[z] || []).forEach((u, i) => {
+        if (u && getUnitStars(u, z, i) === myStars && !window.isUnitEffectImmune(u, z, i)) {
+          sameStarUnits.push({ zone: z, idx: i, name: u.card.name, unit: u });
+        }
+      });
+    }
+    if (sameStarUnits.length > 0) {
+      let chosen = sameStarUnits[0];
+      if (isPlayer || isMultiplayer) {
+        const choices = sameStarUnits.map((u, idx) => ({ text: `${u.name} (${myStars}★)`, value: idx }));
+        const pick = await chooseEffect("【深淵雷射眼】激光破壞", `破壞 1 個與當前合體單位同為 ${myStars}★ 的敵方單位：`, choices);
+        if (pick !== null && pick !== undefined) chosen = sameStarUnits[pick];
+      }
+      if (chosen && field[targetZone]?.[targetIdx]===targetUnit&&targetUnit.isCombined&&field[chosen.zone][chosen.idx] === chosen.unit &&
+          getUnitStars(chosen.unit, chosen.zone, chosen.idx) === getUnitStars(targetUnit, targetZone, targetIdx) &&
+          !window.isUnitEffectImmune(chosen.unit, chosen.zone, chosen.idx)) {
+        await destroyUnit(chosen.zone, chosen.idx, isPlayer ? "enemy" : "player", false);
+      }
+    }
+  }
+
+    return true;
+  }
+  if(context.effectStage==='after'){
+    if(field[targetZone]?.[targetIdx]!==targetUnit||!targetUnit.isCombined||!targetUnit.devourCards?.length)return false;
+    if(triggerCards.some(c=>c.id==='SR-RBT-0075'||c.name?.includes('星兔狙擊號'))&&!window.xlwIsUnitUnmovable?.(targetUnit,targetZone,targetIdx)){
+      const prefix=targetZone.startsWith('player_')?'player_':'enemy_';
+      const slots=['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((unit,idx)=>!unit?[{zone:prefix+row,idx}]:[]));
+      if(slots.length){
+        const n=await chooseEffect('星兔狙擊號-R：合體後移動','可移動至我方任意空格，或留在原位。',[...slots.map((slot,value)=>({text:'移至此格',value,boardTarget:{...slot,summon:true}})),{text:'留在原位',value:'stay'}],{boardOnly:true});
+        const slot=slots[n];
+        if(slot&&field[targetZone]?.[targetIdx]===targetUnit&&!field[slot.zone]?.[slot.idx]&&!window.xlwIsUnitUnmovable?.(targetUnit,targetZone,targetIdx)){
+          field[targetZone][targetIdx]=null;field[slot.zone][slot.idx]=targetUnit;targetUnit.summonedZone=slot.zone;
+          context.targetZone=slot.zone;context.targetIdx=slot.idx;render();
+        }
+      }
+    }
+  // 4.14 潤滑油齒輪 (RBT-0064 / C-RBT-0064): 此卡合體後，使此合體後的單位被分開
+  if (triggerCards.some(c => c.id === "RBT-0064" || c.id === "C-RBT-0064" || c.name?.includes("潤滑油齒輪"))) {
+    logBattle(`⚙️【潤滑油齒輪】效果觸發：齒輪潤滑，立即將合體單位分開！`);
+    context.separateAfterEntry = true;
+  }
+  if (triggerCards.some(c => c.id === "C-RBT-0068" || c.name?.includes("星兔女士號-W"))) {
+    targetUnit.atkModifier = (targetUnit.atkModifier || 0) + 2;
+    logBattle(`💃【星兔女士號-W】合體武裝：攻擊力 +2！`);
+    if (isMechaCombine) {
+      targetUnit.armorBreak = true;
+      targetUnit.flying = true;
+      logBattle(`💃【星兔女士號-W】機甲飛翼展開：賦予【破甲】與【飛行】！`);
+    }
+  }
+
+    return true;
+  }
+  for(const trigger of triggerCards)await window.xlwBeforeCardEvent?.(trigger,isPlayer,'timed-unit',(context.key||'fusion')+':during:'+trigger.id);
+  // 4. 觸發「此卡合體時」個別卡牌效果
   if(isMechaCombine&&triggerCards.some(c=>c.id==='ASSR-RBT-0072')){targetUnit.indestructible=true;targetUnit._xlwMechaProtection=true;}
   if(triggerCards.some(c=>c.id==='C-RBT-0067')){targetUnit.effectImmune=true;targetUnit._xlwFusionEffectImmune=true;}
 
@@ -7091,33 +7263,32 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
     const oppPrefix = isPlayer ? "enemy_" : "player_";
     const oppStandUnits = [];
     for (const z of [oppPrefix + "front", oppPrefix + "back"]) {
-      (field[z] || []).forEach((u, i) => { if (u && !u.tapped && !window.isUnitEffectImmune(u, z, i)) oppStandUnits.push(u); });
+      (field[z] || []).forEach((u, i) => { if (window.xlwCanChangePosture(u,"tap") && !window.isUnitEffectImmune(u, z, i)) oppStandUnits.push({unit:u,zone:z,idx:i}); });
     }
     const tapLimit = isMechaCombine ? 3 : 1;
+    const selectedTargets=[];
     for (let k = 0; k < tapLimit && oppStandUnits.length > 0; k++) {
-      const uToTap = oppStandUnits.shift();
-      uToTap.tapped = true;
-      logBattle(`🧲【星兔機甲號-X】${isMechaCombine ? '機甲' : '機械'}合體干擾：使敵方【${uToTap.card.name}】橫置！`);
+      const options=oppStandUnits.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:t.idx}}));
+      const n=await chooseEffect("星兔機甲號-X：橫放目標",`選擇第${k+1}個目標（最多${tapLimit}個），選完後才依戰線結算。`,[...options,...(isMechaCombine||k?[{text:"結束選擇",value:"end"}]:[])],{boardOnly:true});
+      if(n==="end"||!Number.isInteger(n)||!oppStandUnits[n])break;
+      selectedTargets.push(oppStandUnits.splice(n,1)[0]);
+    }
+    selectedTargets.sort((a,b)=>a.idx-b.idx||Number(a.zone.endsWith('back'))-Number(b.zone.endsWith('back')));
+    for(const chosen of selectedTargets){
+      const uToTap=chosen.unit;
+      if(field[chosen.zone]?.[chosen.idx]!==uToTap||!window.xlwApplyEffectPosture(uToTap,"tap"))continue;
+      await window.xlwHandleUnitTappedTriggers?.(uToTap,chosen.zone,chosen.idx);
+      logBattle(`【星兔機甲號-X】合體干擾：使敵方【${uToTap.card.name}】橫放。`);
     }
   }
 
   if (isMechaCombine && triggerCards.some(c => c.id === "C-RBT-0067" || c.name?.includes("星兔坦克號-TK1"))) {
     const oppFront = isPlayer ? "enemy_front" : "player_front";
-    if (field[oppFront] && field[oppFront][targetIdx]) {
+    if (targetZone.endsWith("front") && field[oppFront] && field[oppFront][targetIdx]) {
       logBattle(`🚜【星兔坦克號-TK1】機甲合體重裝衝撞：向後推擠正前方的【${field[oppFront][targetIdx].card.name}】！`);
       if (typeof xlwPushUnit === "function") {
         await xlwPushUnit(oppFront, targetIdx, "back", { offBoardAction: "graveyard", sourceName: "星兔坦克號-TK1" });
       }
-    }
-  }
-
-  if (triggerCards.some(c => c.id === "C-RBT-0068" || c.name?.includes("星兔女士號-W"))) {
-    targetUnit.atkModifier = (targetUnit.atkModifier || 0) + 2;
-    logBattle(`💃【星兔女士號-W】合體武裝：攻擊力 +2！`);
-    if (isMechaCombine) {
-      targetUnit.armorBreak = true;
-      targetUnit.flying = true;
-      logBattle(`💃【星兔女士號-W】機甲飛翼展開：賦予【破甲】與【飛行】！`);
     }
   }
 
@@ -7192,12 +7363,12 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
   // 4.5 暗黑磁鐵哥 (RBT-0011): 此卡合體時，使敵方場上1個機械單位移動至此卡正前方
   if (triggerCards.some(c => c.id === "RBT-0011" || c.name?.includes("暗黑磁鐵哥"))) {
     const oppFrontZone = isPlayer ? "enemy_front" : "player_front";
-    if (field[oppFrontZone] && !field[oppFrontZone][targetIdx]) {
+    if (targetZone.endsWith("front") && field[oppFrontZone] && !field[oppFrontZone][targetIdx]) {
       const oppMechs = [];
       const oppZPrefix = isPlayer ? "enemy_" : "player_";
       for (const z of [oppZPrefix + "front", oppZPrefix + "back"]) {
         (field[z] || []).forEach((u, i) => {
-          if (u && (z !== oppFrontZone || i !== targetIdx) && window.xlwIsUnitMech(u, z, i) && !window.xlwIsUnitUnmovable(u, z, i)) {
+          if (u && (z !== oppFrontZone || i !== targetIdx) && window.xlwIsUnitMech(u, z, i) && !window.xlwIsUnitUnmovable(u, z, i) && !window.isUnitEffectImmune(u,z,i)) {
             oppMechs.push({ zone: z, idx: i, name: u.card.name, unit: u });
           }
         });
@@ -7209,6 +7380,7 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
           const pick = await chooseEffect("【暗黑磁鐵哥】強引磁吸", "請選擇 1 個要吸附至正前方的敵方機械單位：", choices);
           if (pick !== null && pick !== undefined) chosen = oppMechs[pick];
         }
+        if(!chosen||field[chosen.zone]?.[chosen.idx]!==chosen.unit||field[oppFrontZone][targetIdx]||window.xlwIsUnitUnmovable(chosen.unit,chosen.zone,chosen.idx))return false;
         field[chosen.zone][chosen.idx] = null;
         field[oppFrontZone][targetIdx] = chosen.unit;
         chosen.unit.summonedZone = oppFrontZone;
@@ -7234,10 +7406,11 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
   // 4.7 閃亮燈球 (RBT-0037 / R-RBT-0037): 使敵方前排戰線所有單位被賦予-1攻擊力直到你下個回合主要階段開始時
   if (triggerCards.some(c => c.id === "RBT-0037" || c.id === "R-RBT-0037" || c.name?.includes("閃亮燈球"))) {
     const oppFrontZone = isPlayer ? "enemy_front" : "player_front";
-    (field[oppFrontZone] || []).forEach(u => {
-      if (u) {
+    (field[oppFrontZone] || []).forEach((u,i) => {
+      if (u && !window.isUnitEffectImmune(u,oppFrontZone,i)) {
         u.atkModifier = (u.atkModifier || 0) - 1;
         u.shinyLampDebuffUntil = turn + 2;
+        (u.shinyLampEffects ||= []).push({owner:isPlayer?"player":"enemy",expires:turn+2,value:1});
       }
     });
     logBattle(`💡【閃亮燈球】合體效果：使敵方前排所有單位攻擊力 -1！`);
@@ -7314,37 +7487,12 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
     }
   }
 
-  // 4.11 深淵雷射眼 (RBT-0027 / R-RBT-0027 / SSRS-RBT-0027 / SW-RBT-0027): 破壞1個與此合體後單位★相同的敵方單位
-  if (triggerCards.some(c => c.id === "RBT-0027" || c.id === "R-RBT-0027" || c.id === "SSRS-RBT-0027" || c.id === "SW-RBT-0027" || c.name?.includes("深淵雷射眼"))) {
-    const myStars = getUnitStars(targetUnit, targetZone, targetIdx);
-    const oppSide = isPlayer ? "enemy_" : "player_";
-    const sameStarUnits = [];
-    for (const z of [oppSide + "front", oppSide + "back"]) {
-      (field[z] || []).forEach((u, i) => {
-        if (u && getUnitStars(u, z, i) === myStars && !window.isUnitEffectImmune(u, z, i)) {
-          sameStarUnits.push({ zone: z, idx: i, name: u.card.name, unit: u });
-        }
-      });
-    }
-    if (sameStarUnits.length > 0) {
-      let chosen = sameStarUnits[0];
-      if (isPlayer || isMultiplayer) {
-        const choices = sameStarUnits.map((u, idx) => ({ text: `${u.name} (${myStars}★)`, value: idx }));
-        const pick = await chooseEffect("【深淵雷射眼】激光破壞", `破壞 1 個與當前合體單位同為 ${myStars}★ 的敵方單位：`, choices);
-        if (pick !== null && pick !== undefined) chosen = sameStarUnits[pick];
-      }
-      if (chosen && field[chosen.zone][chosen.idx] === chosen.unit &&
-          getUnitStars(chosen.unit, chosen.zone, chosen.idx) === getUnitStars(targetUnit, targetZone, targetIdx) &&
-          !window.isUnitEffectImmune(chosen.unit, chosen.zone, chosen.idx)) {
-        await destroyUnit(chosen.zone, chosen.idx, isPlayer ? "enemy" : "player", false);
-      }
-    }
-  }
-
   // 4.12 碰碰車 (SR-RBT-0023): 使前方1個敵方單位被破壞，合體處理完畢後破壞此合體單位
   if (triggerCards.some(c => c.id === "SR-RBT-0023" || c.name === "碰碰車")) {
-    const oppFrontZone = isPlayer ? "enemy_front" : "player_front";
-    const oppTarget = field[oppFrontZone]?.[targetIdx];
+    const opposite=isPlayer?'enemy_':'player_';
+    const pool=['front','back'].flatMap(row=>{const zone=opposite+row,unit=field[zone]?.[targetIdx];return unit&&!window.isUnitEffectImmune(unit,zone,targetIdx)?[{zone,unit}]:[];});
+    const selected=pool.length?await chooseEffect('碰碰車：前方目標','點選同一戰線前方1個敵方單位。',pool.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:targetIdx}})),{boardOnly:true}):null;
+    const chosen=pool[selected],oppFrontZone=chosen?.zone,oppTarget=chosen?.unit;
     if (oppTarget && !window.isUnitEffectImmune(oppTarget, oppFrontZone, targetIdx)) {
       logBattle(`🚗💥【碰碰車】衝撞！破壞了前方的敵方【${oppTarget.card.name}】！`);
       await destroyUnit(oppFrontZone, targetIdx, isPlayer ? "enemy" : "player", false);
@@ -7357,26 +7505,18 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
 
   // 4.13 碰碰碰碰車 (SR-RBT-0055): 使前方1個敵方單位被破壞，合體處理完畢後使另1張卡進入墓地
   if (triggerCards.some(c => c.id === "SR-RBT-0055" || c.name?.includes("碰碰碰碰車"))) {
-    const oppFrontZone = isPlayer ? "enemy_front" : "player_front";
-    const oppTarget = field[oppFrontZone]?.[targetIdx];
+    const opposite=isPlayer?'enemy_':'player_';
+    const pool=['front','back'].flatMap(row=>{const zone=opposite+row,unit=field[zone]?.[targetIdx];return unit&&!window.isUnitEffectImmune(unit,zone,targetIdx)?[{zone,unit}]:[];});
+    const selected=pool.length?await chooseEffect('碰碰車：前方目標','點選同一戰線前方1個敵方單位。',pool.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:targetIdx}})),{boardOnly:true}):null;
+    const chosen=pool[selected],oppFrontZone=chosen?.zone,oppTarget=chosen?.unit;
     if (oppTarget && !window.isUnitEffectImmune(oppTarget, oppFrontZone, targetIdx)) {
       logBattle(`🏎️💥【碰碰碰碰車】狂暴衝撞！破壞了前方的敵方【${oppTarget.card.name}】！`);
       await destroyUnit(oppFrontZone, targetIdx, isPlayer ? "enemy" : "player", false);
     }
-    // 使與此卡合體的另 1 張卡進入墓地
-    if (targetUnit.devourCards && targetUnit.devourCards.length > 0) {
-      const sacrificed = targetUnit.devourCards.pop();
-      context.breakAfterEntry = true;
-      graveList.push(sacrificed.card);
-      logBattle(`💨【碰碰碰碰車】衝撞完畢，消耗合體卡【${sacrificed.card.name}】送入墓地！`);
-    }
+    context.megaBumperCard=triggerCards.find(c=>c.id==='SR-RBT-0055'||c.name?.includes('碰碰碰碰車'));
+
   }
 
-  // 4.14 潤滑油齒輪 (RBT-0064 / C-RBT-0064): 此卡合體後，使此合體後的單位被分開
-  if (triggerCards.some(c => c.id === "RBT-0064" || c.id === "C-RBT-0064" || c.name?.includes("潤滑油齒輪"))) {
-    logBattle(`⚙️【潤滑油齒輪】效果觸發：齒輪潤滑，立即將合體單位分開！`);
-    context.separateAfterEntry = true;
-  }
 
 
   render();return true;
@@ -7400,7 +7540,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
 
   const unitsToPlace = [
     {
-      unitObj: u,
+      unitObj: {card:u.card,tapped:false,attacking:false,target:null,summonedTurn:turn,summonedZone:origZone,equipments:[]},
       card: u.card,
       isHost: true,
       displayName: `${u.card.name} (主體)`
@@ -11569,6 +11709,7 @@ window.xlwRunMainStart = async function(isPlayerSide) {
   const prefix = side;
   const oppSide = isPlayer ? "enemy_" : "player_";
   const turnKey = isPlayer ? "XLW_playerMainStartTurn" : "XLW_enemyMainStartTurn";
+  window.xlwClearShinyLampDebuffs?.(isPlayer);
   if (window[turnKey] === turn) return;
   window[turnKey] = turn;
   for (const row of ["front", "back"]) {
@@ -11831,16 +11972,8 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
       }
       // ELE-0008 核能發電獸: 你的結束階段時, 除外你場上或手牌中的1張牌, 否則除外此卡
       if (cid.includes("ELE-0008") || cname.includes("核能發電獸")) {
-        const myHand = isPlayer ? hand : (window.XLW_ENEMY?.hand || []);
-        if (myHand.length > 0) {
-          const exiled = myHand.shift();
-          await window.xlwTrackBanishCard(exiled, isPlayer);
-          logBattle(`☢️【核能發電獸】維持運轉：除外手牌【${exiled.name}】！`);
-        } else {
-          logBattle("☢️【核能發電獸】無牌可除外，自動除外離場！");
-          await destroyUnit(z, i, isPlayer ? "player" : "enemy", true);
-          continue;
-        }
+        await window.xlwResolveNuclearUpkeep(u,z,i,isPlayer);
+        if(field[z]?.[i]!==u)continue;
       }
       // R-ELE-0023 生質能發電獸: 結束階段時，若本回合有兩張或以上的牌進入墓地，則獎勵+1
       if (cid.includes("ELE-0023") || cname.includes("生質能發電獸")) {
@@ -12315,7 +12448,7 @@ window.xlwResolvePG2CombatSuccess = async function(attacker, defender, successOw
     const readyCats = [];
     for (const z of [side + "front"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && !u.tapped && (u.card.faction === "喵喵賊" || u.card.deck === "喵喵賊" || u.card.id?.includes("CAT"))) {
+        if (window.xlwCanChangePosture(u,"tap") && (u.card.faction === "喵喵賊" || u.card.deck === "喵喵賊" || u.card.id?.includes("CAT"))) {
           readyCats.push({ zone: z, idx: i, name: u.card.name, unit: u });
         }
       });
@@ -12422,21 +12555,11 @@ window.xlwResolvePG2CombatSuccess = async function(attacker, defender, successOw
     }
   }
 
-  // K. SR-RBT-0075 星兔狙擊手
-  if ((attCard.id === "SR-RBT-0075" || attCard.name?.includes("星兔狙擊手")) && (attacker.combinedCards || []).length > 0) {
-    const oppHand = isPlayer ? (window.XLW_ENEMY?.hand || []) : hand;
-    const oppUnitsInHand = oppHand.filter(c => c && c.type === "unit");
-    if (oppUnitsInHand.length > 0 && isPlayer) {
-      const choices = oppUnitsInHand.map((c, i) => ({ text: `${c.name} (${c.attack}攻 / ${c.score}★)`, value: i }));
-      const pick = await showXLWChoiceModal("【星兔狙擊手】精確狙殺", "機甲狙擊命中！請選擇要狙擊摧毀的敵方手牌單位：", choices);
-      if (pick !== null && pick !== undefined) {
-        const target = oppUnitsInHand[pick];
-        oppHand.splice(oppHand.indexOf(target), 1);
-        (window.XLW_ENEMY?.grave || []).push(target);
-        logBattle(`🎯🐰【星兔狙擊手】熱能狙擊：精準射穿敵方手牌【${target.name}】送入墓地！`);
-      }
-    }
-  }
+  // Mecha sniper works for either controller and uses the persisted fusion type.
+  const sniperRows=isPlayer?['player_front','player_back']:['enemy_front','enemy_back'];
+  const sniperLocation=sniperRows.flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit===attacker?[{zone,idx}]:[]))[0];
+  await window.xlwResolveMechaSniper?.(attacker,sniperLocation?.zone||sniperRows[0],sniperLocation?.idx??-1,isPlayer);
+
 };
 
 async function xlwResolveFairyStrategist(isPlayer, charm = false) {
@@ -14396,6 +14519,7 @@ function xlwAcceptSpellOwnerCollections(collections,alreadyLocal=false){
 
 // 魔法反制與連鎖連線輔助函式
 async function castSpellChain(spellCard, effectCallback) {
+  await window.xlwBeforeCardEvent?.(spellCard,true,'magic',window.XLWPG2?.event('magic-use'));
   window.xlwPG2RecordMagicUse?.(spellCard,true);
   window.XLWOfficialBattle?.controller?.invalidate();
   window.XLW_battleRuleWindow?.resetPasses();
@@ -14959,32 +15083,7 @@ async function castSpell(handIndex) {
             }
           }
         } else if (choice === "rescue") {
-          if (hand.length > 0) {
-            const randIdx = Math.floor(Math.random() * hand.length);
-            const exiledCard = hand.splice(randIdx, 1)[0];
-            exileCard(exiledCard, "player");
-            logBattle(`💎🌀【皇家寶石】代價：隨機將手牌【${exiledCard.name}】除外！`);
-            // Find kidnapped card owned by player
-            let rescued = null;
-            for (const ez of ["enemy_front", "enemy_back"]) {
-              (field[ez] || []).forEach(eu => {
-                if (eu && eu.kidnappedCards && eu.kidnappedCards.length > 0 && !rescued) {
-                  const myKIdx = eu.kidnappedCards.findIndex(kc => kc.originalOwner === "player" || kc.owner === "player");
-                  if (myKIdx >= 0) {
-                    rescued = eu.kidnappedCards.splice(myKIdx, 1)[0];
-                  }
-                }
-              });
-            }
-            if (rescued) {
-              hand.push(rescued);
-              logBattle(`💎⛓️【皇家寶石】贖回人質：成功奪回被綁架的【${rescued.name}】回到手牌！`);
-            } else {
-              logBattle("💎 場上無敵方綁架的我方卡牌。");
-            }
-          } else {
-            setStatus("手牌不足以支付隨機除外代價！");
-          }
+          await window.xlwRoyalGemRescue(true,'royal-gem:'+turn+':'+(spellCard._xlwInstanceId||spellCard.id));
         }
         graveyard.push(spellCard);
         render();
@@ -15513,13 +15612,13 @@ async function castSpell(handIndex) {
       }
       if (isabellePos) {
         const choices = [
-          { text: "轉正自身", value: "untap" },
+          ...(window.xlwCanChangePosture(isabellePos.unit,"stand")?[{ text: "轉正自身", value: "untap" }]:[]),
           { text: "移動至相鄰位置", value: "move" },
           { text: "+3 攻擊力直到下個回合結束", value: "buff" }
         ];
         const pick = await showXLWChoiceModal("【祕法氣功】氣貫長虹", "請選擇祕法氣功的施展方式：", choices);
         if (pick === "untap") {
-          isabellePos.unit.tapped = false;
+          window.xlwApplyEffectPosture(isabellePos.unit,"stand");
           logBattle("💨【祕法氣功】運氣調息：祕法劍士伊莎貝爾已轉正！");
         } else if (pick === "move") {
           const adjSlots = [];
@@ -15581,7 +15680,7 @@ async function castSpell(handIndex) {
       const activeCats = [];
       for (const z of ["player_front", "player_back"]) {
         (field[z] || []).forEach((u, i) => {
-          if (u && !u.tapped && (u.card.faction === "喵喵賊" || u.card.deck === "喵喵賊" || u.card.id?.includes("CAT"))) {
+          if (window.xlwCanChangePosture(u,"tap") && (u.card.faction === "喵喵賊" || u.card.deck === "喵喵賊" || u.card.id?.includes("CAT"))) {
             activeCats.push({ zone: z, idx: i, unit: u, name: u.card.name });
           }
         });
@@ -15590,7 +15689,7 @@ async function castSpell(handIndex) {
         const choices = activeCats.map((c, i) => ({ text: `${c.name} (${c.zone.includes("front") ? "前排" : "後排"}${c.idx + 1})`, value: i }));
         const pick = await showXLWChoiceModal("選擇橫置喵喵", "請選擇吸食喵薄荷而橫置的喵喵賊：", choices);
         if (pick !== null && pick !== undefined) {
-          activeCats[pick].unit.tapped = true;
+          if(!window.xlwApplyEffectPosture(activeCats[pick].unit,"tap"))return;
           logBattle(`🌿🐱【喵薄荷】陶醉無比：【${activeCats[pick].name}】被橫放！`);
           const freeCatsInHand = hand.filter(c => c && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "喵喵賊" || c.deck === "喵喵賊" || c.id?.includes("CAT")));
           if (freeCatsInHand.length > 0) {
@@ -15884,11 +15983,11 @@ async function castSpell(handIndex) {
         const tappedUnits = [];
         for (const z of ["player_front", "player_back"]) {
           (field[z] || []).forEach((u, i) => {
-            if (u && u.tapped) tappedUnits.push({ zone: z, idx: i, name: u.card.name, unit: u });
+            if (window.xlwCanChangePosture(u,"stand")) tappedUnits.push({ zone: z, idx: i, name: u.card.name, unit: u });
           });
         }
         if (tappedUnits.length > 0) {
-          tappedUnits[0].unit.tapped = false;
+          window.xlwApplyEffectPosture(tappedUnits[0].unit,"stand");
           logBattle(`💀✨【無頭騎士的頭】魔力激盪：轉正了【${tappedUnits[0].name}】！`);
         }
       } else {
@@ -16464,7 +16563,7 @@ async function castSpell(handIndex) {
     const tappedSteam = [];
     for (const z of ["player_front", "player_back"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && u.tapped && window.xlwIsSteamCard(u.card)) tappedSteam.push({ zone: z, idx: i, name: u.card.name, unit: u });
+        if (window.xlwCanChangePosture(u,"stand") && window.xlwIsSteamCard(u.card)) tappedSteam.push({ zone: z, idx: i, name: u.card.name, unit: u });
       });
     }
     if (tappedSteam.length === 0) {
@@ -18037,6 +18136,7 @@ async function castSpell(handIndex) {
   await xlwShowSpellActivationOverlay(card, "player");
 
   // 對手反制判定 (單機 VS AI 模式與 multiplayer 連鎖反制機制統一整合)
+  await window.xlwBeforeCardEvent?.(card,true,'magic',window.XLWPG2?.event('magic-use'));
   spellChainStack = [{ card: card, owner: "me", casterDefensePhase: phase === "防守階段" }];
   showSpellChainUI(spellChainStack);
 
@@ -18359,8 +18459,8 @@ async function castSpell(handIndex) {
     let turnedCount = 0;
     for (const z of ["enemy_front", "enemy_back"]) {
       field[z].forEach(u => {
-        if (u && u.tapped) {
-          u.tapped = false;
+        if (window.xlwCanChangePosture(u,"stand")) {
+          window.xlwApplyEffectPosture(u,"stand");
           u.attacking = false;
           turnedCount++;
         }
@@ -18551,7 +18651,7 @@ async function castSpell(handIndex) {
     const tappedUnits = [];
     for (const z of ["player_front", "player_back"]) {
       field[z].forEach((u, i) => {
-        if (u && u.tapped) tappedUnits.push({ zone: z, idx: i, unit: u });
+        if (window.xlwCanChangePosture(u,"stand")) tappedUnits.push({ zone: z, idx: i, unit: u });
       });
     }
     let chosen = tappedUnits[0];
@@ -18932,7 +19032,7 @@ async function castSpell(handIndex) {
     let meowUnits = [];
     for (const z of ["player_front", "player_back"]) {
       field[z].forEach((u, i) => {
-        if (u && (u.card?.faction === "喵喵賊" || u.card?.race === "喵喵賊" || u.card?.id?.includes("CAT") || u.card?.id?.includes("cat"))) {
+        if (window.xlwCanChangePosture(u,"stand") && (u.card?.faction === "喵喵賊" || u.card?.race === "喵喵賊" || u.card?.id?.includes("CAT") || u.card?.id?.includes("cat"))) {
           meowUnits.push({ zone: z, idx: i, unit: u });
         }
       });
@@ -18945,7 +19045,7 @@ async function castSpell(handIndex) {
       const chosenIdx = await showXLWChoiceModal("逗喵棒 效果發動", "選擇我方一個喵喵賊單位以轉正及移動：", choices);
       if (chosenIdx !== null && chosenIdx !== undefined) {
         const targetItem = meowUnits[chosenIdx];
-        targetItem.unit.tapped = false;
+        if(!window.xlwApplyEffectPosture(targetItem.unit,"stand"))return;
         logBattle(`✨ 逗喵棒 效果：使我方 ${targetItem.unit.card.name} 轉正！`);
 
         let emptySlots = [];
@@ -23199,6 +23299,10 @@ async function performSummonToSlot(zone, idx) {
     }
     
     const summonedUnit = field[zone][idx];
+    if(summonedUnit&&!summonedUnit._xlwEnvySummonChecked){
+      summonedUnit._xlwEnvySummonChecked=true;
+      await window.xlwBeforeCardEvent?.(card,true,'summon',summonedUnit._xlwBoardEntryId||card._xlwInstanceId||String(summonedUnit.summonedTurn));
+    }
     summonedUnit.xlwSummonCounterSettled=true;
     if (hasImmediateEffect(card)) {
       summonedUnit.xlwImmediateSettled = !isMultiplayer || !window.XLW_isFoodBallSummoning;
@@ -23776,7 +23880,7 @@ async function performSummonToSlot(zone, idx) {
         let tappedCount = 0;
         for (const oz of [oppPrefix + "front", oppPrefix + "back"]) {
           (field[oz] || []).forEach((u, i) => {
-            if (u && !u.tapped && getUnitAtk(u, oz, i) <= 3 && !window.isUnitEffectImmune(u, oz, i)) {
+            if (window.xlwCanChangePosture(u,"tap") && getUnitAtk(u, oz, i) <= 3 && !window.isUnitEffectImmune(u, oz, i)) {
               u.tapped = true;
               tappedCount++;
             }
@@ -23859,7 +23963,7 @@ async function performSummonToSlot(zone, idx) {
         const untappteds = [];
         for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
           (field[z] || []).forEach((u, i) => {
-            if (u && !u.tapped && !window.isUnitEffectImmune(u, z, i)) untappteds.push({ zone: z, idx: i, name: u.card.name, isPlayer: z.startsWith("player_") });
+            if (window.xlwCanChangePosture(u,"tap") && !window.isUnitEffectImmune(u, z, i)) untappteds.push({ zone: z, idx: i, name: u.card.name, isPlayer: z.startsWith("player_") });
           });
         }
         if (untappteds.length > 0) {
@@ -24567,27 +24671,6 @@ async function performSummonToSlot(zone, idx) {
           chosen.unit.rigoDestroyTurn = turn + 1;
           logBattle(`✨【森狸薩滿 璃果】效果發動：使【${chosen.unit.card.name}】獲得 +2 攻與破壞抗性！`);
           render();
-        }
-      }
-
-      // 👁️ 神罰七宗罪 嫉妒 (SSSR-NMS-0085): 敵方召喚單位時, 查看牌庫尋找同名卡
-      if (zone.startsWith("enemy_") && !window.XLW_envyUsedThisTurn) {
-        const hasEnvy = ["player_front", "player_back"].some(pz => 
-          (field[pz] || []).some(u => u && u.card && (u.card.id === "SSSR-NMS-0085" || u.card.name?.includes("嫉妒")) && !window.isUnitSilenced(u, pz, -1))
-        );
-        if (hasEnvy) {
-          const sameCardIdx = deck.findIndex(c => c && c.name === card.name);
-          if (sameCardIdx >= 0) {
-            const confirmEnvy = await showXLWConfirm("【神罰七宗罪 嫉妒】效果發動", `敵方召喚了【${card.name}】！是否從牌庫尋找同名卡【${card.name}】加入手牌？`);
-            if (confirmEnvy) {
-              window.XLW_envyUsedThisTurn = true;
-              const foundSame = deck.splice(sameCardIdx, 1)[0];
-              shuffle(deck);
-              hand.push(foundSame);
-              logBattle(`👁️【神罰七宗罪 嫉妒】效果發動：從牌庫複製檢索了【${foundSame.name}】加入手牌！`);
-              render();
-            }
-          }
         }
       }
 
@@ -26263,7 +26346,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
       else if (card.id === "ART-0007" || card.name?.includes("兩位陌生人")) {
         let hasAnyUnit = false;
         for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
-          if (field[z].some(u => u !== null)) hasAnyUnit = true;
+          if (field[z].some(u => window.xlwCanChangePosture(u,"tap"))) hasAnyUnit = true;
         }
         if (hasAnyUnit) {
           window.XLW_twoStrangersActive = true;
@@ -37294,6 +37377,7 @@ function checkAiAttackFavorability(attacker, attZone, attIdx, defender, defZone,
 // 2. AI 主要/召喚階段發動魔法卡
 // Helper to handle AI spell casting with spell chain/counter checks
 async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false) {
+  await window.xlwBeforeCardEvent?.(spellCard,false,'magic',window.XLWPG2?.event('magic-use'));
   if(window.XLWPG2&&!window.xlwPG2CanUseMagic(spellCard,false)){window.XLW_ENEMY.hand.push(spellCard);return false;}
   window.xlwPG2RecordMagicUse?.(spellCard,false);
   spellChainStack = [{ card: spellCard, owner: "opponent", casterDefensePhase }];
@@ -42324,7 +42408,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
         const tappedMechs = [];
         for (const r of ["player_front", "player_back"]) {
           (field[r] || []).forEach((u, i) => {
-            if (u && u.tapped && window.xlwIsUnitMech && window.xlwIsUnitMech(u)) tappedMechs.push({ zone: r, idx: i, name: u.card.name, unit: u });
+            if (window.xlwCanChangePosture(u,"stand") && window.xlwIsUnitMech && window.xlwIsUnitMech(u)) tappedMechs.push({ zone: r, idx: i, name: u.card.name, unit: u });
           });
         }
         if (tappedMechs.length > 0) {
@@ -42473,7 +42557,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
       }
     }
 
-    if ((obj.card.id === "R-PLT-0031" || obj.card.name?.includes("豬籠草")) && (obj.irrigation || 0) >= 2 && obj.kidnappedCards && obj.kidnappedCards.length > 0) {
+    if ((obj.card.id === "R-PLT-0031" || obj.card.name?.includes("豬籠草")) && window.xlwCanChangePosture(obj,"stand") && (obj.irrigation || 0) >= 2 && obj.kidnappedCards && obj.kidnappedCards.length > 0) {
       const doDigest = await showXLWConfirm("【豬籠草】消化吸收", `豬籠草灌溉值為 ${obj.irrigation} 且肚子裡有 ${obj.kidnappedCards.length} 張被綁架卡！是否消耗 2 點灌溉值將其除外並轉正？`);
       if (doDigest && window.xlwSpendIrrigation(obj, 2)) {
         const digested = obj.kidnappedCards.pop();
@@ -42559,7 +42643,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
     if ((obj.card.id?.includes("CRB-0010") || obj.card.name?.includes("旅人電動車")) && (obj.passengers ?? obj.rideCount ?? 0) >= 1) {
       const tappedAllies = [];
       for (const z of ["player_front", "player_back"]) {
-        (field[z] || []).forEach((u, i) => { if (u && u.tapped) tappedAllies.push({ zone: z, idx: i, unit: u }); });
+        (field[z] || []).forEach((u, i) => { if (window.xlwCanChangePosture(u,"stand")) tappedAllies.push({ zone: z, idx: i, unit: u }); });
       }
       if (tappedAllies.length > 0) {
         const doEv = await showXLWConfirm("【旅人電動車】下車充電轉正", "是否發動下車 1，使我方場上 1 個橫放單位轉正？");
@@ -42990,7 +43074,7 @@ function renderField() {
                 return;
               }
             }
-            obj.tapped = true;
+            if(!window.xlwApplyEffectPosture(obj,"tap")){setStatus("請選擇非橫放單位。");return;}
             logBattle(`✨ 兩位陌生人 效果：使場上 ${obj.card.name} 橫置！`);
             if (isMultiplayer) {
               ws.send(JSON.stringify({
@@ -49453,8 +49537,8 @@ function setupWebSocketEvents() {
     } else if (data.action === "stand_up_resolved") {
       let count = 0;
       field.enemy_front.forEach(u => {
-        if (u && u.tapped) {
-          u.tapped = false;
+        if (window.xlwCanChangePosture(u,"stand")) {
+          window.xlwApplyEffectPosture(u,"stand");
           count++;
         }
       });
@@ -50006,7 +50090,7 @@ function setupWebSocketEvents() {
       }
       const tUnit = field[data.targetZone][data.targetIdx];
       if (tUnit) {
-        tUnit.tapped = false;
+        window.xlwApplyEffectPosture(tUnit,"stand");
         logBattle(`✨ 對手從手牌發動了【嚇人彈跳廣告】，使我方場上的【${tUnit.card.name}】轉為直立狀態！`);
         render();
       }
@@ -50126,7 +50210,7 @@ function setupWebSocketEvents() {
     } else if (data.action === "teasing_stick_resolved") {
       const unit = field[data.zone]?.[data.idx];
       if (unit) {
-        unit.tapped = false;
+        window.xlwApplyEffectPosture(unit,"stand");
         logBattle(`✨ 對手發動 逗喵棒 效果：使對手場上的 ${unit.card?.name || "單位"} 轉正！`);
       }
       if (data.toZone !== null && data.toIdx !== null && data.fromZone !== null && data.fromIdx !== null) {
@@ -50497,7 +50581,7 @@ function setupWebSocketEvents() {
       const zone = data.zone;
       const idx = data.idx;
       if (field[zone] && field[zone][idx]) {
-        field[zone][idx].tapped = true;
+        window.xlwApplyEffectPosture(field[zone][idx],"tap");
         logBattle(`✨ 兩位陌生人 效果：對手將我方 ${field[zone][idx].card.name} 橫置！`);
       }
       render();

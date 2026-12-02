@@ -37,6 +37,7 @@ function fixture(withRewards = false) {
   g.xlwUnitHasPoison = u => Boolean(u.poison);
   g.XLW_isShieldUnit = u => u?.card?.attack === '盾';
   vm.createContext(g);
+  vm.runInContext(source.slice(source.indexOf('// PG2 midseason:'),source.indexOf('window.xlwResolveNuclearUpkeep')),g);
   vm.runInContext(code, g);
   if (withRewards) vm.runInContext(section('applyCombatSuccessReward'), g);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/battle_flow.js'), 'utf8'), g);

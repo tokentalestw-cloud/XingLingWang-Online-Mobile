@@ -183,8 +183,6 @@ async def run():
                 await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=target]').click()")
                 await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=atk]')")
                 await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=atk]').click()")
-                await wait(tabs[owner],"!!document.querySelector('#xlwMechanicalFlow button[data-value=\"0\"]')")
-                await tabs[owner].evaluate("document.querySelector('#xlwMechanicalFlow button[data-value=\"0\"]').click()")
                 await wait(tabs[owner],"!!field.player_front[DST]?.isCombined".replace('DST',str(dst)))
             await wait(tabs[owner],'__done');await sync(owner)
             await wait(tabs[1-owner],"field.enemy_front[1]?.isCombined&&field.enemy_front[3]?.isCombined")
