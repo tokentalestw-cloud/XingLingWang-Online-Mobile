@@ -7055,7 +7055,7 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   await window.xlwResolveMechanicalEffects(context,isPlayer,[],true);
   const effects=[{card:sourceCard,local:isPlayer,muted:sourceMuted},{card:targetCard,local:targetZone.startsWith("player_"),muted:targetMuted}].filter(e=>!e.muted);
   if(effects.length===2&&effects[0].local===effects[1].local&&effects.every(e=>/(?:機械|機甲)?合體時/.test(e.card.effect_text||""))){
-    const first=await choose(effects[0].local,":order","合體時效果順序","選擇先處理哪張卡的合體時效果。",effects.map((e,value)=>({text:e.card.name,value,card:e.card})),{confirmCard:true});
+    const first=await choose(effects[0].local,":order","合體時效果順序","點選先發動的卡牌標示1，另一張自動標示2；確認順序後開始結算。",effects.map((e,value)=>({text:e.card.name,value,card:e.card})),{confirmCard:true});
     if(first===1)effects.reverse();
   }
   for(const effect of effects)await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
@@ -51886,7 +51886,20 @@ function xlwChoiceCardImage(option) {
   return null;
 }
 
+function xlwMarkEffectOrder(container,selectedIndex){
+  container.querySelectorAll('[data-effect-order-index]').forEach(button=>{
+    let badge=button.querySelector('.xlw-effect-order-badge');
+    if(!badge){badge=document.createElement('span');badge.className='xlw-effect-order-badge';badge.setAttribute('aria-hidden','true');button.appendChild(badge);}
+    const first=Number(button.dataset.effectOrderIndex)===selectedIndex;
+    badge.textContent=first?'1':'2';badge.hidden=selectedIndex===null;
+    button.dataset.effectOrder=selectedIndex===null?'':first?'1':'2';
+    button.setAttribute('aria-pressed',String(selectedIndex!==null&&first));
+    button.setAttribute('aria-label',(selectedIndex===null?'':first?'第1個發動：':'第2個發動：')+(button.dataset.orderCardName||''));
+  });
+}
 function showXLWChoiceModal(title, message, options, config = {}) {
+  const effectOrder=options.length===2&&options.every(o=>o.card)&&Boolean(config.effectOrder||/效果順序/.test(title));
+  if(effectOrder)config={...config,confirmCard:true,effectOrder:true};
   if(window.XLW_turnClock?.autoResolving)return Promise.resolve(config.multiSelect?[]:xlwTimeoutChoice(options));
   if(config.mechanicalDock && !options.some(opt=>opt.boardTarget)){
     return new Promise(resolve=>{
@@ -51905,13 +51918,20 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       const details=document.createElement('div');details.className='xlw-mechanical-details';
       while(panel.firstChild)details.appendChild(panel.firstChild);panel.appendChild(details);
       const controls=document.createElement('div');controls.className='xlw-mechanical-controls';panel.appendChild(controls);
-      options.forEach(opt=>{
+      let firstEffect=null;
+      options.forEach((opt,index)=>{
         const button=document.createElement('button');button.type='button';button.className='xlw-choice-btn';button.dataset.value=String(opt.value);
         if(opt.card?.image){const img=document.createElement('img');img.src=opt.card.image;img.alt='';button.appendChild(img);}
         const label=document.createElement('span');label.textContent=opt.value==='end'?'結束':opt.value==='skip'?'跳過':opt.text;button.appendChild(label);
         if(opt.value==='end'||opt.value==='skip')button.classList.add('secondary');
-        button.onclick=e=>{e.stopPropagation();finish(opt.value);};controls.appendChild(button);
+        if(effectOrder){button.classList.add('xlw-effect-order-choice');button.dataset.effectOrderIndex=String(index);button.dataset.orderCardName=opt.card.name;}
+        button.onclick=e=>{e.stopPropagation();if(effectOrder){firstEffect=index;xlwMarkEffectOrder(panel,index);panel.querySelector('[data-confirm]').disabled=false;}else finish(opt.value);};controls.appendChild(button);
       });
+      if(effectOrder){
+        const footer=document.createElement('div');footer.className='xlw-card-search-controls xlw-order-confirm';
+        const confirm=document.createElement('button');confirm.type='button';confirm.dataset.confirm='';confirm.textContent='確認順序';confirm.disabled=true;
+        confirm.onclick=e=>{e.stopPropagation();if(firstEffect!==null)finish(options[firstEffect].value);};footer.appendChild(confirm);panel.appendChild(footer);xlwMarkEffectOrder(panel,null);
+      }
       document.body.appendChild(panel);window.xlwPositionMechanicalDock?.();
     });
   }
@@ -52181,6 +52201,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     const isCardSearch = config.multiSelect || config.confirmCard ||
       (/墓地|牌組|牌庫|額外區|檢索/.test(title + message) && (images.some(Boolean)||options.some(option=>option.card)));
     if(isCardSearch){box.classList.add("xlw-card-search-box");overlay.classList.add("xlw-card-search-overlay");}
+    if(effectOrder)box.classList.add("xlw-effect-order-picker");
     let buttonsHTML = "";
     options.forEach((opt, idx) => {
       const isEnd = opt.value === "end_effects";
@@ -52239,6 +52260,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       if(config.multiSelect){selectionStatus=document.createElement('div');selectionStatus.className='xlw-card-search-total';selectionStatus.setAttribute('role','status');selectionStatus.textContent='已選 0 張・星數 0／'+config.targetTotal+'★';box.appendChild(selectionStatus);}
       box.appendChild(controls);
       confirmCardButton = controls.querySelector("[data-confirm]");
+      if(effectOrder)confirmCardButton.textContent="確認順序";
       previewButton = controls.querySelector("[data-preview]");
       controls.querySelector("[data-cancel]").hidden = Boolean(config?.required) && !options.some(option => /取消|不發動|跳過|放棄|不選擇/.test(option.text));
       controls.querySelector("[data-cancel]").onclick = () => {
@@ -52276,6 +52298,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     box.querySelectorAll(".xlw-choice-btn").forEach(btn => {
       const optionIndex = Number(btn.dataset.optIdx);
       const image = images[optionIndex];
+      if(effectOrder){btn.classList.add("xlw-effect-order-choice");btn.dataset.effectOrderIndex=String(optionIndex);btn.dataset.orderCardName=options[optionIndex].card.name;}
       if (config.iconChoices || image) {
         const option = options[optionIndex];
         btn.setAttribute("aria-label", option.text);
@@ -52314,6 +52337,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
             box.querySelectorAll(".xlw-choice-btn").forEach(item => item.setAttribute("aria-pressed", String(item === btn)));
             confirmCardButton.disabled = false;
           }
+          if(effectOrder)xlwMarkEffectOrder(box,idx);
           previewButton.disabled = !images[idx];
           return;
         }
