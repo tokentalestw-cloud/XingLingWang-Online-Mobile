@@ -1014,6 +1014,7 @@
   <!-- Toast 提示 -->
   <div id="toast" class="toast">✔ 牌組儲存成功！</div>
 
+  <script src="/static/god_rules.js?v=20261204-gods-v1"></script>
   <script>
     // 取得卡牌編號尾數
     function getCardIdNumber(id) {
@@ -1700,12 +1701,13 @@
       const counter = document.getElementById("deckCounter");
       const saveBtn = document.getElementById("saveDeckBtn");
       const totalMana = calculateDeckMana();
+      const godCount=XLWGodRules.count(selectedMainIds.map(id=>cardsById.get(id)));
       
-      counter.textContent = `已選主牌組: ${selectedMainIds.length} / 20 張 | 法力點數: ${totalMana} / 15 點 | 額外: ${selectedExtraIds.length} 張`;
+      counter.textContent = `已選主牌組: ${selectedMainIds.length} / 20 張 | 法力點數: ${totalMana} / 15 點 | 神族: ${godCount}/1（含中立） | 額外: ${selectedExtraIds.length} 張`;
       document.getElementById("deckTitle").textContent = `構築中的${selectedDeckName}主牌組 (${selectedMainIds.length}/20, 法力: ${totalMana}/15)`;
       document.getElementById("extraDeckTitle").textContent = `構築中的${selectedDeckName}額外牌組 (${selectedExtraIds.length})`;
 
-      if (selectedMainIds.length === 20 && totalMana <= 15) {
+      if (selectedMainIds.length === 20 && totalMana <= 15 && godCount<=1) {
         counter.classList.add("valid");
         saveBtn.disabled = false;
       } else {
@@ -2099,6 +2101,7 @@
               showToast("主牌組已達 20 張上限！如要更換，請先移出其他卡牌。", true);
               return;
             }
+            if(XLWGodRules.restricted(cardObj)&&XLWGodRules.count(selectedMainIds.map(id=>cardsById.get(id)))>=1){showToast('主牌組只能放1張神族（含中立），請先移出原本的神族卡。',true);return;}
             const cardMana = cardObj ? Number(cardObj.mana || 0) : 0;
             const currentMana = calculateDeckMana();
             if (currentMana + cardMana > 15) {
@@ -2136,6 +2139,8 @@
       }
 
       const totalMana = calculateDeckMana();
+      const godCount=XLWGodRules.count(selectedMainIds.map(id=>cardsById.get(id)));
+      if(godCount>1){showToast('主牌組只能放1張神族（含中立）！',true);return;}
       if (totalMana > 15) {
         showToast("主牌組法力值總和不可超過 15 點！", true);
         return;

@@ -657,6 +657,12 @@ def is_neutral_card(card_obj: dict, cid: str) -> bool:
         id_upper.startswith("NEU-")
     )
 
+def is_god_card(card):
+    import re
+    if not card or card.get("type") != "unit":
+        return False
+    return any("神族" in re.split(r"[，,、/／\s]+", "，".join(value) if isinstance(value, list) else str(value or "")) for value in [card.get("art_subtype"), card.get("race"), card.get("keywords")])
+
 # 卡牌表單結構
 class CardSaveSchema(BaseModel):
     id: str
@@ -1122,6 +1128,8 @@ def save_deck(data: DeckSaveSchema, request: Request):
     total_mana = sum(int(card_map.get(cid, {}).get("mana") or 0) for cid in cleaned_ids if card_map.get(cid))
     if len(cleaned_ids) != 20:
         raise HTTPException(status_code=400, detail="主牌組必須剛好為 20 張才能儲存！")
+    if sum(is_god_card(card_map.get(cid)) for cid in cleaned_ids) > 1:
+        raise HTTPException(400, "主牌組只能放1張神族（含中立）（不同稀有度與異圖也合計）。")
     if total_mana > 15:
         raise HTTPException(status_code=400, detail="主牌組法力值總和不可超過 15 點！")
 

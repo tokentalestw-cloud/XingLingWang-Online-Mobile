@@ -1390,6 +1390,8 @@ async function init() {
 
 // 建立線上雙人新局
 function newGameMultiplayer() {
+  const godDeckName=$('deckSelect')?.value||'';
+  if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -1451,6 +1453,7 @@ function newGameMultiplayer() {
 
   // 載入正確牌組
   const source = strictSourceCards(deckName);
+  if(!window.xlwValidateGodDeck(source,deckName))return false;
   deck = source.map(c => structuredClone(c));
   shuffle(deck);
   playerExtraDeck = xlwInitExtraDeck(deckName);
@@ -1711,6 +1714,8 @@ function initGameEmptyState() {
 }
 
 function newGame() {
+  const godDeckName=$('deckSelect')?.value||'';
+  if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -1790,6 +1795,7 @@ function newGame() {
 
   // 載入正確牌組
   const source = strictSourceCards(deckName);
+  if(!window.xlwValidateGodDeck(source,deckName))return false;
   deck = source.map(c => {
     const cloned = structuredClone(c);
     cloned.ownerSide = "player";
@@ -1829,7 +1835,7 @@ function newGame() {
       }
     }
   }
-  xlwInitEnemyDeck(aiDeckChoice);
+  if(xlwInitEnemyDeck(aiDeckChoice)===false)return;
   logBattle(`🎮 單人對決開始！我方使用【${deckName}】牌組，對手 AI 使用【${aiDeckChoice}】牌組！`);
 
   // 對決開始瞬間：立即將雙方牌庫與額外牌組所有牌面預先解碼至 GPU 記憶體快取，杜絕白卡與延遲
@@ -3123,13 +3129,9 @@ window.XLW_getUnitInFront = function(zone, idx) {
 };
 
 function isGodRaceUnit(unit) {
-  if (!unit) return false;
-  const c = unit.card || unit;
-  const name = c.name || "";
-  const text = c.effect_text || "";
-  const race = c.race || "";
-  const zodiacs = ["牡羊座", "金牛座", "雙子座", "巨蟹座", "獅子座", "處女座", "天秤座", "天蠍座", "射手座", "摩羯座", "水瓶座", "雙魚座", "蛇夫座"];
-  return zodiacs.some(z => name.includes(z) || text.includes(z) || race.includes(z));
+  const card=unit?.card||unit;
+  const printed=(allCards||[]).find(c=>c.id===card?.id);
+  return window.XLWGodRules.isGod(printed||card);
 }
 window.isGodRaceUnit = isGodRaceUnit;
 
@@ -23118,6 +23120,7 @@ async function performSummonToSlot(zone, idx) {
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
+    if(card.id==='SSSR-NMS-0041'||card.name?.includes('天蠍座'))await window.xlwResolveScorpio(card,zone,idx,summonOwner);
     if(card.id==="VRT-0019"||card.name==="大骨灰")await window.xlwResolveBigAsh(field[zone]?.[idx],zone,idx,summonOwner);
     // Special placement bypasses the normal-hand immediate-effects block below.
     // These undead effects still need their counter window before moving cards.
@@ -27110,34 +27113,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         }
       }
       else if (card.name?.includes("天蠍座") || card.id === "SSSR-NMS-0041") {
-        let godUnits = [];
-        for (const z of ["enemy_front", "enemy_back"]) {
-          field[z].forEach((u, i) => {
-            if (u && isGodRaceUnit(u)) {
-              godUnits.push({ zone: z, idx: i, unit: u });
-            }
-          });
-        }
-        if (godUnits.length > 0) {
-          setTimeout(async () => {
-            const choices = godUnits.map((item, idx) => ({
-              text: `${item.zone === "enemy_front" ? "敵方前排" : "敵方後排"}${item.idx + 1} 的 ${item.unit.card.name}`,
-              value: idx
-            }));
-            const chosenIdx = await showXLWChoiceModal("弒神刺客 天蠍座 效果發動", "選擇敵方一個神族單位以破壞：", choices);
-            if (chosenIdx !== null && chosenIdx !== undefined) {
-              const targetItem = godUnits[chosenIdx];
-              logBattle(`✨ 弒神刺客 天蠍座 效果：選擇破壞敵方的神族單位【${targetItem.unit.card.name}】！`);
-              await destroyUnit(targetItem.zone, targetItem.idx, "enemy", false);
-              if (isMultiplayer) {
-                sendFullGameStateToOpponent();
-              }
-              render();
-            }
-          }, 500);
-        } else {
-          logBattle("弒神刺客 天蠍座 效果：對手場上沒有任何神族單位，效果無效。");
-        }
+        await window.xlwResolveScorpio(card,zone,idx,true);
       } else if (card.id === "SSSR-NMS-0030" || card.id === "SSSR-NMS-0030-2" || card.name?.includes("馴羊使者") || card.name?.includes("牡羊座")) {
         await xlwResolveAries(true);
       }
@@ -33658,22 +33634,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
     }
   }
   else if (card.name?.includes("天蠍座") || card.id === "SSSR-NMS-0041") {
-    let godUnits = [];
-    for (const z of ["player_front", "player_back"]) {
-      field[z].forEach((u, i) => {
-        if (u && isGodRaceUnit(u)) {
-          godUnits.push({ zone: z, idx: i, unit: u });
-        }
-      });
-    }
-    if (godUnits.length > 0) {
-      const chosen = godUnits[Math.floor(Math.random() * godUnits.length)];
-      logBattle(`✨ 對手 弒神刺客 天蠍座 效果：選擇破壞我方神族單位【${chosen.unit.card.name}】！`);
-      await destroyUnit(chosen.zone, chosen.idx, "player", false);
-      render();
-    } else {
-      logBattle("對手 弒神刺客 天蠍座 效果：我方場上沒有任何神族單位，效果無效。");
-    }
+    await window.xlwResolveScorpio(card,destZone,destIdx,false);
   }
   else if (card.id === "SSSR-NMS-0030" || card.id === "SSSR-NMS-0030-2" || card.name?.includes("馴羊使者") || card.name?.includes("牡羊座")) {
     await xlwResolveAries(false);
@@ -37071,6 +37032,7 @@ function xlwInitEnemyDeck(deckName = "妖怪村莊") {
     if (found) actualDeckKey = found;
   }
   const baseCards = strictSourceCards(actualDeckKey);
+  if(!window.xlwValidateGodDeck(baseCards,actualDeckKey))return false;
   window.XLW_ENEMY.deck = baseCards.map(c => {
     const cloned = structuredClone(c);
     cloned.ownerSide = "enemy";
@@ -52585,6 +52547,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
       </div>
     </div>
   `;
+  window.XLWResultPresentation?.decorate(panel,result);
   panel.classList.add("show");
   logBattle(`遊戲提早結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
@@ -52869,6 +52832,7 @@ function executeGameOverCalculations(isCallGame = false) {
       </div>
     </div>
   `;
+  window.XLWResultPresentation?.decorate(panel,result);
   panel.classList.add("show");
   logBattle(`遊戲結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
@@ -56344,6 +56308,20 @@ window.xlwResolveSmallDragonEnd = async function(own){
   render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
 };
 
+window.xlwResolveScorpio = async function(card,zone,idx,own){
+ const source=field[zone]?.[idx];if(!source||source.xlwImmediateNegated||window.isUnitSilenced(source,zone,idx))return false;
+ const prefix=own?'enemy_':'player_',pool=['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((unit,i)=>unit&&isGodRaceUnit(unit)&&!window.isUnitEffectImmune(unit,prefix+row,i)?[{unit,zone:prefix+row,idx:i}]:[]));
+ if(!pool.length){logBattle('【弒神刺客 天蠍座】對手場上沒有可破壞的神族單位。');return false;}
+ const n=await window.xlwChooseFactionAction(own,xlwFactionDecisionKey(source,zone,'scorpio'),'天蠍座：破壞神族','點選敵方亮起的神族單位。',pool.map((t,value)=>({text:t.unit.card.name,card:t.unit.card,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true,forceChoice:true});
+ const t=pool[n],live=t&&field[t.zone]?.[t.idx];if(!live||!(live===t.unit||live.card?._xlwInstanceId&&live.card._xlwInstanceId===t.unit.card?._xlwInstanceId)||!isGodRaceUnit(live)||window.isUnitEffectImmune(live,t.zone,t.idx))return false;
+ const destroyed=await destroyUnit(t.zone,t.idx,own?'enemy':'player',false);
+ render();if(isMultiplayer)sendFullGameStateToOpponent(false);return destroyed;
+};
+window.xlwValidateGodDeck=function(cards,name){
+ if(window.XLWGodRules.count(cards)<=1)return true;
+ void showXLWConfirm('牌組神族超過上限',`【${name}】主牌組只能放1張神族（含中立）（異圖、不同稀有度也合計）。請到牌組編輯器調整。`).then(()=>window.xlwReturnToTitle?.());return false;
+};
+
 window.xlwSmallAshEligible = card => Boolean(card && card.type==='unit' && card.art_subtype?.includes('亡靈') && [0,1].includes(getCardTributeCost(card)));
 window.xlwResolveSmallAsh = async function(own){
  const pile=()=>own?deck:window.XLW_ENEMY.deck,grave=()=>own?graveyard:window.XLW_ENEMY.grave;
@@ -59187,6 +59165,7 @@ window.xlwConfirmPreBattle = function() {
   }
   
   const mode = window.XLW_ACTIVE_MODE;
+  if(['single','multi_deck_select'].includes(mode)){const name=$('deckSelect')?.value||'';if(!window.xlwValidateGodDeck(strictSourceCards(name),name))return;}
   if (mode === 'single') {
     if (typeof newGame === 'function') {
       newGame();
