@@ -1,9 +1,9 @@
 /* Cloud result writes happen after settlement, never in the render/sync loop. */
 (function(g){
  'use strict';
- const KEY='xlw.pending-match-results.v1';let session=null,busy=false,retry;const completed=new Set();
- const read=()=>{try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(p=>p?.id&&p?.owner&&p?.data):[];}catch{return[];}};
- const write=items=>{try{localStorage.setItem(KEY,JSON.stringify(items));}catch{}};
+ const KEY='xlw.pending-match-results.v1';let session=null,busy=false,retry,memoryFallback=null;const completed=new Set();
+ const read=()=>{if(memoryFallback)return memoryFallback;try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(p=>p?.id&&p?.owner&&p?.data):[];}catch{return[];}};
+ const write=items=>{try{localStorage.setItem(KEY,JSON.stringify(items));memoryFallback=null;}catch{memoryFallback=items;}};
  function notice(text){
   let e=document.getElementById('xlwCloudResultStatus');
   if(!e){e=document.createElement('div');e.id='xlwCloudResultStatus';e.setAttribute('role','status');e.style.cssText='position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#18232c;color:#eee8da;padding:8px 14px;border:1px solid #807059;border-radius:8px;font-size:13px;max-width:80vw';document.body.append(e);}
