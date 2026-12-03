@@ -48756,8 +48756,11 @@ function setupWebSocketEvents() {
       if (typeof window.xlwLeaveOnlineRoom === "function") {
         window.xlwLeaveOnlineRoom(false);
       }
+    } else if (data.action === "match_context") {
+      window.XLWMatchHistory?.receive(data,player_role);
     } else if (data.type === "welcome") {
       player_role = data.role;
+      window.XLWMatchHistory?.receive(data,player_role);
       window.xlwSaveOnlineSession(room_id, player_id, player_role);
       setStatus(data.message);
     } else if (data.type === "opponent_joined") {
@@ -52827,6 +52830,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
 
   if (specialReason) msg = `${specialReason}，${winner === "player" ? "我方勝利" : "對手勝利"}！`;
 
+  window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:specialReason || "提早結束宣告"});
   if (result === "VICTORY") {
     try { if (window.xlwPlaySFX) window.xlwPlaySFX('victory'); } catch (e) {}
     if (typeof window.xlwShowPhaseBanner === 'function') {
@@ -53089,6 +53093,7 @@ function executeGameOverCalculations(isCallGame = false) {
       msg = "平手 (對手為後手，對手獲勝！)";
     }
   }
+  window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:isCallGame ? "提早結束結算" : "比分結算"});
   if (result === "VICTORY") {
     try { if (window.xlwPlaySFX) window.xlwPlaySFX('victory'); } catch (e) {}
     if (typeof window.xlwShowPhaseBanner === 'function') {

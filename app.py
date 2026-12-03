@@ -7,6 +7,8 @@ import secrets
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 import deck_accounts
+import match_history
+from uuid import uuid4
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -15,6 +17,7 @@ from typing import List, Optional, Union
 BASE = Path(__file__).parent
 app = FastAPI(title="星靈王 Web Final")
 app.include_router(deck_accounts.router)
+app.include_router(match_history.router)
 
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -126,10 +129,15 @@ class ConnectionManager:
             r["client_backups"] = {}
         if "game_active" not in r:
             r["game_active"] = False
+        if "history_match_id" not in r:
+            r["history_match_id"] = str(uuid4())
+            r["history_started"] = time.time()
+            r["history_room"] = room_id
+            r["history_owners"] = {}
         r["last_active"] = time.time()
         return r
 
-    async def connect(self, room_id: str, player_id: str, role: str, websocket: WebSocket):
+    async def connect(self, room_id: str, player_id: str, role: str, websocket: WebSocket, logged_owner=None):
         await websocket.accept()
         r = self._ensure_room_meta(room_id)
         
@@ -179,6 +187,13 @@ class ConnectionManager:
 
         # Replace the active socket before closing the old one; its finalizer is fenced.
         old_socket = r.get(role_assigned, (None, None))[1]
+        bound = r["history_owners"].get(role_assigned)
+        if bound and bound != logged_owner:
+            await websocket.send_json({"type":"error","message":"請登入原對戰帳戶後再重新連線。"})
+            await websocket.close(code=1008)
+            return False
+        if role_assigned not in r["history_owners"]:
+            r["history_owners"][role_assigned] = logged_owner
         r["players"][role_assigned] = player_id
         r[role_assigned] = (player_id, websocket)
         r["ready"][role_assigned] = not is_reconnect or websocket.query_params.get("protocol") != "2"
@@ -191,6 +206,8 @@ class ConnectionManager:
         
         await websocket.send_json({
             "type": "welcome",
+            "match_context": match_history.issue_context(r),
+            "match_id": r["history_match_id"],
             "sync_protocol": 2,
             "epoch": r["delivery"].epoch,
             "role": role_assigned,
@@ -430,6 +447,10 @@ class ConnectionManager:
                 elif action == "sync_deck":
                     r["sync_decks"][sender_role] = json.loads(json.dumps(message))
                     r["game_active"] = True
+                    for recipient in ("player1","player2"):
+                        socket = r.get(recipient,(None,None))[1]
+                        if socket and any(r["history_owners"].values()):
+                            await self._send_delivery_message(r,recipient,socket,{"action":"match_context","match_id":r["history_match_id"],"match_context":match_history.issue_context(r)})
                 elif action == "counter_summon_response" and isinstance(message.get("state"), dict):
                     r["last_state"][sender_role] = {**message, "action": "sync_game_state"}
                     r["game_active"] = True
@@ -445,9 +466,14 @@ class ConnectionManager:
                     r["last_state"].clear()
                     r["client_backups"].clear()
                     r["game_active"] = False
+                    r["history_match_id"] = str(uuid4())
+                    r["history_started"] = time.time()
+                    message = {**message,"match_id":r["history_match_id"],"match_context":match_history.issue_context(r)}
+                    await self._send_delivery_message(r,sender_role,active_ws,{"action":"match_context","match_id":r["history_match_id"],"match_context":match_history.issue_context(r)})
                 elif action == "leave_room":
                     print(f"Room {room_id}: {sender_role} ({sender_id}) left the room.")
                     r["game_active"] = False
+                    r["history_owners"].pop(sender_role,None)
                     if sender_role in r.get("players", {}):
                         r["players"].pop(sender_role, None)
                     if sender_role in r:
@@ -565,7 +591,14 @@ manager = ConnectionManager()
 @app.websocket("/ws/battle/{room_id}/{player_id}")
 @app.websocket("/ws/battle/{room_id}/{player_id}/{role}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str, player_id: str, role: str = None):
-    if not await manager.connect(room_id, player_id, role, websocket):
+    try:
+        logged_owner = await asyncio.to_thread(deck_accounts.account, websocket) if getattr(websocket,"cookies",{}).get(deck_accounts.COOKIE) else None
+    except HTTPException:
+        await websocket.accept()
+        await websocket.send_json({"type":"error","message":"帳戶驗證暫時無法連線，請稍後重試。"})
+        await websocket.close(code=1013)
+        return
+    if not await manager.connect(room_id, player_id, role, websocket, logged_owner):
         return
     try:
         while True:
