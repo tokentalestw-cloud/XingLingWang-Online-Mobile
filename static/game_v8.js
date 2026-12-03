@@ -26241,22 +26241,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         render();
       }
       else if (card.id === "VRT-0017" || card.name?.includes("小骨灰")) {
-        const eligible = deck.filter(c => c && c.type === "unit" && c.art_subtype?.includes("亡靈") && getCardTributeCost(c) >= 1);
-        if (eligible.length > 0) {
-          const choices = eligible.map((c, i) => ({ text: c.name, value: i }));
-          const chosenIdx = await showXLWChoiceModal("小骨灰 效果", "選擇一張牌庫中的亡靈單位送入墓地：", choices);
-          if (chosenIdx !== null && chosenIdx !== undefined) {
-            const chosenCard = eligible[chosenIdx];
-            deck.splice(deck.indexOf(chosenCard), 1);
-            graveyard.push(chosenCard);
-            logBattle(`✨ 小骨灰 效果：將牌庫中的【${chosenCard.name}】送入墓地。`);
-          }
-        } else {
-          logBattle("小骨灰 效果：牌庫中無所需祭品 >= 1 的亡靈單位。");
-        }
-        shuffle(deck);
-        logBattle("重新洗牌庫。");
-        render();
+        await window.xlwResolveSmallAsh(true);
       }
       else if (card.id === "VRT-0019" || card.name?.includes("大骨灰")) {
         await window.xlwResolveBigAsh(field[zone]?.[idx],zone,idx,true);
@@ -26295,27 +26280,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         render();
       }
       else if (card.id === "R-VRT-0051" || card.id === "SSR-VRT-0051" || card.name?.includes("亡靈女孩")) {
-        const eligible = hand.filter(c => {
-          if (!c || c.type !== "unit") return false;
-          const possible = window.xlwGetCardGhostCount(c);
-          return possible.some(val => val <= 3);
-        });
-        if (eligible.length > 0) {
-          const choices = eligible.map((c, i) => ({ text: c.name, value: i }));
-          const chosenIdx = await showXLWChoiceModal("亡靈女孩 效果", "選擇手牌中一個亡魂值 <= 3 的單位特殊召喚：", choices);
-          if (chosenIdx !== null && chosenIdx !== undefined) {
-            const chosenCard = eligible[chosenIdx];
-            const hIdx = hand.indexOf(chosenCard);
-            if (hIdx >= 0) {
-              hand.splice(hIdx, 1);
-              logBattle(`✨ 亡靈女孩 效果：特殊召喚手牌中的【${chosenCard.name}】！`);
-              await window.xlwSpecialSummonUnit(chosenCard, true);
-            }
-          }
-        } else {
-          logBattle("亡靈女孩 效果：手牌中無符合條件 of 單位卡。");
-        }
-        render();
+        await window.xlwResolveGhostGirl(true);
       }
       else if (card.id === "ART-0007" || card.name?.includes("兩位陌生人")) {
         let hasAnyUnit = false;
@@ -33104,19 +33069,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
     render();
   }
   else if (card.id === "VRT-0017" || card.name?.includes("小骨灰")) {
-    const eligible = window.XLW_ENEMY.deck.filter(c => c && c.type === "unit" && c.art_subtype?.includes("亡靈") && getCardTributeCost(c) >= 1);
-    if (eligible.length > 0) {
-      const chosenCard = eligible.reduce((best, c) => {
-        if (!best) return c;
-        return (c.score || 0) > (best.score || 0) ? c : best;
-      }, null);
-      window.XLW_ENEMY.deck.splice(window.XLW_ENEMY.deck.indexOf(chosenCard), 1);
-      window.XLW_ENEMY.grave.push(chosenCard);
-      enemyGraveyard = window.XLW_ENEMY.grave;
-      logBattle(`✨ 對手 小骨灰 效果：對手將牌庫中的【${chosenCard.name}】送入墓地。`);
-    }
-    shuffle(window.XLW_ENEMY.deck);
-    render();
+    await window.xlwResolveSmallAsh(false);
   }
   else if (card.id === "VRT-0019" || card.name?.includes("大骨灰")) {
     await window.xlwResolveBigAsh(field[destZone]?.[destIdx],destZone,destIdx,false);
@@ -33151,24 +33104,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
     render();
   }
   else if (card.id === "R-VRT-0051" || card.id === "SSR-VRT-0051" || card.name?.includes("亡靈女孩")) {
-    const eligible = window.XLW_ENEMY.hand.filter(c => {
-      if (!c || c.type !== "unit") return false;
-      const possible = window.xlwGetCardGhostCount(c);
-      return possible.some(val => val <= 3);
-    });
-    if (eligible.length > 0) {
-      const chosenCard = eligible.reduce((best, c) => {
-        if (!best) return c;
-        return (c.score || 0) > (best.score || 0) ? c : best;
-      }, null);
-      const hIdx = window.XLW_ENEMY.hand.indexOf(chosenCard);
-      if (hIdx >= 0) {
-        window.XLW_ENEMY.hand.splice(hIdx, 1);
-        logBattle(`✨ 對手 亡靈女孩 效果：對手特殊召喚手牌中的【${chosenCard.name}】！`);
-        await window.xlwSpecialSummonUnit(chosenCard, false);
-      }
-    }
-    render();
+    await window.xlwResolveGhostGirl(false);
   }
   if (card.id === "VRT-0003" || card.name?.includes("闆娘追隨者")) {
     const eligible = window.XLW_ENEMY.deck.filter(c => c && (c.id === "VRT-0013" || c.id === "VRT-0001" || c.id === "SSSR-VRT-0001" || c.id === "SR-VRT-0056" || c.name?.includes("酒館闆娘") || c.name?.includes("虛擬酒館")));
@@ -56408,6 +56344,32 @@ window.xlwResolveSmallDragonEnd = async function(own){
   render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
 };
 
+window.xlwSmallAshEligible = card => Boolean(card && card.type==='unit' && card.art_subtype?.includes('亡靈') && [0,1].includes(getCardTributeCost(card)));
+window.xlwResolveSmallAsh = async function(own){
+ const pile=()=>own?deck:window.XLW_ENEMY.deck,grave=()=>own?graveyard:window.XLW_ENEMY.grave;
+ const cards=pile().filter(window.xlwSmallAshEligible);window.XLWDuelConsistency.identify(cards);
+ if(cards.length){
+  const n=await window.xlwChooseFactionAction(own,'small-ash:'+turn+':'+crypto.randomUUID(),'小骨灰：選擇送墓卡牌','選擇所需祭品數為0或1的亡靈單位，按確認後送入墓地。',[...cards.map((card,value)=>({text:card.name,card,value})),{text:'取消',value:null}],{confirmCard:true,forceChoice:true});
+  const chosen=Number.isInteger(n)&&cards[n],live=chosen&&window.XLWDuelConsistency.findKnownCard(pile(),chosen);
+  if(live&&window.xlwSmallAshEligible(live)){
+   const moved=window.XLWDuelConsistency.moveKnownCard(pile(),grave(),live);
+   if(moved){logBattle(`【小骨灰】將【${moved.name}】送入墓地。`);await window.xlwOnCardEntersGraveyard?.(moved,own,false);}
+  }
+ }else logBattle('【小骨灰】牌庫沒有祭品數為0或1的亡靈單位。');
+ shuffle(pile());render();if(isMultiplayer)sendFullGameStateToOpponent(false);
+};
+window.xlwResolveGhostGirl = async function(own){
+ const pile=()=>own?hand:window.XLW_ENEMY.hand;
+ const eligible=c=>c?.type==='unit'&&c.art_subtype?.includes('亡靈')&&window.xlwGetCardGhostCount(c).some(v=>v<=3);
+ const cards=pile().filter(eligible);window.XLWDuelConsistency.identify(cards);
+ if(!cards.length)return false;
+ const key='ghost-girl:'+turn+':'+crypto.randomUUID();
+ const n=await window.xlwChooseFactionAction(own,key,'亡靈女孩：額外打出','選擇亡魂值為3或以下的亡靈單位；入場後可發動立即效果。',[...cards.map((card,value)=>({text:card.name,card,value})),{text:'取消',value:null}],{confirmCard:true,forceChoice:true});
+ const chosen=Number.isInteger(n)&&cards[n],live=chosen&&window.XLWDuelConsistency.findKnownCard(pile(),chosen);
+ if(!live||!eligible(live))return false;
+ return window.xlwSoulSummon(live,own,key+':play',{sourcePile:pile,asPlay:true});
+};
+
 // Big Ash resolves its conditional destruction in order, even when it destroys itself.
 window.xlwResolveBigAsh = async function(source,zone,idx,own) {
   if(!source?.card||field[zone]?.[idx]!==source)return false;
@@ -56993,6 +56955,19 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
     normalSummonUsed = true;
     await window.xlwPlayerTributeUnit(tribute.unit, tribute.zone, tribute.idx, {reservedSlot:slot});
     if (field[tribute.zone][tribute.idx] === tribute.unit) field[tribute.zone][tribute.idx] = null;
+  }
+
+  // Additional hand plays use the full normal-play Immediate dispatcher, without spending a standard play.
+  if(slot && !field[slot.zone][slot.idx] && options.asPlay && isPlayer && options.sourcePile?.()===hand){
+    const live=window.XLWDuelConsistency.findKnownCard(hand,card);if(!live)return false;
+    const saved={selectedHandForSummon,selectedTributeCard,tributeWaitingPosition,bypass:window.XLW_bypassNormalSummonLimit};
+    try{
+      selectedHandForSummon=hand.indexOf(live);selectedTributeCard=null;tributeWaitingPosition=false;window.XLW_bypassNormalSummonLimit=true;
+      await performSummonToSlot(slot.zone,slot.idx);
+      return !window.XLWDuelConsistency.findKnownCard(hand,live);
+    }finally{
+      selectedHandForSummon=saved.selectedHandForSummon;selectedTributeCard=saved.selectedTributeCard;tributeWaitingPosition=saved.tributeWaitingPosition;window.XLW_bypassNormalSummonLimit=saved.bypass;
+    }
   }
 
   if (slot && !field[slot.zone][slot.idx]) {

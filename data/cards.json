@@ -38423,7 +38423,7 @@
       "立即",
       "亡靈"
     ],
-    "effect_text": "亡魂2。立即:從你牌庫尋找1個所需祭品數為1或以上的亡靈單位並使其進入墓地，然後重洗牌庫",
+    "effect_text": "亡魂2。立即:從你牌庫尋找1個所需祭品數為0或1的亡靈單位並使其進入墓地，然後重洗牌庫",
     "image": "/static/card_images/vrt_0017.jpeg",
     "original_file": "虛擬世界/IMG_6511.JPG",
     "deck_eligible": true,
