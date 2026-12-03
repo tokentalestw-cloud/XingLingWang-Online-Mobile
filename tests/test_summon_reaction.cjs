@@ -169,7 +169,7 @@ test("The combined immediate response offers both counters and never discards a 
   const scope = vm.createContext({structuredClone,window: {XLWSummonReaction: {choose: async (_, __, choices) => {
       assert.equal(choices.length, 2); calls++; return "interrupt";
     }}}, field: {enemy_front: [target]}, hand, graveyard,
-    hasImmediateEffect: () => true, logBattle() {}, destroyUnit() { assert.fail("interrupt retains the unit"); }});
+    hasImmediateEffect: () => true, logBattle() {}, castSpellChain:async(card,fn)=>{graveyard.push(card);await fn();return true;}, destroyUnit() { assert.fail("interrupt retains the unit"); }});
   vm.runInContext(fs.readFileSync(path.join(root, "static/duel_consistency.js"), "utf8"), scope);
   vm.runInContext(game.slice(a, b), scope);
   assert.equal(await scope.window.xlwChooseImmediateCounter(target.card, "enemy_front", 0), "interrupt");

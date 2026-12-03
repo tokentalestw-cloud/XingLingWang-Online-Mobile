@@ -5291,16 +5291,18 @@ window.xlwChooseImmediateCounter = async function(card, zone, idx) {
   if(!sameCard(current?.card,sourceCard))return false;
   current.xlwSummonCounterChecked=true;
   if (!selected || !window.XLWDuelConsistency.takeKnownCard(hand, selected)) return false;
-  window.xlwPG2RecordMagicUse?.(selected,true);
   current.xlwCounterPresentation=structuredClone(selected);
   if(typeof xlwShowSpellActivationOverlay==='function')void xlwShowSpellActivationOverlay(selected,'player');
-  graveyard.push(selected);
-  logBattle(`✨ 發動【${selected.name}】反制【${card.name}】。`);
-  if (choice === "starry") {
-    await destroyUnit(zone, idx, zone.startsWith("player_") ? "player" : "enemy", false);
-    return true;
-  }
-  return "interrupt";
+  let outcome=false;
+  await castSpellChain(selected,async()=>{
+    const live=field[zone]?.[idx];if(!sameCard(live?.card,sourceCard))return;
+    live.xlwSummonCounterChecked=true;
+    if(choice==='starry'){
+      await destroyUnit(zone,idx,zone.startsWith('player_')?'player':'enemy',false);outcome=true;
+    }else outcome='interrupt';
+    logBattle(`【${selected.name}】成功反制【${card.name}】。`);
+  });
+  return outcome;
 };
 
 window.xlwPrepareImmediateEffect = async function(card, zone, idx, isPlayer, options = {}) {
@@ -8336,24 +8338,14 @@ function getUnitAtk(unit, zone, lane, isBeingAttacked = false) {
     }
   }
 
-  // 4. 血戰幫狼牙棒 (裝備)
-  if (unit.equipments && unit.equipments.some(eq => typeof eq === "string" ? eq.includes("血戰幫狼牙棒") : eq?.name?.includes("血戰幫狼牙棒"))) {
-    const isPlayerSide = zone && zone.startsWith("player_");
-    const targetZones = isPlayerSide ? ["player_front", "player_back"] : ["enemy_front", "enemy_back"];
-    let maceCount = 0;
-    for (const z of targetZones) {
-      (field[z] || []).forEach(u => {
-        if (u && u.equipments) {
-          u.equipments.forEach(eq => {
-            const eqName = typeof eq === "string" ? eq : (eq?.name || "");
-            if (eqName.includes("血戰幫狼牙棒")) {
-              maceCount++;
-            }
-          });
-        }
-      });
-    }
-    baseAtk += maceCount;
+  // Every equipped Mace grants the count on its controller's field.
+  const maceName=eq=>typeof eq==='string'?eq:(eq?.card?.name||eq?.name||'');
+  const maceCopies=u=>(u?.equipments||[]).filter(eq=>/血戰(?:幫)?狼牙棒/.test(maceName(eq))||eq?.card?.id==='R-ORC-0054'||eq?.id==='R-ORC-0054').length;
+  const ownMaces=maceCopies(unit);
+  if(ownMaces){
+    const prefix=zone?.startsWith('player_')?'player_':'enemy_';
+    const total=['front','back'].reduce((n,row)=>n+(field[prefix+row]||[]).reduce((m,u)=>m+maceCopies(u),0),0);
+    baseAtk+=ownMaces*total;
   }
 
   // 5. 爺爺 Buff 過期判斷
@@ -8885,7 +8877,8 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     return Math.max(0, xVal) + Number(unit.bonusScore ?? 0);
   }
   const isThinker = c.id?.includes("ART-0003") || /[沉沈]思的男人/.test(c.name || "");
-  let baseStars = (isThinker ? -2 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
+  const isBanana=c.id?.includes('ART-0025')||c.name==='牆壁上的香蕉';
+  let baseStars = (isThinker ? -2 : isBanana ? -1 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
 
   // 🎪 加油小丑 (CCS-0035): X = 你轉盤的數量
   if (c.id === "CCS-0035" || c.name?.includes("加油小丑")) {
@@ -9393,7 +9386,7 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     reduce(1);
   }
 
-  return isThinker ? baseStars : Math.max(0, baseStars);
+  return isThinker || isBanana ? baseStars : Math.max(0, baseStars);
 }
 
 function unitName(unit) {
@@ -9622,6 +9615,7 @@ window.xlwResetFactionState = function() {
   for(const id of ['playerField','enemyField']){const node=typeof document==='undefined'?null:document.getElementById?.(id);if(node){delete node.dataset.card;node.innerHTML=id==='playerField'?'我方場地':'場地區';node.classList?.remove('has-card');}}
   if(typeof document!=='undefined')document.body?.classList?.remove('xlw-game-ended');
   window.XLW_smallDragonEndEvents=new Set();
+  window.XLW_emperorEffectsPending?.clear();
   window.xlwResetCurseSummon?.();
   window.XLW_fairyRetreats = [];
   window.XLW_playerRouletteWheel = [];
@@ -18101,7 +18095,8 @@ async function castSpell(handIndex) {
   const isTempEquipMagic = /削弱藥水|振奮藥水|塗毒|睡眠反擊拳/.test(card.name);
 
   if (isTempEquipMagic) {
-    if (phase !== "防守階段") {
+    const poisonMain=(card.id?.includes('NMG-0004')||card.name==='塗毒')&&isMyTurn&&['召喚階段','戰術佈陣','進攻宣言','主要階段'].includes(phase);
+    if (phase !== "防守階段" && !poisonMain) {
       setStatus(`【${card.name}】只能在防守階段使用！`);
       return;
     }
@@ -23387,12 +23382,11 @@ async function performSummonToSlot(zone, idx) {
       if (hasStarry && Math.random() < 0.4) {
         const sIdx = oppHand.findIndex(c => c && (c.id === "ART-0020" || c.name?.includes("星空")));
         const sCard = oppHand.splice(sIdx, 1)[0];
-        window.XLW_ENEMY.grave.push(sCard);
-        enemyGraveyard = window.XLW_ENEMY.grave;
-
-        immediateEffectNegated = true;
-        logBattle(`✨ 對手 AI 發動了手牌中的【星空】！`);
-        await destroyUnit(zone, idx, "player", false);
+        await aiCastSpell(sCard,async()=>{
+          immediateEffectNegated=true;
+          logBattle('【星空】成功結算，破壞這次打出的單位。');
+          await destroyUnit(zone,idx,'player',false);
+        });
         render();
       } else if (hasInterrupt && Math.random() < 0.5) {
         const sIdx = oppHand.findIndex(c => c && (c.id === "R-NMG-0022" || c.id === "SSSR-NMG-0022" || c.name?.includes("打斷你一下")));
@@ -41429,8 +41423,9 @@ window.xlwExecuteHandUnitSummon = async function(card, idx) {
       const success = await window.xlwSpecialSummonUnit(card, true, {
         sourcePile: () => hand,
         payCost: () => {
-          if (playerBonusScore < 4) return false;
+          if (phase!=="召喚階段" || normalSummonUsed || playerBonusScore < 4) return false;
           playerBonusScore -= 4;
+          normalSummonUsed = true;
           return true;
         }
       });
@@ -41540,23 +41535,6 @@ window.xlwExecuteHandUnitSummon = async function(card, idx) {
   // 檢查特定卡牌限制 (如麻祖、高塔101號等)
   if (!canSummonCard(card, true)) {
     return;
-  }
-
-  // 🏺 狗頭陶罐 (R-ART-0071): 你的召喚階段或戰術階段，可使目標打出改為使你墓地的此卡被打出
-  if (phase === "召喚階段" || phase === "戰術佈陣") {
-    const dogPotIdx = graveyard.findIndex(c => c && (c.id === "R-ART-0071" || c.name?.includes("狗頭陶罐")));
-    if (dogPotIdx >= 0) {
-      const useDogPot = await showXLWConfirm("【狗頭陶罐】墓地效果", `偵測到墓地中有【狗頭陶罐】！\n是否將本次打出【${card.name}】改為使你墓地的【狗頭陶罐】被打出？\n（保留此手牌，改為將墓地的狗頭陶罐打出到戰場）`);
-      if (useDogPot) {
-        clearModes();
-        const potCard = graveyard.splice(dogPotIdx, 1)[0];
-        selectedHandForSummon = "GRAVEYARD_DOG_POT";
-        window.XLW_tempGraveCard = potCard;
-        setStatus("【狗頭陶罐】請點擊我方戰場一個空格進行召喚。");
-        render();
-        return;
-      }
-    }
   }
 
   const tributeCost = getCardTributeCost(card);
@@ -45892,152 +45870,8 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
               return;
             }
 
-            const isEmperor = obj.card?.id === "SR-ART-0059" || obj.card?.id === "ASSR-ART-0059" || obj.card?.name?.includes("始皇帝");
-            if (isEmperor) {
-              if (!xlwEwdInMainPhase()) {
-                setStatus("【始皇帝】的效果只能在主要階段發動！");
-                return;
-              }
-              if (obj.emperorEffectUsedTurn === turn) {
-                setStatus("始皇帝 的效果本回合已使用過。");
-                return;
-              }
-              
-              const terracotta = playerExtraDeck.filter(card => card?.type === "unit" &&
-                (card.art_subtype?.includes("陶俑") || card.name?.includes("陶俑")));
-              if (!terracotta.length) {
-                setStatus("額外區沒有可召喚的陶俑。");
-                return;
-              }
-              // 陶俑召喚位置計算
-              let frontEmpty = [];
-              let backEmpty = [];
-              field["player_front"].forEach((u, i) => {
-                if (u === null) frontEmpty.push({ zone: "player_front", idx: i });
-              });
-              field["player_back"].forEach((u, i) => {
-                if (u === null) backEmpty.push({ zone: "player_back", idx: i });
-              });
-
-              let allowedSlots = frontEmpty.length > 0 ? frontEmpty : backEmpty;
-              if (allowedSlots.length === 0) {
-                setStatus("我方場上已無空位，無法召喚陶俑！");
-                return;
-              }
-              
-              // 檢查場上是否有直立單位
-              let hasUpright = false;
-              for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
-                if (field[z].some(u => u !== null && !u.tapped)) {
-                  hasUpright = true;
-                  break;
-                }
-              }
-              if (!hasUpright) {
-                setStatus("場上已無直立單位可供橫置！");
-                return;
-              }
-              
-              const confirmUse = await showXLWConfirm(
-                "始皇帝 效果發動",
-                "是否發動【始皇帝】效果：將場上一個直立單位橫置，並從額外區召喚一張陶俑？"
-              );
-              if (confirmUse) {
-                try {
-                  const pick = terracotta.length === 1 ? 0 : await showXLWChoiceModal("始皇帝", "選擇要召喚的陶俑。", [
-                    ...terracotta.map((card, value) => ({card, text: card.name, value})),
-                    {text: "取消", value: -1}
-                  ]);
-                  const selectedCard = terracotta[pick];
-                  if (!selectedCard || !playerExtraDeck.includes(selectedCard)) return;
-                  // 1. 點選橫置單位階段
-                  window.XLW_emperorTapSelecting = true;
-                  setStatus("【始皇帝】請直接點選場上一個直立單位進行橫置！");
-                  render();
-                  
-                  const selectedTappedUnit = await new Promise(resolve => {
-                    window.XLW_emperorTapResolve = resolve;
-                  });
-                  
-                  if (!selectedTappedUnit) {
-                    setStatus("");
-                    render();
-                    return;
-                  }
-
-                  // 重新獲取最新的空格（以防在等待點選期間場上空位發生變化）
-                  frontEmpty = [];
-                  backEmpty = [];
-                  field["player_front"].forEach((u, i) => {
-                    if (u === null) frontEmpty.push({ zone: "player_front", idx: i });
-                  });
-                  field["player_back"].forEach((u, i) => {
-                    if (u === null) backEmpty.push({ zone: "player_back", idx: i });
-                  });
-                  allowedSlots = frontEmpty.length > 0 ? frontEmpty : backEmpty;
-                  if (allowedSlots.length === 0) {
-                    setStatus("我方場上已無空位，無法召喚陶俑！");
-                    return;
-                  }
-
-                  // 2. 點選召喚格子階段
-                  window.XLW_emperorSlotSelecting = true;
-                  window.XLW_emperorAllowedSlots = allowedSlots;
-                  setStatus("【始皇帝】請點選我方的空格決定陶俑召喚位置！" + (frontEmpty.length > 0 ? "（前排有空位必須優先召喚至前排）" : ""));
-                  render();
-                  
-                  const chosenSlot = await new Promise(resolve => {
-                    window.XLW_emperorSlotResolve = resolve;
-                  });
-                  
-                  const currentEmperor = field[zone]?.[idx];
-                  if (currentEmperor !== obj || !isMyTurn || !xlwEwdInMainPhase() ||
-                      currentEmperor.emperorEffectUsedTurn === turn || window.isUnitSilenced(currentEmperor, zone, idx)) return;
-                  const targetUnitOnBoard = field[selectedTappedUnit.zone]?.[selectedTappedUnit.idx];
-                  if (!chosenSlot || !targetUnitOnBoard || targetUnitOnBoard !== selectedTappedUnit.unit || targetUnitOnBoard.tapped ||
-                      (selectedTappedUnit.isEnemy && window.isUnitEffectImmune(targetUnitOnBoard, selectedTappedUnit.zone, selectedTappedUnit.idx))) return;
-
-                  const {zone: targetZone, idx: targetIdx} = chosenSlot;
-                  if (field[targetZone]?.[targetIdx] !== null ||
-                      (targetZone === "player_back" && field.player_front.some(unit => !unit))) return;
-                  const terracottaCard = window.XLWDuelConsistency.takeKnownCard(playerExtraDeck, selectedCard);
-                  if (!terracottaCard) return;
-                  targetUnitOnBoard.tapped = true;
-                  field[targetZone][targetIdx] = {
-                    card: terracottaCard, tapped: false, attacking: false, target: null,
-                    summonedTurn: turn, summonedZone: targetZone
-                  };
-
-                  currentEmperor.emperorEffectUsedTurn = turn;
-                  if (!selectedTappedUnit.isEnemy) {
-                    await xlwOnPlayerUnitTapped(selectedTappedUnit.zone, selectedTappedUnit.idx);
-                  }
-                  await window.xlwHandleUnitTappedTriggers?.(targetUnitOnBoard, selectedTappedUnit.zone, selectedTappedUnit.idx);
-                  logBattle(`✨ 始皇帝 效果：橫置了 ${selectedTappedUnit.isEnemy ? "對手" : "我方"}的 【${targetUnitOnBoard.card.name}】，從額外牌組特殊召喚【${terracottaCard.name}】！`);
-                  
-                  if (isMultiplayer) {
-                    ws.send(JSON.stringify({
-                      action: "emperor_activate",
-                      fromZone: selectedTappedUnit.zone,
-                      fromIdx: selectedTappedUnit.idx,
-                      toZone: targetZone,
-                      toIdx: targetIdx,
-                      terracottaCard: terracottaCard
-                    }));
-                    sendFullGameStateToOpponent();
-                  }
-                  render();
-                } finally {
-                  window.XLW_emperorTapSelecting = false;
-                  window.XLW_emperorTapResolve = null;
-                  window.XLW_emperorSlotSelecting = false;
-                  window.XLW_emperorSlotResolve = null;
-                  window.XLW_emperorAllowedSlots = null;
-                  setStatus("");
-                  render();
-                }
-              }
-              return;
+            if(obj.card?.id?.includes('ART-0059')||obj.card?.name==='始皇帝'){
+              await window.xlwResolveEmperorEffect(obj,zone,idx);return;
             }
 
             
@@ -51993,6 +51827,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       (/墓地|牌組|牌庫|額外區|檢索/.test(title + message) && (images.some(Boolean)||options.some(option=>option.card)));
     if(isCardSearch){box.classList.add("xlw-card-search-box");overlay.classList.add("xlw-card-search-overlay");}
     if(effectOrder)box.classList.add("xlw-effect-order-picker");
+    if(config.emperorPicker)box.classList.add("xlw-emperor-picker");
     let buttonsHTML = "";
     options.forEach((opt, idx) => {
       const isEnd = opt.value === "end_effects";
@@ -52471,6 +52306,10 @@ function showGraveyardDetailModal(title, graveList) {
     
     cardEl.onmouseover = () => showModal(card);
     cardEl.onclick = async () => {
+      if(graveList===graveyard&&(card.id==='R-ART-0071'||card.name==='狗頭陶罐')){
+        await window.xlwActivateDogPotFromGrave(card,()=>overlay.remove());return;
+      }
+
       if ((phase === "主要階段" || phase === "召喚階段") && graveList === graveyard && playerBonusScore > 0) {
         if (card.id === "R-ORC-0038" || card.name?.includes("初心獸人")) {
           const confirm = await showXLWConfirm("初心獸人 效果發動", "是否消耗 1 點我方額外獎勵，將墓地中的【初心獸人】回收至手牌？");
@@ -56478,6 +56317,46 @@ async function xlwCheckBananaMarquisMovement(isPlayerOwner) {
 // ==========================================
 // Virtual World Deck Card Effects Helpers
 // ==========================================
+
+window.xlwActivateDogPotFromGrave = async function(selected,close=()=>{}){
+  const stage=phase,used=()=>stage==='召喚階段'?normalSummonUsed:tacticalSummonUsed;
+  const valid=()=>isMyTurn&&phase===stage&&['召喚階段','戰術佈陣'].includes(stage)&&!used();
+  if(!valid()){setStatus('需在召喚階段或戰術佈陣，且尚有標準打出機會。');return false;}
+  const card=window.XLWDuelConsistency.findKnownCard(graveyard,selected);
+  if(!card||!await showXLWConfirm('狗頭陶罐：墓地打出','是否使用本階段的標準打出機會，將墓地這張狗頭陶罐打出？'))return false;
+  if(!valid()||!window.XLWDuelConsistency.findKnownCard(graveyard,card))return false;
+  close();
+  return window.xlwSpecialSummonUnit(card,true,{sourcePile:()=>graveyard,payCost:()=>{if(!valid())return false;if(stage==='召喚階段')normalSummonUsed=true;else tacticalSummonUsed=true;return true;}});
+};
+window.xlwResolveEmperorEffect = async function(source,zone,idx){
+  const effectTurn=turn,sourceCard=source?.card;
+  const current=()=>{const u=field[zone]?.[idx];return u&&(u===source||sourceCard?._xlwInstanceId&&u.card?._xlwInstanceId===sourceCard._xlwInstanceId)?u:null;};
+  const valid=()=>{const u=current();return u&&isMyTurn&&turn===effectTurn&&['召喚階段','戰術佈陣','進攻宣言','主要階段'].includes(phase)&&u.emperorEffectUsedTurn!==turn&&!window.isUnitSilenced(u,zone,idx);};
+  if(!zone.startsWith('player_')||!valid())return false;
+  const pending=window.XLW_emperorEffectsPending ||=new Set(),key=sourceCard._xlwInstanceId||source;
+  if(pending.has(key))return false;pending.add(key);
+  try{
+    window.XLWDuelConsistency.identify(playerExtraDeck);
+    const cards=playerExtraDeck.filter(c=>c?.type==='unit'&&(/陶俑/.test(c.art_subtype||'')||c.name?.includes('陶俑')));
+    if(!cards.length){setStatus('額外區沒有可召喚的陶俑。');return false;}
+    const pick=await showXLWChoiceModal('始皇帝：選擇陶俑','點選陶俑卡圖選取，可放大檢視；按「確認選牌」後才選擇場上目標與召喚位置。',cards.map((card,value)=>({text:card.name,card,value})),{confirmCard:true,emperorPicker:true,preventOverlayClose:true});
+    const chosen=cards[pick];if(!Number.isInteger(pick)||!chosen||!valid()||!window.XLWDuelConsistency.findKnownCard(playerExtraDeck,chosen))return false;
+    const pool=['player_front','player_back','enemy_front','enemy_back'].flatMap(z=>(field[z]||[]).flatMap((unit,i)=>window.xlwCanChangePosture(unit,'tap')&&(!z.startsWith('enemy_')||!window.isUnitEffectImmune(unit,z,i))?[{unit,zone:z,idx:i}]:[]));
+    if(!pool.length){setStatus('沒有符合條件的非橫放單位。');return false;}
+    const n=await window.xlwChooseFactionAction(true,xlwFactionDecisionKey(current(),zone,'emperor-tap'),'始皇帝：橫放目標','直接點選場上要橫放的單位。',pool.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true});
+    const t=pool[n],target=t&&field[t.zone]?.[t.idx];
+    const same=target&&(target===t.unit||t.unit.card._xlwInstanceId&&target.card._xlwInstanceId===t.unit.card._xlwInstanceId);
+    if(!valid()||!same||!window.xlwCanChangePosture(target,'tap')||(t.zone.startsWith('enemy_')&&window.isUnitEffectImmune(target,t.zone,t.idx)))return false;
+    if(!window.xlwApplyEffectPosture(target,'tap'))return false;target.attackTapped=false;current().emperorEffectUsedTurn=turn;
+    if(t.zone.startsWith('player_'))await xlwOnPlayerUnitTapped(t.zone,t.idx);
+    await window.xlwHandleUnitTappedTriggers?.(target,t.zone,t.idx);
+    render();if(isMultiplayer)sendFullGameStateToOpponent(false);
+    // An effect already activated still resolves if its source subsequently leaves the field.
+    await window.xlwSoulSummon(chosen,true,'emperor-summon:'+effectTurn+':'+(sourceCard._xlwInstanceId||sourceCard.id),{sourcePile:()=>playerExtraDeck});
+    logBattle(`【始皇帝】橫放【${target.card.name}】，處理【${chosen.name}】的召喚。`);
+    render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+  }finally{pending.delete(key);}
+};
 
 window.xlwResolveAkumaSearch = async function(unit,zone,idx){
   if(!isMyTurn||!['召喚階段','戰術佈陣','進攻宣言'].includes(phase)||field[zone]?.[idx]!==unit||unit.akumaUsedTurn===turn||window.isUnitSilenced(unit,zone,idx))return false;

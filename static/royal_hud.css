@@ -2294,3 +2294,8 @@ body.xlw-game-ended #xlwStarlightAtmosphere::before{animation:none!important;}
  body.xlw-royal-ui #xlwStarlightAtmosphere .starlight-particles[class]{animation:none!important;}
 }
 body.xlw-royal-ui.xlw-game-ended #xlwStarlightAtmosphere :is(.starlight-particles,.starlight-glow-ambient){animation:none!important;}
+/* Emperor uses a full-card, confirmed picker; other card selectors keep their layout. */
+.xlw-emperor-picker{width:min(94vw,820px)!important;max-width:94vw!important;max-height:92dvh!important;}
+.xlw-emperor-picker .xlw-card-search-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important;}
+.xlw-emperor-picker .xlw-card-search-option img{height:200px!important;object-fit:contain!important;}
+@media(max-height:450px){.xlw-emperor-picker{padding:12px!important;}.xlw-emperor-picker .xlw-card-search-option img{height:145px!important;}}
