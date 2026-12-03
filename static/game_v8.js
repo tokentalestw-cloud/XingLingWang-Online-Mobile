@@ -52306,7 +52306,7 @@ function showGraveyardDetailModal(title, graveList) {
     
     cardEl.onmouseover = () => showModal(card);
     cardEl.onclick = async () => {
-      if(graveList===graveyard&&(card.id==='R-ART-0071'||card.name==='狗頭陶罐')){
+      if((graveList===graveyard||title==='我方墓地')&&(card.id==='R-ART-0071'||card.name==='狗頭陶罐')){
         await window.xlwActivateDogPotFromGrave(card,()=>overlay.remove());return;
       }
 
