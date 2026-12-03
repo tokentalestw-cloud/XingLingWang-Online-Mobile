@@ -19,3 +19,5 @@ for(const replacement of [true,false])test(`real snapshot assignments preserve c
   const a=source.indexOf('        field.player_front = (window.XLW_battleRuleWindow'),b=source.indexOf('        window.XLWBattleFlow?.reconcile',a);assert.ok(a>0&&b>a);vm.runInContext(source.slice(a,b),g);
   assert.equal(g.field.player_front[0]===g.unit,!replacement);assert.equal(g.field.player_front[0].card.attack,9);outer();assert.equal(g.XLWBattleFlow.inCombat,false);
 });
+
+test('all three Maces including the final copy remain claimable after a same-card field snapshot',async()=>{const g=fixture();g.unit.card={...c('R-ORC-0040'),_xlwInstanceId:'blood-orc'};g.unit.equipments=['3星菜刀'];for(let n=0;n<3;n++){g.field.player_front[0]=structuredClone(g.unit);assert.equal(await g.run(),true);}assert.equal(g.pile.length,0);assert.equal(g.dest.length,3);assert.equal(new Set(g.dest.map(c=>c._xlwInstanceId)).size,3);});

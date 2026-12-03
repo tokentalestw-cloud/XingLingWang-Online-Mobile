@@ -2282,3 +2282,15 @@ html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar {
 .xlw-soul-return-box #xlwSoulConfirm,.xlw-soul-return-box #xlwSoulCancel {min-height:32px;padding:5px 10px!important;}
 .xlw-soul-card button {min-width:32px;min-height:30px;touch-action:manipulation;}
 @media(max-height:450px){.xlw-soul-return-box h2{font-size:15px;}.xlw-soul-return-box p{font-size:11px!important;margin-top:3px!important;}.xlw-soul-return-box #xlwSoulList{max-height:none!important;}.xlw-soul-return-box #xlwSoulList img{height:92px!important;}.xlw-soul-return-box>div:last-child>div:first-child{font-size:11px!important;}.xlw-soul-return-box #xlwCurrentSoulSum{font-size:15px!important;}}
+/* Keep the full-resolution scene still on phones; short action effects are unaffected. */
+@media(pointer:coarse),(prefers-reduced-motion:reduce){
+ body.xlw-royal-ui #xlwStarlightAtmosphere :is(.starlight-glow-ambient,.starlight-particles){animation:none!important;}
+ body.xlw-royal-ui #xlwStarlightAtmosphere::before{animation:none!important;}
+}
+body.xlw-game-ended :is(.slot,.battle-cell,.star-line,.hand-card,.starlight-particles,.starlight-glow-ambient,.btn-shine){animation:none!important;}
+body.xlw-game-ended #xlwStarlightAtmosphere::before{animation:none!important;}
+/* Match the layered-star selectors so phone and post-game pauses override their defaults. */
+@media(pointer:coarse),(prefers-reduced-motion:reduce){
+ body.xlw-royal-ui #xlwStarlightAtmosphere .starlight-particles[class]{animation:none!important;}
+}
+body.xlw-royal-ui.xlw-game-ended #xlwStarlightAtmosphere :is(.starlight-particles,.starlight-glow-ambient){animation:none!important;}

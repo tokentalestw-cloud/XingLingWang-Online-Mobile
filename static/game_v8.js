@@ -4057,7 +4057,7 @@ function xlwIsHappyGraveyard(card) {
 }
 
 function xlwIsTrackedOrcEquipment(card) {
-  return !!card && (['C-ORC-0063','R-ORC-0044','R-0RC-0044'].includes(card.id) || /挑釁獸人的面具|符咒獸人的符咒帽/.test(card.name||''));
+  return !!card && (/NMG-0019/.test(card.id||'')||/^法術保護(?:-護盾)?$/.test(card.name||'')||['C-ORC-0063','R-ORC-0044','R-0RC-0044'].includes(card.id) || /挑釁獸人的面具|符咒獸人的符咒帽/.test(card.name||''));
 }
 function xlwAttachTrackedOrcEquipment(unit,card,isPlayer) {
   if(!unit||!card)return false;
@@ -4067,13 +4067,14 @@ function xlwAttachTrackedOrcEquipment(unit,card,isPlayer) {
     const identified=window.XLWDuelConsistency?.identify([card])[0];
     card._xlwInstanceId=identified?._xlwInstanceId || globalThis.crypto?.randomUUID?.() || 'equip-'+Date.now()+'-'+Math.random();
   }
+  if(/NMG-0019/.test(card.id||'')||/^法術保護(?:-護盾)?$/.test(card.name||''))card={...card,name:'法術保護',_xlwEquipmentLabel:card.name};
   const attached=unit.attachedSpells ||= [];
   if(attached.some(c=>c._xlwInstanceId===card._xlwInstanceId))return false;
   const grave=isPlayer?graveyard:window.XLW_ENEMY?.grave;
   const exile=isPlayer?playerExileZone:enemyExileZone;
   if([grave,exile].some(pile=>pile?.some(c=>c?._xlwInstanceId===card._xlwInstanceId)))return false;
   card.originalOwner ||= isPlayer?'player':'enemy';
-  attached.push(card);unit.equipments.push(card.name);
+  attached.push(card);unit.equipments.push(card._xlwEquipmentLabel||card.name);
   return true;
 }
 function xlwTakeTrackedOrcEquipment(unit,card) {
@@ -4085,7 +4086,7 @@ function xlwDetachTrackedOrcEquipment(unit,zone) {
   const tracked=(unit.attachedSpells||[]).filter(xlwIsTrackedOrcEquipment);
   unit.attachedSpells=(unit.attachedSpells||[]).filter(card=>!xlwIsTrackedOrcEquipment(card));
   for(const card of tracked){
-    const i=(unit.equipments||[]).indexOf(card.name);if(i<0)continue;unit.equipments.splice(i,1);
+    const i=(unit.equipments||[]).indexOf(card._xlwEquipmentLabel||card.name);if(i<0)continue;unit.equipments.splice(i,1);
     const own=(card.originalOwner || (zone.startsWith('player_')?'player':'enemy'))==='player';
     const grave=own?graveyard:(window.XLW_ENEMY.grave ||= enemyGraveyard);
     if(!grave.some(c=>c===card || card._xlwInstanceId&&c?._xlwInstanceId===card._xlwInstanceId))grave.push(card);
@@ -6645,7 +6646,7 @@ async function xlwSeparateAllFusedUnits(isPlayer = true) {
 
     const unitsToPlace = [
       {
-        unitObj: u,
+        unitObj: {card:u.card,tapped:false,attackTapped:false,attacking:false,target:null,summonedTurn:turn,summonedZone:origZone,equipments:[]},
         card: u.card,
         isHost: true,
         displayName: `${u.card.name} (主體)`
@@ -6711,6 +6712,7 @@ async function xlwSeparateAllFusedUnits(isPlayer = true) {
         continue;
       }
       item.unitObj.tapped=false;
+      item.unitObj.attackTapped=false;
       item.unitObj.attacking=false;
       item.unitObj.target=null;
       item.unitObj.summonedZone = chosenSlot.zone;
@@ -7610,6 +7612,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
       continue;
     }
     item.unitObj.tapped=false;
+    item.unitObj.attackTapped=false;
     item.unitObj.attacking=false;
     item.unitObj.target=null;
     item.unitObj.summonedZone = chosenSlot.zone;
@@ -9616,6 +9619,9 @@ window.xlwRestoreFactionState = function(state, peer = false, options = {}) {
   }
 };
 window.xlwResetFactionState = function() {
+  for(const id of ['playerField','enemyField']){const node=typeof document==='undefined'?null:document.getElementById?.(id);if(node){delete node.dataset.card;node.innerHTML=id==='playerField'?'我方場地':'場地區';node.classList?.remove('has-card');}}
+  if(typeof document!=='undefined')document.body?.classList?.remove('xlw-game-ended');
+  window.XLW_smallDragonEndEvents=new Set();
   window.xlwResetCurseSummon?.();
   window.XLW_fairyRetreats = [];
   window.XLW_playerRouletteWheel = [];
@@ -19558,7 +19564,8 @@ async function castSpell(handIndex) {
             const eqName = chosen.name;
             u.equipments.splice(chosen.eqIdx, 1);
             
-            const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+            const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
             const cloned = structuredClone(cardObj);
             cloned.type = "magic";
             hand.push(cloned);
@@ -20952,7 +20959,8 @@ async function xlwPushUnit(startZone, startIdx, direction, options = {}) {
         pushedUnit.equipments.forEach(eqName => {
           const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
           if (isTempMagic) return;
-          const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+          const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
           graveList.push(structuredClone(cardObj));
           logBattle(`✨ 裝備卡 ${eqName} 因單位回手進入墓地。`);
         });
@@ -22700,7 +22708,8 @@ async function xlwConfirmTributeOnce() {
           unit.equipments.forEach(eqName => {
             const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
             if (isTempMagic) return;
-            const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+            const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
             const cloned = structuredClone(cardObj);
             cloned.type = "magic";
             graveyard.push(cloned);
@@ -25039,7 +25048,8 @@ async function performSummonToSlot(zone, idx) {
                   removedNames.push(eqName);
                   const isTemp = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
                   if (!isTemp) {
-                    const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+                    const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
                     targetGrave.push(structuredClone(cardObj));
                   }
                 });
@@ -25061,7 +25071,8 @@ async function performSummonToSlot(zone, idx) {
                 removedNames.push(eqName);
                 const isTemp = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
                 if (!isTemp) {
-                  const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+                  const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
                   targetGrave.push(structuredClone(cardObj));
                 }
               });
@@ -27720,7 +27731,9 @@ function xlwDrawTurnClock(state,read) {
   let node=document.getElementById('xlwTurnClock');
   if(!node){node=document.createElement('div');node.id='xlwTurnClock';node.className='xlw-turn-clock';node.setAttribute('role','timer');document.body.appendChild(node);}
   const panel=document.getElementById('phaseDisplayPanelHard')||document.getElementById('phaseDisplayPanel');
-  if(!state||state.turn!==read.turn||!panel||!read.enabled){node.hidden=true;return;}
+  if(!state||state.turn!==read.turn||!panel||!read.enabled||read.over||document.hidden){node.hidden=true;node._xlwDrawKey=null;return;}
+  const drawKey=[state.turn,state.phase,Math.ceil(state.remaining/1000),Math.ceil(state.stageRemaining/1000),state.paused,window.innerWidth,window.innerHeight].join(':');
+  if(node._xlwDrawKey===drawKey)return;node._xlwDrawKey=drawKey;
   const rect=panel.getBoundingClientRect();if(!rect.width||!rect.height){node.hidden=true;return;}
   const seconds=Math.max(0,Math.ceil(Math.min(state.remaining,state.stageRemaining)/1000));
   node.hidden=false;node.style.left=rect.left+'px';node.style.top=Math.min(rect.bottom+5,window.innerHeight-43)+'px';node.style.width=rect.width+'px';
@@ -27737,7 +27750,7 @@ function xlwEnsureTurnClock() {
       window.XLWFactionChoices.controller?.waiting||(window.XLW_battleRuleWindow?.localPassed&&!window.XLW_battleRuleWindow?.peerPassed))});
   window.XLW_turnClock=window.XLWTurnClock.create({read,expire:xlwExpireTurnClock,draw:xlwDrawTurnClock,
     publish:clock=>{if(isMultiplayer&&ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({action:'turn_clock',clock}));}});
-  setInterval(()=>{void window.XLW_turnClock.tick().catch(error=>{console.error('Turn clock expiry failed',error);setStatus('回合計時自動處理中，請確認連線。');});},200);
+  setInterval(()=>{if(isGameOverFlag||!window.XLW_gameInProgress)return;void window.XLW_turnClock.tick().catch(error=>{console.error('Turn clock expiry failed',error);setStatus('回合計時自動處理中，請確認連線。');});},200);
   for(const type of ['pointerdown','click','keydown'])document.addEventListener(type,event=>{
     if(event.isTrusted&&window.XLW_turnClock.locked&&!event.target?.closest?.('#xlwFixedTopRightActionBar')){event.preventDefault();event.stopImmediatePropagation();}
   },true);
@@ -30133,7 +30146,9 @@ async function xlwHandleWolfMaceCombatSuccess(winningUnit, winZone, winIdx, winO
     return ['magic','魔法'].includes(c.type)&&orc(c)&&!/消耗|場地/.test(subtype)&&(/裝備/.test(subtype+keywords)||c.id==='R-ORC-0025');
   });
   const eligible=unit=>unit?.card&&orc(unit.card)&&equipped(unit);
-  if(!eligible(winningUnit)||field[winZone]?.[winIdx]!==winningUnit)return false;
+  const initial=field[winZone]?.[winIdx];
+  if(!initial||(initial!==winningUnit&&(!winningUnit?.card?._xlwInstanceId||initial.card?._xlwInstanceId!==winningUnit.card._xlwInstanceId))||!eligible(initial))return false;
+  winningUnit=initial;
   const extra=()=>isPlayerOwner?playerExtraDeck:(window.XLW_enemyExtraDeck||enemyExtraDeck);
   const destination=()=>isPlayerOwner?hand:(window.XLW_ENEMY.hand ||= []);
   const mace=extra()?.find(c=>c?.id==='R-ORC-0054');
@@ -31267,7 +31282,8 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
               attacker.equipments.forEach(eqName => {
                 const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
                 if (isTempMagic) return;
-                const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+                const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
                 const cloned = structuredClone(cardObj);
                 cloned.type = "magic";
                 window.XLW_ENEMY.grave.push(cloned);
@@ -31295,7 +31311,8 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
           attacker.equipments.forEach(eqName => {
             const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
             if (isTempMagic) return;
-            const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+            const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
             const cloned = structuredClone(cardObj);
             cloned.type = "magic";
             window.XLW_ENEMY.grave.push(cloned);
@@ -31325,7 +31342,8 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
         window.xlwDetachTrackedOrcEquipment?.(attacker,attZone);
         if (attacker.equipments && attacker.equipments.length > 0) {
           attacker.equipments.forEach(eqName => {
-            const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+            const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
             const cloned = structuredClone(cardObj);
             cloned.type = "magic";
             graveyard.push(cloned);
@@ -35102,7 +35120,8 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
       }
       const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
       if (isTempMagic) return;
-      const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+      const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
       const cloned = structuredClone(cardObj);
       cloned.type = "magic";
       if (owner === "player") {
@@ -36642,6 +36661,7 @@ window.xlwResolveCandyResidentEndPhase = async function(isPlayer) {
 // End Candy Resident trigger.
 
 async function runNeutralEndPhaseEffects(isPlayerSide) {
+  if(!isPlayerSide)await window.xlwResolveSmallDragonEnd?.(false);
   if(window.XLWPG2&&!window.XLWPG2.once('end:'+turn+':'+isPlayerSide,null,'neutral-end'))return;
   const mySidePrefix = isPlayerSide ? "player_" : "enemy_";
   const oppSidePrefix = isPlayerSide ? "enemy_" : "player_";
@@ -40007,44 +40027,8 @@ async function endPlayerTurnAndRunEnemy() {
     }
   }
 
-  // 💀 骷髏人：小骷龍 (R-SKT-0058) 結束階段結算
-  const exiledThisTurn = window.XLW_pg2ExileEvents ? window.XLW_pg2ExileEvents.filter(e=>e.turn===turn&&e.sourceOwner==='player').length : window.XLW_playerExiledCardsThisTurn || 0;
-  if (exiledThisTurn > 0) {
-    const extraDeck = window.XLW_playerExtraDeck || playerExtraDeck || [];
-    const dragonInExtra = extraDeck.filter(c => c && (c.id === "R-SKT-0058" || c.name?.includes("小骷龍")));
-    if (dragonInExtra.length > 0) {
-      const maxSend = Math.min(exiledThisTurn, dragonInExtra.length);
-      const confirmSend = await showXLWConfirm("【小骷龍】送墓效果", `本回合因效果除外了 ${exiledThisTurn} 張卡！是否使額外區的 ${maxSend} 張【小骷龍】進入墓地？`);
-      if (confirmSend) {
-        let sent = 0;
-        for (let i = extraDeck.length - 1; i >= 0 && sent < maxSend; i--) {
-          if (extraDeck[i] && (extraDeck[i].id === "R-SKT-0058" || extraDeck[i].name?.includes("小骷龍"))) {
-            const dc = extraDeck.splice(i, 1)[0];
-            graveyard.push(dc);
-            sent++;
-          }
-        }
-        logBattle(`✨【小骷龍】效果：從額外區將 ${sent} 張【小骷龍】送入墓地！`);
-        if (typeof renderExtraDecks === "function") renderExtraDecks();
-        render();
-      }
-    }
-  }
-
-  const dragonInGrave = graveyard.filter(c => c && (c.id === "R-SKT-0058" || c.name?.includes("小骷龍")));
-  if (dragonInGrave.length > 0) {
-    for (const dCard of [...dragonInGrave]) {
-      const emptySlots = window.xlwGetEmptyPlayerSlots();
-      if (emptySlots.length > 0) {
-        if (dCard && await window.xlwSpecialSummonUnit(dCard, true, {sourcePile: () => graveyard})) {
-          logBattle(`✨【小骷龍】結束階段效果：從墓地特殊召喚【小骷龍】！`);
-        }
-        render();
-      } else {
-        break;
-      }
-    }
-  }
+  // One same-name extra-zone card and one grave revival per end-stage timing.
+  await window.xlwResolveSmallDragonEnd(true);
 
   const hasBossLady = field["player_front"].concat(field["player_back"]).some(u => {
     return u && u.card && (u.card.id === "VRT-0001" || u.card.id === "SSSR-VRT-0001" || u.card.id === "SR-VRT-0056" || u.card.name?.includes("酒館闆娘") || u.card.name?.includes("酒館老闆娘"));
@@ -43302,7 +43286,8 @@ function renderField() {
               obj.equipments.forEach(eqName => {
                 const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
                 if (isTempMagic) return;
-                const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+                const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
                 const cloned = structuredClone(cardObj);
                 cloned.type = "magic";
                 if (owner === "player") {
@@ -44158,90 +44143,9 @@ function renderField() {
               }
             }
 
-            // 🔨 鍛造之神 阿庫瑪 (SSR-ORC-0064) 主動技能
-            if (obj.card.id === "SSR-ORC-0064" || obj.card.name?.includes("阿庫瑪")) {
-              if (window.isUnitSilenced(obj, zone, idx)) {
-                setStatus("該單位處於沉默狀態，無法發動效果。");
-                return;
-              }
-              if (obj.akumaUsedTurn === turn) {
-                setStatus("【鍛造之神 阿庫瑪】的效果本回合已使用過。");
-                return;
-              }
-              function isOrcEquipCard(c) {
-                if (!c || c.type !== "magic") return false;
-                const isOrcFaction = c.faction === "獸人" || c.deck === "獸人" || c.id?.includes("ORC") || c.id?.includes("0RC") || c.id?.includes("ROC");
-                const isEquip = (c.keywords && (c.keywords.includes("裝備") || c.keywords.includes("裝備卡"))) || ["斧", "刀", "棒", "錘", "帽", "弓", "盾", "劍", "裝備"].some(k => c.name?.includes(k));
-                return isOrcFaction && isEquip;
-              }
-              const orcEquips = [];
-              // 1. 牌庫
-              deck.forEach(c => {
-                if (isOrcEquipCard(c)) {
-                  orcEquips.push({ card: c, source: "deck" });
-                }
-              });
-              // 2. 墓地
-              graveyard.forEach(c => {
-                if (isOrcEquipCard(c)) {
-                  orcEquips.push({ card: c, source: "grave" });
-                }
-              });
-              // 3. 我方場上裝備
-              for (const z of ["player_front", "player_back"]) {
-                (field[z] || []).forEach((u, colIdx) => {
-                  if (u && u.equipments && u.equipments.length > 0) {
-                    u.equipments.forEach((eqName, eqIdx) => {
-                      const eqCard = allCards.find(c => c && c.type === "magic" && isOrcEquipCard(c) && (c.name === eqName || eqName.includes(c.name) || c.name.includes(eqName))) || { id: "ORC-EQUIP", name: eqName, type: "magic", faction: "獸人" };
-                      if (isOrcEquipCard(eqCard)) {
-                        orcEquips.push({ card: eqCard, source: "field", unit: u, eqIdx, eqName, zone: z, idx: colIdx });
-                      }
-                    });
-                  }
-                });
-              }
-
-              if (orcEquips.length > 0) {
-                const choices = orcEquips.map((item, i) => ({
-                  text: `【${item.card.name}】(${item.source === "deck" ? "牌庫" : (item.source === "grave" ? "墓地" : `場上 ${item.unit.card.name}`)})`,
-                  value: i
-                }));
-                const pick = await showXLWChoiceModal("【鍛造之神 阿庫瑪】尋找裝備", "主要階段限一次，從場上/墓地/牌庫尋找 1 張獸人裝備卡加入手牌：", choices);
-                if (pick !== null && pick !== undefined) {
-                  obj.akumaUsedTurn = turn;
-                  const chosen = orcEquips[pick];
-                  if (chosen.source === "deck") {
-                    const dIdx = deck.indexOf(chosen.card);
-                    if (dIdx >= 0) deck.splice(dIdx, 1);
-                    shuffle(deck);
-                  } else if (chosen.source === "grave") {
-                    const gIdx = graveyard.indexOf(chosen.card);
-                    if (gIdx >= 0) graveyard.splice(gIdx, 1);
-                  } else if (chosen.source === "field") {
-                    const u = chosen.unit;
-                    u.equipments.splice(chosen.eqIdx, 1);
-                    if (chosen.eqName.includes("戰斧牛排")) {
-                      u.atkModifier = (u.atkModifier || 0) - 5;
-                      u.steakBonus = false;
-                    } else if (chosen.eqName.includes("弓箭")) {
-                      u.atkModifier = (u.atkModifier || 0) - 1;
-                      u.hasRanged = false;
-                    } else if (chosen.eqName.includes("符咒帽")) {
-                      u.magicImmune = false;
-                    } else if (chosen.eqName.includes("菜刀") || chosen.eqName.includes("迴旋飛斧")) {
-                      u.piercing = false;
-                    }
-                  }
-                  hand.push(chosen.card);
-                  const sourceName = chosen.source === "deck" ? "牌庫" : (chosen.source === "grave" ? "墓地" : "場上");
-                  logBattle(`🔨【鍛造之神 阿庫瑪】效果：從${sourceName}將【${chosen.card.name}】加入手牌！`);
-                  render();
-                  return;
-                }
-              } else {
-                setStatus("場上、墓地與牌庫中無獸人裝備卡可檢索！");
-                return;
-              }
+            // A confirmed physical equipment selection, including the location it comes from.
+            if (obj.card.id === "SSR-ORC-0064" || obj.card.name==='鍛造之神 阿庫瑪') {
+              await window.xlwResolveAkumaSearch(obj,zone,idx);return;
             }
 
             // 💀 (skt-katy) 運輸局會計員 凱蒂 (C-SKT-0060) 主動技能
@@ -49132,7 +49036,8 @@ function setupWebSocketEvents() {
               unit.equipments.forEach(eqName => {
                 const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
                 if (isTempMagic) return;
-                const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+                const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
                 const cloned = structuredClone(cardObj);
                 cloned.type = "magic";
                 window.XLW_ENEMY.grave.push(cloned);
@@ -49487,7 +49392,8 @@ function setupWebSocketEvents() {
           obj.equipments.forEach(eqName => {
             const isTempMagic = ["削弱藥水", "振奮藥水", "塗毒", "睡眠反擊拳"].some(x => eqName.includes(x));
             if (isTempMagic) return;
-            const cardObj = allCards.find(c => c && c.name === eqName) || { name: eqName, type: "magic" };
+            const canonicalName=String(eqName).replace(/-護盾$/,'');
+      const cardObj = allCards.find(c => c && c.name === canonicalName) || { name: canonicalName, type: "magic" };
             const cloned = structuredClone(cardObj);
             cloned.type = "magic";
             if (zone.startsWith("enemy_")) {
@@ -52790,6 +52696,8 @@ function calculateUnitCount(isPlayer) {
 }
 
 function triggerCallGameEnd(winner, specialReason = "") {
+  document.body.classList.add('xlw-game-ended');window.XLWTravelerFigure?.clear();window.XLWMusic?.end();
+  const stoppedClock=document.getElementById('xlwTurnClock');if(stoppedClock)stoppedClock.hidden=true;
   const isCallGame = true;
   isGameOverFlag = true;
   countdownActive = false;
@@ -53049,6 +52957,8 @@ function handleTurnEndCountdownLogic(isPlayerEnding = isMyTurn) {
 }
 
 function executeGameOverCalculations(isCallGame = false) {
+  document.body.classList.add('xlw-game-ended');window.XLWTravelerFigure?.clear();window.XLWMusic?.end();
+  const stoppedClock=document.getElementById('xlwTurnClock');if(stoppedClock)stoppedClock.hidden=true;
   isGameOverFlag = true;
   
   let playerStars = playerBonusScore;
@@ -56568,6 +56478,56 @@ async function xlwCheckBananaMarquisMovement(isPlayerOwner) {
 // ==========================================
 // Virtual World Deck Card Effects Helpers
 // ==========================================
+
+window.xlwResolveAkumaSearch = async function(unit,zone,idx){
+  if(!isMyTurn||!['召喚階段','戰術佈陣','進攻宣言'].includes(phase)||field[zone]?.[idx]!==unit||unit.akumaUsedTurn===turn||window.isUnitSilenced(unit,zone,idx))return false;
+  window.XLWDuelConsistency.identify(deck);window.XLWDuelConsistency.identify(graveyard);
+  const choices=[...window.xlwGetAvailableOrcEquipments(),...deck.filter(c=>window.xlwOrcEquipmentCard(c)).map(card=>({source:'deck',card,name:card.name}))];
+  if(!choices.length){setStatus('場上、墓地與牌庫中沒有可回收的獸人裝備。');return false;}
+  const effectTurn=turn,sourceId=unit.card._xlwInstanceId;
+  const n=await showXLWChoiceModal('鍛造之神 阿庫瑪：選擇獸人裝備','點選卡圖查看，選定一張後按確認；牌名旁會標示來源。',choices.map((x,value)=>({text:x.card.name+' · '+(x.source==='deck'?'牌庫':x.source==='graveyard'?'墓地':'場上・'+x.unitCard.name),card:x.card,value})),{confirmCard:true,preventOverlayClose:true});
+  const selected=choices[n],live=field[zone]?.[idx];
+  if(!Number.isInteger(n)||!selected||turn!==effectTurn||!live||(live!==unit&&(!sourceId||live.card._xlwInstanceId!==sourceId))||live.akumaUsedTurn===turn||window.isUnitSilenced(live,zone,idx))return false;
+  let card;
+  if(selected.source==='deck'||selected.source==='graveyard')card=window.XLWDuelConsistency.takeKnownCard(selected.source==='deck'?deck:graveyard,selected.card);
+  else{
+    const target=field[selected.zone]?.[selected.slotIdx],equip=target?.equipments?.[selected.eqIdx];
+    if(!target||(target.card!==selected.unitCard&&(!selected.unitCard._xlwInstanceId||target.card._xlwInstanceId!==selected.unitCard._xlwInstanceId))||window.xlwOrcEquipmentCard(equip)?.id!==selected.card.id)return false;
+    target.equipments.splice(selected.eqIdx,1);
+    const names=target.equipments.map(e=>typeof e==='string'?e:e?.card?.name||e?.name||'');
+    if(selected.name.includes('戰斧牛排')){target.atkModifier=(target.atkModifier||0)-5;target.steakBonus=names.some(n=>n.includes('戰斧牛排'));}
+    if(selected.name.includes('弓箭')){target.atkModifier=(target.atkModifier||0)-1;target.hasRanged=names.some(n=>n.includes('弓箭'));}
+    if(selected.name.includes('符咒帽')&&!names.some(n=>/符咒帽|法術保護/.test(n)))target.magicImmune=false;
+    if(/菜刀|迴旋飛斧/.test(selected.name)&&!names.some(n=>/菜刀|迴旋飛斧|肌肉魔法/.test(n)))target.piercing=false;
+    card=structuredClone(window.xlwTakeTrackedOrcEquipment(target,selected.card)||selected.card);
+  }
+  if(!card)return false;
+  if(!card._xlwInstanceId)card._xlwInstanceId=crypto.randomUUID();
+  hand.push(card);live.akumaUsedTurn=turn;if(selected.source==='deck')shuffle(deck);
+  logBattle(`【鍛造之神 阿庫瑪】從${selected.source==='deck'?'牌庫':selected.source==='graveyard'?'墓地':'場上'}回收【${card.name}】。`);
+  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+};
+window.xlwResolveSmallDragonEnd = async function(own){
+  const side=own?'player':'enemy',key=side+':'+turn,seen=window.XLW_smallDragonEndEvents ||=new Set();
+  if(seen.has(key))return false;seen.add(key);
+  const effectTurn=turn,current=()=>turn===effectTurn&&window.XLW_smallDragonEndEvents===seen;
+  const extra=()=>own?playerExtraDeck:(window.XLW_enemyExtraDeck||enemyExtraDeck),grave=()=>own?graveyard:(window.XLW_ENEMY.grave ||=enemyGraveyard);
+  const isDragon=c=>c?.id==='R-SKT-0058'||c?.name==='小骷龍';
+  const count=(window.XLW_pg2ExileEvents||[]).filter(e=>e.turn===turn&&e.sourceOwner===side).length;
+  const dragon=extra().find(isDragon);
+  if(count>0&&dragon){
+    const yes=await window.xlwChooseFactionAction(own,'dragon-end:'+key,'小骷龍：額外區','本次結束階段可使額外區 1 張小骷龍進入墓地。',[{text:'發動',value:true},{text:'不發動',value:false}]);
+    if(!current())return false;
+    if(yes===true){const moved=window.XLWDuelConsistency.moveKnownCard(extra(),grave(),dragon);if(moved)await window.xlwOnCardEntersGraveyard?.(moved,own,false);}
+  }
+  const pool=grave().filter(isDragon);
+  if(pool.length){
+    const n=pool.length===1?0:await window.xlwChooseFactionAction(own,'dragon-revive:'+key,'小骷龍：召喚','同一結束階段只召喚 1 張；選擇要召喚的卡。',pool.map((card,value)=>({text:card.name,card,value})),{confirmCard:true});
+    if(!current())return false;
+    const card=pool[n];if(card)await window.xlwSoulSummon(card,own,'dragon-slot:'+key,{sourcePile:grave});
+  }
+  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+};
 
 // Big Ash resolves its conditional destruction in order, even when it destroys itself.
 window.xlwResolveBigAsh = async function(source,zone,idx,own) {
