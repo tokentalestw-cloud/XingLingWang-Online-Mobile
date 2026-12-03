@@ -1,0 +1,7 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const code=fs.readFileSync('static/game_v8.js','utf8');const g={};g.window=g;vm.createContext(g);vm.runInContext(code.slice(code.indexOf('window.xlwGetCardGhostCount ='),code.indexOf('window.xlwSoulGrave =')),g);
+const c=text=>({type:'unit',art_subtype:'虛擬，亡靈',effect_text:text});
+for(const [text,wanted] of [['',[]],['立即：可還魂4',[]],['使你手牌1張亡魂3或以下的單位被打出',[]],['你的墓地亡魂0時召喚此卡',[]],['亡魂0',[0]],['亡魂1',[1]],['亡魂-1',[-1]],['亡魂1或亡魂-1',[1,-1]],['亡魂-1~1',[-1,0,1]],['亡魂5-6。立即：可還魂3',[5,6]],['貫穿。亡魂2',[2]]])test('printed soul keyword: '+text,()=>{assert.deepEqual(Array.from(g.xlwGetCardGhostCount(c(text))),wanted);assert.equal(g.xlwIsSoulMaterial(c(text)),wanted.length>0);});
+for(const card of [null,{...c('亡魂1'),type:'magic'},{...c('亡魂1'),art_subtype:'野獸'}, {...c(''),name:'亡靈女孩',id:'R-VRT-0051'},{...c(''),name:'不明人口',id:'R-VRT-0062'},{...c(''),name:'不敢喝孟婆湯的亡靈',id:'R-VRT-0068'}])test('no implicit value from card type or historical name: '+JSON.stringify(card),()=>assert.deepEqual(Array.from(g.xlwGetCardGhostCount(card)),[]));
+const cards=JSON.parse(fs.readFileSync('data/cards.json','utf8'));
+for(const card of cards.filter(c=>c.type==='unit'&&c.art_subtype?.includes('亡靈')))test('catalogue own Soul keyword only: '+card.id,()=>{const expected=/(?:^|[。；;\n])\s*亡魂\s*-?\d/.test(card.effect_text||'');assert.equal(g.xlwGetCardGhostCount(card).length>0,expected);});

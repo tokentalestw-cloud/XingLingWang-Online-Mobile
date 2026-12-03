@@ -56388,58 +56388,18 @@ window.xlwResolveBigAsh = async function(source,zone,idx,own) {
 };
 
 window.xlwGetCardGhostCount = function(card) {
-  if (!card) return [0];
-  const isUndead = ["unit","單位","單位卡"].includes(card.type) && card.art_subtype && card.art_subtype.includes("亡靈");
-  if (!isUndead) return [0];
-
-  const name = card.name || "";
-  const effect = card.effect_text || "";
-
-  // Named cards with special multi-values first (so regex doesn't prematurely return single value for "亡魂1或亡魂-1")
-  if (name.includes("不明人口") || card.id?.includes("VRT-0062")) return [1, -1];
-  if (name.includes("不敢喝孟婆湯的亡靈") || card.id?.includes("VRT-0068")) return [-1, 0, 1];
-  if (name.includes("亡靈阿姨") || card.id?.includes("VRT-0076")) return [2];
-
-  if (effect.includes("亡魂")) {
-    let orMatch = effect.match(/亡魂\s*(-?\d+)\s*或\s*(?:亡魂\s*)?(-?\d+)/);
-    if (orMatch) {
-      return [parseInt(orMatch[1], 10), parseInt(orMatch[2], 10)];
-    }
-    // Support -1~1, -1-1, or plain numbers
-    let match = effect.match(/亡魂\s*(-?\d+)\s*[~～至-]\s*(-?\d+)/);
-    if (match) {
-      const start = parseInt(match[1], 10);
-      const end = parseInt(match[2], 10);
-      const range = [];
-      const low = Math.min(start, end);
-      const high = Math.max(start, end);
-      for (let i = low; i <= high; i++) range.push(i);
-      return range;
-    }
-    match = effect.match(/亡魂\s*(-?\d+)/);
-    if (match) {
-      return [parseInt(match[1], 10)];
-    }
-  }
-
-  // Fallbacks for known cards
-  if (name.includes("迷你骨灰")) return [1];
-  if (name.includes("小骨灰")) return [2];
-  if (name.includes("中骨灰")) return [3];
-  if (name.includes("大骨灰")) return [4];
-  if (name.includes("究極老骨灰")) return [5, 6];
-  if (name.includes("老骨灰")) return [5];
-  if (name.includes("復活的亡靈魔菇")) return [1, 2];
-  if (name.includes("亡靈病患兄弟")) return [1, 2, 3];
-  if (name.includes("幽靈骨灰妹妹")) return [-1];
-  if (name.includes("亡靈女孩")) return [1];
-  if (name.includes("過勞的外科醫師")) return [4];
-  if (name.includes("萬年老骨灰")) return [6, 7, 8];
-
-  return [0];
+  if(!card||!['unit','單位','單位卡'].includes(card.type)||!String(card.art_subtype||'').includes('亡靈'))return [];
+  // Only the card's own printed Soul keyword supplies a value. Effect targets and absent values are not Soul 0.
+  const effect=String(card.effect_text||'').match(/(?:^|[。；;\n])\s*(亡魂\s*-?\d[^。；;\n]*)/)?.[1];
+  if(!effect)return [];
+  let match=effect.match(/亡魂\s*(-?\d+)\s*或\s*(?:亡魂\s*)?(-?\d+)/);
+  if(match)return [...new Set([Number(match[1]),Number(match[2])])];
+  match=effect.match(/亡魂\s*(-?\d+)\s*[~～至-]\s*(-?\d+)/);
+  if(match){const low=Math.min(Number(match[1]),Number(match[2])),high=Math.max(Number(match[1]),Number(match[2]));return Array.from({length:high-low+1},(_,i)=>low+i);}
+  match=effect.match(/亡魂\s*(-?\d+)/);
+  return match?[Number(match[1])]:[];
 };
-
-window.xlwIsSoulMaterial = card => !!card&&['unit','單位','單位卡'].includes(card.type)&&String(card.art_subtype||'').includes('亡靈')&&/亡魂\s*-?\d/.test(card.effect_text||'');
+window.xlwIsSoulMaterial = card => window.xlwGetCardGhostCount(card).length>0;
 window.xlwSoulGrave = function(own){if(own)return graveyard;const pile=window.XLW_ENEMY.grave ||= enemyGraveyard||[];enemyGraveyard=pile;return pile;};
 window.xlwSoulCandidates = function(own,excluded=[]){
  const keys=new Set(excluded.map(c=>c?._xlwInstanceId||c));
