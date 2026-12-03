@@ -23114,6 +23114,7 @@ async function performSummonToSlot(zone, idx) {
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
+    if(card.id==="VRT-0019"||card.name==="大骨灰")await window.xlwResolveBigAsh(field[zone]?.[idx],zone,idx,summonOwner);
     // Special placement bypasses the normal-hand immediate-effects block below.
     // These undead effects still need their counter window before moving cards.
     if ((["SKT-0014","SKT-0053","SKT-0027","SKT-0006","SKT-0041","SKT-0048","SKT-0050","SKT-0005","SKT-0015","VLG-0061","CND-0068","VLG-0009","CND-0014","ORC-0009","ORC-0014","ORC-0007"].some(id=>card.id?.includes(id)) || ["骷髏頭","瘟疫傳教士","骷髏護士長","除屍雞","墓園管理員 小凱希","墓地運輸者 凱拉","棺材船","瘟疫使者","造墓者小布","海坊主","甜點將軍","恐怖錄影帶","被咬的夾心餅乾","獸人王 加爾帝","獸人挑戰者","獸人跳戰者"].includes(card.name)) && field[zone]?.[idx]) {
@@ -26253,47 +26254,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         render();
       }
       else if (card.id === "VRT-0019" || card.name?.includes("大骨灰")) {
-        const myUndeads = [];
-        for (const r of ["front", "back"]) {
-          const z = "player_" + r;
-          field[z].forEach((u, i) => {
-            if (u && u.card && u.card.art_subtype?.includes("亡靈")) {
-              myUndeads.push({ zone: z, idx: i, unit: u });
-            }
-          });
-        }
-        if (myUndeads.length > 0) {
-          const choices = myUndeads.map((u, i) => ({ text: u.unit.card.name, value: i, boardTarget: {zone: u.zone, idx: u.idx} }));
-          const chosenIdx = await showXLWChoiceModal("大骨灰 效果", "選擇我方一個要破壞的亡靈單位：", choices);
-          if (chosenIdx !== null && chosenIdx !== undefined) {
-            const selectedMy = myUndeads[chosenIdx];
-            const oppUnits = [];
-            for (const r of ["front", "back"]) {
-              const z = "enemy_" + r;
-              field[z].forEach((u, i) => {
-                if (u && u.card && getUnitStars(u) <= 2) {
-                  oppUnits.push({ zone: z, idx: i, unit: u });
-                }
-              });
-            }
-            if (oppUnits.length > 0) {
-              const choices2 = oppUnits.map((u, i) => ({ text: u.unit.card.name, value: i, boardTarget: {zone: u.zone, idx: u.idx} }));
-              const chosenIdx2 = await showXLWChoiceModal("大骨灰 效果", "選擇對手一個星級 <= 2 的單位破壞：", choices2);
-              if (chosenIdx2 !== null && chosenIdx2 !== undefined) {
-                const selectedOpp = oppUnits[chosenIdx2];
-                logBattle(`✨ 大骨灰 效果：破壞我方的【${selectedMy.unit.card.name}】！`);
-                await destroyUnit(selectedMy.zone, selectedMy.idx, "player", false);
-                logBattle(`✨ 大骨灰 效果：破壞對手的【${selectedOpp.unit.card.name}】！`);
-                await destroyUnit(selectedOpp.zone, selectedOpp.idx, "enemy", false);
-              }
-            } else {
-              logBattle("大骨灰 效果：對手場上無星級 <= 2 的單位，效果無法發動。");
-            }
-          }
-        } else {
-          logBattle("大骨灰 效果：我方場上無亡靈單位。");
-        }
-        render();
+        await window.xlwResolveBigAsh(field[zone]?.[idx],zone,idx,true);
       }
       else if (card.id === "VRT-0021" || card.name?.includes("究極老骨灰")) {
         const myUndeads = [];
@@ -33146,43 +33107,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
     render();
   }
   else if (card.id === "VRT-0019" || card.name?.includes("大骨灰")) {
-    const enemyUndeads = [];
-    for (const r of ["front", "back"]) {
-      const z = "enemy_" + r;
-      field[z].forEach((u, i) => {
-        if (u && u.card && u.card.art_subtype?.includes("亡靈")) {
-          enemyUndeads.push({ zone: z, idx: i, unit: u });
-        }
-      });
-    }
-    if (enemyUndeads.length > 0) {
-      const myUnits = [];
-      for (const r of ["front", "back"]) {
-        const z = "player_" + r;
-        field[z].forEach((u, i) => {
-          if (u && u.card && getUnitStars(u) <= 2) {
-            myUnits.push({ zone: z, idx: i, unit: u });
-          }
-        });
-      }
-      if (myUnits.length > 0) {
-        const selectedEnemy = enemyUndeads.reduce((best, item) => {
-          if (!best) return item;
-          return (item.unit.card.score || 0) < (best.unit.card.score || 0) ? item : best;
-        }, null);
-        const selectedPlayer = myUnits.reduce((best, item) => {
-          if (!best) return item;
-          return (item.unit.card.score || 0) > (best.unit.card.score || 0) ? item : best;
-        }, null);
-        if (selectedEnemy && selectedPlayer) {
-          logBattle(`✨ 對手 大骨灰 效果：破壞對手的【${selectedEnemy.unit.card.name}】！`);
-          await destroyUnit(selectedEnemy.zone, selectedEnemy.idx, "enemy", false);
-          logBattle(`✨ 對手 大骨灰 效果：破壞我方的【${selectedPlayer.unit.card.name}】！`);
-          await destroyUnit(selectedPlayer.zone, selectedPlayer.idx, "player", false);
-        }
-      }
-    }
-    render();
+    await window.xlwResolveBigAsh(field[destZone]?.[destIdx],destZone,destIdx,false);
   }
   else if (card.id === "VRT-0021" || card.name?.includes("究極老骨灰")) {
     const enemyUndeads = [];
@@ -56638,6 +56563,45 @@ async function xlwCheckBananaMarquisMovement(isPlayerOwner) {
 // ==========================================
 // Virtual World Deck Card Effects Helpers
 // ==========================================
+
+// Big Ash resolves its conditional destruction in order, even when it destroys itself.
+window.xlwResolveBigAsh = async function(source,zone,idx,own) {
+  if(!source?.card||field[zone]?.[idx]!==source)return false;
+  const side=own?'player':'enemy',other=own?'enemy':'player';
+  const key=xlwFactionDecisionKey(source,zone,'big-ash',source.bigAshSerial=(source.bigAshSerial||0)+1);
+  const pool=(prefix,predicate)=>['front','back'].flatMap(row=>(field[prefix+'_'+row]||[]).flatMap((unit,i)=>{
+    const z=prefix+'_'+row;
+    if(!unit?.card||!predicate(unit,z,i)||window.isUnitEffectImmune?.(unit,z,i))return [];
+    window.XLWDuelConsistency.identify([unit.card]);
+    return [{zone:z,idx:i,unit,id:unit.card._xlwInstanceId}];
+  }));
+  const current=t=>t&&field[t.zone]?.[t.idx]?.card?._xlwInstanceId===t.id?field[t.zone][t.idx]:null;
+  const choose=async(list,suffix,title,msg)=>{
+    if(!list.length)return null;
+    const n=await window.xlwChooseFactionAction(own,key+suffix,title,msg,list.map((t,value)=>({text:t.unit.card.name,card:t.unit.card,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true,forceChoice:true});
+    return Number.isInteger(n)?list[n]:null;
+  };
+  const undead=u=>String(u.card.art_subtype||'').includes('亡靈');
+  const mine=await choose(pool(side,undead),':cost','大骨灰：破壞我方亡靈','先點選要破壞的我方亡靈單位（可選大骨灰自己）。');
+  const mineUnit=current(mine);
+  if(!mineUnit||!undead(mineUnit)||window.isUnitEffectImmune?.(mineUnit,mine.zone,mine.idx))return false;
+  logBattle(`【大骨灰】破壞我方【${mineUnit.card.name}】。`);
+  mineUnit._xlwPendingDestroyOwner=side;
+  if(!await destroyUnit(mine.zone,mine.idx,side,false)) {
+    logBattle('【大骨灰】我方亡靈未成功被破壞，不執行後續破壞。');return false;
+  }
+  const low=(u,z,i)=>getUnitStars(u,z,i)<=2;
+  const enemies=pool(other,low);
+  if(!enemies.length){logBattle('【大骨灰】敵方沒有可被指定的 2 星或以下單位。');render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;}
+  const target=await choose(enemies,':enemy','大骨灰：破壞敵方單位','我方亡靈已被破壞；點選敵方 2 星或以下單位。');
+  const live=current(target);
+  if(live&&low(live,target.zone,target.idx)&&!window.isUnitEffectImmune?.(live,target.zone,target.idx)){
+    live._xlwPendingDestroyOwner=side;
+    await destroyUnit(target.zone,target.idx,other,false);
+    logBattle(`【大骨灰】對敵方【${live.card.name}】結算破壞。`);
+  }
+  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+};
 
 window.xlwGetCardGhostCount = function(card) {
   if (!card) return [0];

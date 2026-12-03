@@ -23,7 +23,7 @@ test('packaged pose bounds stay inside the transparent atlas',()=>{
  const frames=JSON.parse(code.split('/* PACKAGED_FRAMES_BEGIN */')[1].split('/* PACKAGED_FRAMES_END */')[0]);
  assert.deepEqual(frames,meta.frames);
 });
-test('missing artwork draws nothing; ready frames keep their proportions and mirror only when walking left',()=>{
+test('missing artwork draws nothing; ready frames keep their proportions and mirror only when walking right',()=>{
  let loaded;
  const env={document:{addEventListener(){},querySelectorAll(){return[];}},addEventListener(){},Image:class{constructor(){loaded=this;}}};env.window=env;
  vm.createContext(env);vm.runInContext(fs.readFileSync('static/traveler_figure.js','utf8'),env);
@@ -34,7 +34,8 @@ test('missing artwork draws nothing; ready frames keep their proportions and mir
  loaded.onload();assert.equal(env.XLWTravelerFigure.ready,true);
  env.XLWTravelerFigure.paint(canvas,0,-.4,false);assert.equal(draws.length,1);assert.ok(!mirrors.some(([x])=>x===-1));
  const [,sx,sy,sw,sh,dx,dy,dw,dh]=draws[0];assert.ok(Math.abs(dw/dh-sw/sh)<1e-10);assert.ok(dx>=0&&dy>=0&&dx+dw<=384&&dy+dh<=576);
- env.XLWTravelerFigure.paint(canvas,1,-.4,true);assert.ok(mirrors.some(([x,y])=>x===-1&&y===1));assert.equal(ctx.imageSmoothingQuality,'high');
+ env.XLWTravelerFigure.paint(canvas,1,-.4,true);assert.ok(!mirrors.some(([x])=>x===-1));
+ env.XLWTravelerFigure.paint(canvas,1,.4,true);assert.ok(mirrors.some(([x,y])=>x===-1&&y===1));assert.equal(ctx.imageSmoothingQuality,'high');
 });
 
 for(const tribute of [false,true])test('landing reveals only the current card without rebuilding game state; tribute='+tribute,()=>{

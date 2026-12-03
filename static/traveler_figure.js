@@ -29,7 +29,8 @@
     const scale=Math.min(w*.98/sw,h*.88/sh),dw=sw*scale,dh=sh*scale;
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     ctx.save();
-    if(walking&&yaw<0){ctx.translate(w,0);ctx.scale(-1,1);}
+    // The illustrated atlas faces left; mirror only for rightward travel.
+    if(walking&&yaw>0){ctx.translate(w,0);ctx.scale(-1,1);}
     const shadow=ctx.createRadialGradient(w/2,h*.94,0,w/2,h*.94,w*.31);
     shadow.addColorStop(0,'rgba(0,0,0,.4)');shadow.addColorStop(1,'rgba(0,0,0,0)');
     ctx.save();ctx.translate(w/2,h*.94);ctx.scale(1,.18);ctx.translate(-w/2,-h*.94);
