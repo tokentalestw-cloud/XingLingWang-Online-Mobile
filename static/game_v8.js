@@ -23120,6 +23120,8 @@ async function performSummonToSlot(zone, idx) {
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
+    if(card.id?.includes('VRT-0027')||card.name==='誤診的亡靈醫生')await window.xlwResolveMisdiagnosis(card,zone,idx,summonOwner);
+    if(card.id?.includes('VRT-0026')||/復活的亡靈[魔蘑]菇/.test(card.name||''))await window.xlwResolveRevivingMushroom(card,zone,idx,summonOwner);
     if(card.id==='SSSR-NMS-0041'||card.name?.includes('天蠍座'))await window.xlwResolveScorpio(card,zone,idx,summonOwner);
     if(card.id==="VRT-0019"||card.name==="大骨灰")await window.xlwResolveBigAsh(field[zone]?.[idx],zone,idx,summonOwner);
     // Special placement bypasses the normal-hand immediate-effects block below.
@@ -26072,34 +26074,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         await window.xlwResolveSoulImmediate(card,zone,idx,true);
       }
       else if (card.id === "SSSR-VRT-0027" || card.id === "VRT-0027" || card.name?.includes("誤診的亡靈醫生")) {
-        const prefix = zone.startsWith("player_") ? "player_" : "enemy_";
-        const others = [];
-        for (const r of ["front", "back"]) {
-          const z = prefix + r;
-          field[z].forEach((u, i) => {
-            if (u && u.card && u !== field[zone][idx]) {
-              const isUndeadUnit = u.card.art_subtype && u.card.art_subtype.includes("亡靈");
-              if (isUndeadUnit) {
-                others.push({ zone: z, idx: i, unit: u });
-              }
-            }
-          });
-        }
-        if (others.length > 0) {
-          const choices = others.map((item, i) => ({
-            text: `${item.zone.includes("front") ? "前排" : "後排"}${item.idx + 1} 的 ${item.unit.card.name}`,
-            value: i
-          }));
-          const chosenIdx = await showXLWChoiceModal("誤診的亡靈醫生 效果", "選擇我方一個其他亡靈單位破壞：", choices);
-          if (chosenIdx !== null && chosenIdx !== undefined) {
-            const selected = others[chosenIdx];
-            logBattle(`✨ 誤診的亡靈醫生 效果：破壞了場上的【${selected.unit.card.name}】！`);
-            await destroyUnit(selected.zone, selected.idx, "player", false);
-            await window.xlwSummonUndeadFromGraveyard(true);
-          }
-        } else {
-          logBattle("誤診的亡靈醫生 效果：場上無其他我方亡靈單位，無法發動效果。");
-        }
+        await window.xlwResolveMisdiagnosis(card,zone,idx,true);
       }
       else if (card.id === "R-VRT-0062" || card.name?.includes("不明人口")) {
         logBattle(`✨ 不明人口 立即效果發動：自爆！`);
@@ -26213,21 +26188,8 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
           logBattle("虛擬大魔菇王 效果：牌組中無無需祭品的魔菇單位，效果無效。");
         }
       }
-      else if (card.id === "VRT-0026" || card.name?.includes("復活的亡靈魔菇")) {
-        if (window.XLW_rejoiningMushroom) {
-          // bypass
-        } else {
-          logBattle(`✨ 復活的亡靈魔菇 立即效果發動：自爆！`);
-          window.XLW_rejoiningMushroom = true;
-          await destroyUnit(zone, idx, "player", false);
-          const gIdx = graveyard.indexOf(card);
-          if (gIdx >= 0) {
-            graveyard.splice(gIdx, 1);
-          }
-          await window.xlwSpecialSummonUnit(card, true);
-          window.XLW_rejoiningMushroom = false;
-          render();
-        }
+      else if (card.id?.includes("VRT-0026") || /復活的亡靈[魔蘑]菇/.test(card.name||'')) {
+        await window.xlwResolveRevivingMushroom(card,zone,idx,true);
       }
       else if (card.id === "VRT-0016" || card.name?.includes("迷你骨灰")) {
         const eligible = hand.filter(c => c && c.type === "unit" && c.art_subtype?.includes("亡靈") && getCardTributeCost(c) === 0);
@@ -32905,30 +32867,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
         await window.xlwResolveSoulImmediate(card,destZone,destIdx,false);
       }
   else if (card.id === "SSSR-VRT-0027" || card.id === "VRT-0027" || card.name?.includes("誤診的亡靈醫生")) {
-    const prefix = destZone.startsWith("player_") ? "player_" : "enemy_";
-    const others = [];
-    for (const r of ["front", "back"]) {
-      const z = prefix + r;
-      field[z].forEach((u, i) => {
-        if (u && u.card && u !== field[destZone][destIdx]) {
-          const isUndeadUnit = u.card.art_subtype && u.card.art_subtype.includes("亡靈");
-          if (isUndeadUnit) {
-            others.push({ zone: z, idx: i, unit: u });
-          }
-        }
-      });
-    }
-    if (others.length > 0) {
-      const selected = others.reduce((best, item) => {
-        if (!best) return item;
-        return (item.unit.card.score || 0) < (best.unit.card.score || 0) ? item : best;
-      }, null);
-      if (selected) {
-        logBattle(`✨ 對手 誤診的亡靈醫生 效果：破壞了場上的【${selected.unit.card.name}】！`);
-        await destroyUnit(selected.zone, selected.idx, "enemy", false);
-        await window.xlwSummonUndeadFromGraveyard(false);
-      }
-    }
+    await window.xlwResolveMisdiagnosis(card,destZone,destIdx,false);
   }
   else if (card.id === "R-VRT-0062" || card.name?.includes("不明人口")) {
     logBattle(`✨ 對手 不明人口 立即效果發動：自爆！`);
@@ -33017,21 +32956,8 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
       render();
     }
   }
-  else if (card.id === "VRT-0026" || card.name?.includes("復活的亡靈魔菇")) {
-    if (window.XLW_rejoiningMushroom) {
-      // bypass
-    } else {
-      logBattle(`✨ 對手 復活的亡靈魔菇 立即效果發動：自爆！`);
-      window.XLW_rejoiningMushroom = true;
-      await destroyUnit(destZone, destIdx, "enemy", false);
-      const gIdx = window.XLW_ENEMY.grave.indexOf(card);
-      if (gIdx >= 0) {
-        window.XLW_ENEMY.grave.splice(gIdx, 1);
-      }
-      await window.xlwSpecialSummonUnit(card, false);
-      window.XLW_rejoiningMushroom = false;
-      render();
-    }
+  else if (card.id?.includes("VRT-0026") || /復活的亡靈[魔蘑]菇/.test(card.name||'')) {
+    await window.xlwResolveRevivingMushroom(card,destZone,destIdx,false);
   }
   else if (card.id === "VRT-0016" || card.name?.includes("迷你骨灰")) {
     const eligible = window.XLW_ENEMY.hand.filter(c => c && c.type === "unit" && c.art_subtype?.includes("亡靈") && getCardTributeCost(c) === 0);
@@ -35792,7 +35718,6 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     }
   }
 
-  await window.xlwResolveSoulHospitalDeath?.(unit,zone,soulHospitalRoster);
 
   // 金幣蘑菇 (R-VRT-0055) 死亡觸發
   if (unit.card.id === "R-VRT-0055" || unit.card.name?.includes("金幣蘑菇")) {
@@ -35945,6 +35870,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
 
   await cleanUnitLeavingField(unit, zone);
   if (field[zone][idx] === unit) field[zone][idx] = null;
+  await window.xlwResolveSoulHospitalDeath?.(unit,zone,soulHospitalRoster);
   if ((unit.card.id === "C-ART-0072" || unit.card.name === "木乃伊") && !window.isUnitSilenced(unit, zone, idx)) {
     for (let i = 0; i < destructionEffectTimes; i++) await xlwResolveArtifactCycle("destroy", owner === "player", 0, {zone,idx,card:unit.card});
   }
@@ -57029,6 +56955,26 @@ window.xlwSummonUndeadFromGraveyard = async function(own,options={}){
  const selected=pool[n],card=selected&&window.XLWDuelConsistency.findKnownCard(grave,selected);if(!card)return false;
  return window.xlwSoulSummon(card,own,key,{sourcePile:()=>window.xlwSoulGrave(own),asPlay:!!options.asPlay});
 };
+window.xlwResolveRevivingMushroom = async function(card,zone,idx,own){
+ const unit=field[zone]?.[idx];if(!unit||unit.xlwImmediateNegated||window.isUnitSilenced(unit,zone,idx))return false;
+ if(card?._xlwInstanceId&&unit.card?._xlwInstanceId!==card._xlwInstanceId)return false;
+ const physical=unit.card,key=xlwFactionDecisionKey(unit,zone,'reviving-mushroom');
+ if(!await destroyUnit(zone,idx,own?'player':'enemy',false))return false;
+ const grave=()=>window.xlwSoulGrave(own),live=window.XLWDuelConsistency.findKnownCard(grave(),physical);
+ if(!live)return false;
+ return window.xlwSoulSummon(live,own,key,{sourcePile:grave});
+};
+window.xlwResolveMisdiagnosis = async function(card,zone,idx,own){
+ const source=field[zone]?.[idx];if(!source||source.xlwImmediateNegated||window.isUnitSilenced(source,zone,idx))return false;
+ if(card?._xlwInstanceId&&source.card?._xlwInstanceId!==card._xlwInstanceId)return false;
+ const prefix=own?'player_':'enemy_',key=xlwFactionDecisionKey(source,zone,'misdiagnosis');
+ const pool=['front','back'].flatMap(row=>(field[prefix+row]||[]).flatMap((unit,i)=>unit&&unit!==source&&String(unit.card?.art_subtype||'').includes('亡靈')?[{unit,zone:prefix+row,idx:i}]:[]));
+ if(!pool.length)return false;
+ const n=await window.xlwChooseFactionAction(own,key,'誤診的亡靈醫生：破壞目標','點選我方另一個亡靈單位，破壞成功後再召喚墓地1張亡靈。',pool.map((t,value)=>({text:t.unit.card.name,card:t.unit.card,value,boardTarget:{zone:t.zone,idx:t.idx}})),{boardOnly:true,forceChoice:true});
+ const t=pool[n],live=t&&field[t.zone]?.[t.idx];if(!live||!(live===t.unit||live.card?._xlwInstanceId&&live.card._xlwInstanceId===t.unit.card?._xlwInstanceId))return false;
+ if(!await destroyUnit(t.zone,t.idx,own?'player':'enemy',false))return false;
+ return window.xlwSummonUndeadFromGraveyard(own,{eventKey:key+':revive'});
+};
 window.xlwSoulHospitalRoster = function(dead,zone){
  if(!String(dead.card?.art_subtype||'').includes('亡靈'))return [];
  const own=zone.startsWith('player_'),prefix=own?'player_':'enemy_';
@@ -57052,18 +56998,23 @@ window.xlwSoulGraveCanTotalZero = function(own){
  let sums=new Set([0]);for(const c of window.xlwSoulCandidates(own)){const next=new Set();for(const n of sums)for(const value of window.xlwGetCardGhostCount(c))next.add(n+value);sums=next;}return sums.has(0);
 };
 window.xlwSoulHospitalUpgrade = async function(r,own,key){
- const extra=own?playerExtraDeck:enemyExtraDeck,card=extra.find(c=>c?.id?.includes('VRT-0061'));
- if(!card||field[r.zone]?.[r.idx]!==r.unit||!window.xlwSoulGraveCanTotalZero(own))return false;
+ const extra=()=>own?playerExtraDeck:enemyExtraDeck;
+ const card=extra().find(c=>c?.id?.includes('VRT-0061'));if(!card)return false;
+ const current=()=>{const u=field[r.zone]?.[r.idx];return u&&(u===r.unit||r.unit.card?._xlwInstanceId&&u.card?._xlwInstanceId===r.unit.card._xlwInstanceId&&(!r.unit._xlwBoardEntryId||u._xlwBoardEntryId===r.unit._xlwBoardEntryId))?u:null;};
+ const valid=()=>current()&&!window.isUnitSilenced?.(current(),r.zone,r.idx)&&window.XLWDuelConsistency.findKnownCard(extra(),card)&&window.xlwSoulGraveCanTotalZero(own);
+ if(!valid())return false;
  const use=await window.xlwChooseFactionAction(own,key+':upgrade','無照的亡靈醫院院長：升級','院長效果已結算，墓地亡魂總和可為0。是否升級？',[{text:'升級',card,value:true},{text:'不升級',value:false}],{actionChoices:true});
- if(!use)return false;
+ if(!use||!valid())return false;
  const prefix=own?'player_':'enemy_',slots=[];
  for(const row of ['front','back']){for(let idx=0;idx<5;idx++)if(!field[prefix+row][idx]||prefix+row===r.zone&&idx===r.idx)slots.push({zone:prefix+row,idx});if(slots.length)break;}
  const n=await window.xlwChooseFactionAction(own,key+':upgrade-slot','院長升級位置','點選合法位置（前排優先）。',slots.map((slot,value)=>({text:'升級入場',value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true});
- const slot=slots[n];if(!slot||field[r.zone]?.[r.idx]!==r.unit||!extra.includes(card)||!window.xlwSoulGraveCanTotalZero(own))return false;
- extra.splice(extra.indexOf(card),1);field[r.zone][r.idx]=null;await xlwDiscardFusionMagic(r.unit,r.zone);await cleanUnitLeavingField(r.unit,r.zone);
- exileCard(r.unit.card,own?'player':'enemy');for(const part of r.unit.devourCards||[])if(part.card)window.xlwSoulGrave(own).push(part.card);
- if(field[slot.zone][slot.idx]){window.xlwSoulGrave(own).push(card);return false;}
- field[slot.zone][slot.idx]={card,tapped:false,attacking:false,target:null,equipments:[],summonedTurn:turn,summonedZone:slot.zone};
+ const slot=slots[n];if(!slot||!valid()||field[slot.zone][slot.idx]&&!(slot.zone===r.zone&&slot.idx===r.idx))return false;
+ const original=current(),upgrade=window.XLWDuelConsistency.takeKnownCard(extra(),card);if(!upgrade)return false;
+ field[r.zone][r.idx]=null;await xlwDiscardFusionMagic(original,r.zone);await cleanUnitLeavingField(original,r.zone);
+ exileCard(original.card,own?'player':'enemy');for(const part of original.devourCards||[])if(part.card)window.xlwSoulGrave(own).push(part.card);
+ if(field[slot.zone][slot.idx]){window.xlwSoulGrave(own).push(upgrade);return false;}
+ field[slot.zone][slot.idx]={card:upgrade,tapped:false,attacking:false,target:null,equipments:[],summonedTurn:turn,summonedZone:slot.zone};
+ logBattle('【亡靈醫院院長】升級為【無照的亡靈醫院院長】。');
  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
 };
 window.xlwResolveSoulHospitalDeath = async function(dead,zone,roster){
@@ -58753,8 +58704,8 @@ window.xlwResolveEndPhaseEffects = async function(isPlayerSide) {
     const ownGrave = isPlayerSide ? graveyard : (window.XLW_ENEMY.grave || []);
     const dummyCard = extraDeck.find(c => c && (c.id === "VRT-0010" || c.id === "R-VRT-0062" || c.name?.includes("不明人口")));
     if (dummyCard) {
-      extraDeck.splice(extraDeck.indexOf(dummyCard), 1);
-      ownGrave.push(dummyCard);
+      const moved=window.XLWDuelConsistency.moveKnownCard(extraDeck,ownGrave,dummyCard);
+      if(moved)await window.xlwOnCardEntersGraveyard?.(moved,isPlayerSide,false);
       logBattle(`✨ 無照的亡靈醫院院長 效果：使我方額外區的【${dummyCard.name}】送入墓地！`);
       render();
     }
