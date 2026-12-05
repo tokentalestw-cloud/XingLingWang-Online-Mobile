@@ -8833,6 +8833,20 @@ function getUnitAtk(unit, zone, lane, isBeingAttacked = false) {
   return baseAtk + rainbowBonus - (unit.houndDebuff || 0);
 }
 
+// Captive stars count for the side holding the captor, without changing the captor's battle stats.
+window.xlwPrintedCardStars = function(card){
+ const c=card?.card||card,n=Number(c?.score??c?.stars??c?.star??0);return Number.isFinite(n)?n:0;
+};
+window.xlwCapturedStars = function(unit){
+ const seen=new Set(unit?.card?._xlwInstanceId?[unit.card._xlwInstanceId]:[]);
+ return (unit?.kidnappedCards||[]).reduce((sum,entry)=>{
+  const card=entry?.card||entry;if(!card||!['unit','單位','單位卡'].includes(card.type))return sum;
+  const key=card._xlwInstanceId||card;if(seen.has(key))return sum;seen.add(key);
+  return sum+window.xlwPrintedCardStars(card);
+ },0);
+};
+window.xlwBoardUnitStars = (unit,zone,idx)=>getUnitStars(unit,zone,idx)+window.xlwCapturedStars(unit);
+
 // 單位星數分數 (加入加成)
 function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, recordReduction = null) {
   if (!unit) return 0;
@@ -45040,80 +45054,7 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
             // 2. 銷贓 (R-ART-0053)
             const isXiaozang = obj.card?.id === "R-ART-0053" || obj.card?.name?.includes("銷贓");
             if (isXiaozang) {
-              if (obj.tapped) {
-                setStatus("【銷贓】已橫置，無法發動效果！");
-                
-                return;
-              }
-              if (obj.xiaozangEffectUsedTurn === turn) {
-                setStatus("【銷贓】的效果本回合已使用過。");
-                
-                return;
-              }
-
-              // Scan friendly field for units that have kidnapped cards
-              const kidnappedChoices = [];
-              for (const z of ["player_front", "player_back"]) {
-                field[z].forEach((u, i) => {
-                  if (u && u.kidnappedCards && u.kidnappedCards.length > 0) {
-                    u.kidnappedCards.forEach((c, cIdx) => {
-                      kidnappedChoices.push({
-                        text: `在【${u.card.name}】下的【${c.name}】(${c.tribute || 0}⭐)`,
-                        value: { kidnapperUnit: u, card: c, cardIdx: cIdx }
-                      });
-                    });
-                  }
-                });
-              }
-
-              if (kidnappedChoices.length === 0) {
-                setStatus("我方場上沒有任何被綁架的卡牌可供銷贓！");
-                
-                return;
-              }
-
-              const confirmUse = await showXLWConfirm(
-                "銷贓 效果發動",
-                "是否發動【銷贓】效果：橫置此單位，選擇 1 張被我方綁架的卡牌洗回其持有者牌庫，並獲得該牌星級的額外分數？"
-              );
-              if (confirmUse) {
-                window.XLW_playerActionsPerformedThisTurn = true;
-                const chosenIdx = await showXLWChoiceModal("選擇要銷贓的卡牌", "請選擇一張被綁架的卡牌：", kidnappedChoices);
-                if (chosenIdx !== null && chosenIdx !== undefined) {
-                  const choiceObj = kidnappedChoices[chosenIdx];
-                  const targetCard = choiceObj.card;
-                  const stars = Number(targetCard.tribute || 0);
-
-                  // Remove from kidnapper
-                  choiceObj.kidnapperUnit.kidnappedCards.splice(choiceObj.cardIdx, 1);
-
-                  // Shuffle back to owner's deck
-                  const originalOwner = targetCard.originalOwner || "enemy";
-                  if (originalOwner === "player") {
-                    deck.push(targetCard);
-                    shuffle(deck);
-                    logBattle(`✨ 銷贓 效果：將我方被綁架的【${targetCard.name}】洗回我方牌庫。`);
-                  } else {
-                    window.XLW_ENEMY.deck.push(targetCard);
-                    shuffle(window.XLW_ENEMY.deck);
-                    logBattle(`✨ 銷贓 效果：將對手被綁架的【${targetCard.name}】洗回對手牌庫。`);
-                  }
-
-                  // Add score
-                  playerBonusScore += stars;
-                  obj.tapped = true;
-                  obj.xiaozangEffectUsedTurn = turn;
-
-                  logBattle(`✨ 銷贓 效果發動：橫置自身，銷贓【${targetCard.name}】，我方額外獲得 +${stars}★ 點數！`);
-                  renderScore();
-
-                  if (isMultiplayer) {
-                    sendFullGameStateToOpponent();
-                  }
-                  render();
-                }
-              }
-              return;
+              await window.xlwResolveFence(obj,zone,idx);return;
             }
 
             // 3. 迪斯麥 (R-ART-0054 / SSR-ART-0054)
@@ -46992,7 +46933,7 @@ function renderScore() {
   for (const zone of ["player_front", "player_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         playerStars += uStars;
         playerFieldStars += uStars;
         recordUnit("player", u, uStars, i);
@@ -47004,7 +46945,7 @@ function renderScore() {
   for (const zone of ["enemy_front", "enemy_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         enemyStars += uStars;
         enemyFieldStars += uStars;
         recordUnit("enemy", u, uStars, i);
@@ -52340,7 +52281,7 @@ function calculateTotalStars(isPlayer) {
   for (const zone of zones) {
     field[zone].forEach((u, i) => {
       if (u) {
-        stars += getUnitStars(u, zone, i);
+        stars += window.xlwBoardUnitStars(u, zone, i);
       }
     });
   }
@@ -52373,7 +52314,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
   for (const zone of ["player_front", "player_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         playerStars += uStars;
         playerFieldStars += uStars;
       }
@@ -52385,7 +52326,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
   for (const zone of ["enemy_front", "enemy_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         enemyStars += uStars;
         enemyFieldStars += uStars;
       }
@@ -52630,7 +52571,7 @@ function executeGameOverCalculations(isCallGame = false) {
   for (const zone of ["player_front", "player_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         playerStars += uStars;
         playerFieldStars += uStars;
       }
@@ -52642,7 +52583,7 @@ function executeGameOverCalculations(isCallGame = false) {
   for (const zone of ["enemy_front", "enemy_back"]) {
     field[zone].forEach((u, i) => {
       if (u) {
-        const uStars = getUnitStars(u, zone, i);
+        const uStars = window.xlwBoardUnitStars(u, zone, i);
         enemyStars += uStars;
         enemyFieldStars += uStars;
       }
@@ -56154,6 +56095,28 @@ window.xlwActivateDogPotFromGrave = async function(selected,close=()=>{}){
   close();
   return window.xlwSpecialSummonUnit(card,true,{sourcePile:()=>graveyard,payCost:()=>{if(!valid())return false;if(stage==='召喚階段')normalSummonUsed=true;else tacticalSummonUsed=true;return true;}});
 };
+window.xlwResolveFence = async function(source,zone,idx){
+ const effectTurn=turn,physical=source?.card?._xlwInstanceId;
+ const current=()=>{const u=field[zone]?.[idx];return u&&(u===source||physical&&u.card?._xlwInstanceId===physical)?u:null;};
+ const valid=()=>zone.startsWith('player_')&&isMyTurn&&turn===effectTurn&&['召喚階段','戰術佈陣','進攻宣言','主要階段'].includes(phase)&&current()&&current().xiaozangEffectUsedTurn!==turn&&!window.isUnitSilenced(current(),zone,idx);
+ if(!valid())return false;
+ const pending=window.XLW_fencePending ||=new Set(),key=physical||source;if(pending.has(key))return false;pending.add(key);
+ try{
+  const pool=['player_front','player_back'].flatMap(z=>(field[z]||[]).flatMap((unit,i)=>(unit?.kidnappedCards||[]).filter(Boolean).map(card=>({unit,zone:z,idx:i,card}))));
+  if(!pool.length){setStatus('我方場上沒有可銷贓的被綁架卡牌。');return false;}
+  const n=await showXLWChoiceModal('銷贓：選擇被綁架卡牌','選取並確認後，洗回原持有者牌庫，依該卡星數獲得獎勵。',pool.map((t,value)=>({text:t.card.name+' · '+window.xlwPrintedCardStars(t.card)+'★',card:t.card,value})),{confirmCard:true,preventOverlayClose:true});
+  const selected=Number.isInteger(n)&&pool[n];if(!selected||!valid())return false;
+  const captor=field[selected.zone]?.[selected.idx];
+  if(!captor||!(captor===selected.unit||selected.unit.card?._xlwInstanceId&&captor.card?._xlwInstanceId===selected.unit.card._xlwInstanceId))return false;
+  const card=window.XLWDuelConsistency.takeKnownCard(captor.kidnappedCards,selected.card);if(!card)return false;
+  const owner=card.originalOwner||card.owner||card.ownerSide||'enemy',pile=owner==='player'?deck:(window.XLW_ENEMY.deck ||= []);
+  pile.push(card);shuffle(pile);const stars=window.xlwPrintedCardStars(card);playerBonusScore+=stars;
+  current().xiaozangEffectUsedTurn=turn;window.XLW_playerActionsPerformedThisTurn=true;
+  logBattle(`【銷贓】將【${card.name}】洗回${owner==='player'?'我方':'對手'}牌庫，獎勵${stars>=0?'+':''}${stars}★。`);
+  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
+ }finally{pending.delete(key);}
+};
+
 window.xlwResolveEmperorEffect = async function(source,zone,idx){
   const effectTurn=turn,sourceCard=source?.card;
   const current=()=>{const u=field[zone]?.[idx];return u&&(u===source||sourceCard?._xlwInstanceId&&u.card?._xlwInstanceId===sourceCard._xlwInstanceId)?u:null;};
