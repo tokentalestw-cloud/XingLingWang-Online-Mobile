@@ -12,7 +12,7 @@ async ([index,seed,pressure])=>{
  deck=Array.from({length:16},()=>({...LITTLE_TRAVELER}));
 
  for(let t=0;t<12;t++){
-   turn=t*2+1;phase='召喚階段';isMyTurn=true;
+   window.XLW_turnSneakCount=0;turn=t*2+1;phase='召喚階段';isMyTurn=true;
    deck.splice(0,2);
    if(t>0) await checkCallGameAtTurnStart(true);
    if(isGameOverFlag)break;

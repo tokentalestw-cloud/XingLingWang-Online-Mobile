@@ -31220,6 +31220,13 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
           }
           sneakMsg = `，對手選擇放棄「偷襲」回手，使該單位留在場上處於疲勞狀態`;
         }
+      } else if(window.XLW_ENEMY.expert&&attacker.card.faction==='喵喵賊'&&
+          (window.XLW_callGameDeclaringPlayer==='enemy'&&window.XLW_callGameDeclared||
+           countdownActive&&countdownRemaining<=2)&&getUnitStars(attacker,attZone,attIdx)>=3){
+        attacker.tapped=true;
+        attacker.attacking=false;
+        attacker.target=null;
+        sneakMsg='，對手選擇留場保分';
       } else {
         window.xlwDetachTrackedOrcEquipment?.(attacker,attZone);
         if (attacker.equipments && attacker.equipments.length > 0) {
@@ -32691,6 +32698,17 @@ function countSelectedTributesValue(tributesList, targetCard) {
   return value;
 }
 
+// Additional plays still consume a real hand card and obey placement/blue-star restrictions.
+async function expertPlayCat(c) {
+  if(!c||!window.XLW_ENEMY.hand.includes(c)||!window.xlwGetEmptyEnemySlots().length)return;
+  await window.xlwSpecialSummonUnit(c,false,{
+    sourcePile:()=>window.XLW_ENEMY.hand,
+    choosePlacement:slots=>{
+      const [zone,idx]=XLWExpert.slot(window.XLW_ENEMY.expert,c,field);
+      return slots.find(s=>s.zone===zone&&s.idx===idx)||slots[0];
+    }
+  });
+}
 async function triggerAiSummonEffects(card, destZone, destIdx) {
 
   if (!card || !field[destZone]?.[destIdx]?.card) return;
@@ -32726,6 +32744,12 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
   }
 
   await window.xlwResolvePG2Summon(card, destZone, destIdx, false);
+  if(!isMultiplayer&&window.XLW_ENEMY.expert&&card.name==='喵女'&&field[destZone][destIdx]?.card&&!window.isUnitSilenced(field[destZone][destIdx],destZone,destIdx)){
+    const options=window.XLW_ENEMY.hand.filter(c=>c.type==='unit'&&c.name!=='喵女'&&
+      getCardTributeCost(c)===0&&c.keywords?.includes('偷襲')&&!xlwBlueStarRequirement(c,false));
+    const power=c=>Number(c.attack||0)+Number(c.score||0)+(c.name.includes('次元突擊喵')?4:0);
+    await expertPlayCat(options.sort((a,b)=>power(b)-power(a))[0]);
+  }
   // 🍬 甜點王國：軟糖幻影 (C-CND-0060) / 幻影軟糖 (R-CND-0059) 立即: 從你額外區尋找1張[軟糖幻影]並加入手牌
   if (card.id === "C-CND-0060" || card.name === "軟糖幻影" || card.id === "R-CND-0059" || card.name === "幻影軟糖") {
     xlwRecoverGummyPhantom(card, false);
@@ -51039,6 +51063,13 @@ async function triggerEnemySneakAttackSuccessEffects(card) {
     renderScore();
   }
 
+  if(!isMultiplayer&&window.XLW_ENEMY.expert){
+    const names=window.XLW_turnSneakCount>=2?['凱特琳','虎老大','老喵','驚喜喵']:['老喵','驚喜喵'];
+    for(const name of names){
+      const next=window.XLW_ENEMY.hand.find(c=>c!==card&&c.type==='unit'&&c.name.includes(name));
+      await expertPlayCat(next);
+    }
+  }
   // 叮噹喵 (R-CAT-0014) 效果
   if (card.id !== "R-CAT-0014" && card.name !== "叮噹喵") {
     if (!isMultiplayer) {
