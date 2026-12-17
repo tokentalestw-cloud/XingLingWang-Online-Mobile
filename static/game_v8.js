@@ -1835,7 +1835,11 @@ function newGame() {
       }
     }
   }
-  if(xlwInitEnemyDeck(aiDeckChoice)===false)return;
+  const planAI = !isMultiplayer && window.XLW_ACTIVE_MODE === "single" && $("aiDifficulty")?.value === "expert"
+    ? XLWExpert.build(allCards, $("expertRace").value, normDeckName(deckName)) : null;
+  if (planAI) aiDeckChoice = planAI.race;
+  if(xlwInitEnemyDeck(aiDeckChoice,planAI)===false)return;
+  if (planAI) logBattle("高強度 AI ‧ " + planAI.title);
   logBattle(`🎮 單人對決開始！我方使用【${deckName}】牌組，對手 AI 使用【${aiDeckChoice}】牌組！`);
 
   // 對決開始瞬間：立即將雙方牌庫與額外牌組所有牌面預先解碼至 GPU 記憶體快取，杜絕白卡與延遲
@@ -36964,14 +36968,18 @@ async function runNeutralEndPhaseEffects(isPlayerSide) {
 }
 
 // ===== 10. 對手 AI 行動與回合接管 =====
-function xlwInitEnemyDeck(deckName = "妖怪村莊") {
+function expertState() {
+  return {field, turn, remaining:countdownActive ? countdownRemaining : Infinity,
+    rival:calculateTotalStars(true), own:calculateTotalStars(false), hand:window.XLW_ENEMY.hand};
+}
+function xlwInitEnemyDeck(deckName = "妖怪村莊", plan = null) {
   const selectedDeck = deckName || "妖怪村莊";
   let actualDeckKey = selectedDeck;
   if (decks && !decks[actualDeckKey]) {
     const found = Object.keys(decks).find(k => !k.endsWith("_extra") && k !== "中立單位" && (k.startsWith(selectedDeck + "_") || k === selectedDeck));
     if (found) actualDeckKey = found;
   }
-  const baseCards = strictSourceCards(actualDeckKey);
+  const baseCards = plan?.cards || strictSourceCards(actualDeckKey);
   if(!window.xlwValidateGodDeck(baseCards,actualDeckKey))return false;
   window.XLW_ENEMY.deck = baseCards.map(c => {
     const cloned = structuredClone(c);
@@ -36982,6 +36990,7 @@ function xlwInitEnemyDeck(deckName = "妖怪村莊") {
   window.XLW_ENEMY.hand = [];
   window.XLW_ENEMY.grave = xlwGravePile([], false);
   window.XLW_ENEMY.deckName = selectedDeck;
+  window.XLW_ENEMY.expert = plan?.profile || null;
   window.XLW_ENEMY.running = false;
   enemyGraveyard = window.XLW_ENEMY.grave;
   enemyExtraDeck = xlwInitExtraDeck(actualDeckKey).map(c => {
@@ -36996,6 +37005,7 @@ function xlwInitEnemyDeck(deckName = "妖怪村莊") {
       window.XLW_ENEMY.hand.push(window.XLW_ENEMY.deck.pop());
     }
   }
+  if (plan) XLWExpert.redraw(window.XLW_ENEMY, shuffle);
 }
 
 // ===== AI 優化輔助函式 =====
@@ -37147,6 +37157,31 @@ async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false
     }
   }
   return true;
+}
+// Keep the engine's counter window, mana tracking and normal effects.
+async function expertSpells(afterSummon) {
+  const ai=window.XLW_ENEMY;
+  if (!ai.expert || isMultiplayer) return;
+  const held=k=>ai.hand.some(c=>c.name.includes(k));
+  const usable=c=>c.type==='magic' && c.id!==window.XLW_enemyCannotUseCardIdThisTurn;
+  const locations=['野神殿的後花園','恐怖的井','山羊學院','超載能源場','馬戲團劇場','永續能源世界','糖果城堡','亡靈醫院'];
+  const cast=async (i,effect)=>{
+    const spell=ai.hand.splice(i,1)[0];
+    await xlwShowSpellActivationOverlay(spell,"enemy");
+    await aiCastSpell(spell,async()=>{
+      logBattle("高強度 AI 發動【"+spell.name+"】");
+      await effect(spell);
+      render();
+    });
+  };
+  if (!window.xlwGetFactionFieldCard(false) && (afterSummon || !held("水瓶座"))) {
+    const i=ai.hand.findIndex(c=>usable(c)&&c.art_subtype==="場地"&&locations.includes(c.name));
+    if (i>=0) await cast(i,c=>window.xlwSetFactionFieldCard(c,false));
+  }
+  if ((afterSummon || !held("米兒")) && field.enemy_front.concat(field.enemy_back).some(u=>!u)) {
+    const i=ai.hand.findIndex(c=>usable(c)&&c.name==="緊急徵招");
+    if(i>=0) await cast(i,()=>promptAndSummonTraveler("enemy",1,"緊急徵招"));
+  }
 }
 
 // 2. AI 主要/召喚階段發動魔法卡
@@ -38118,8 +38153,10 @@ window.aiFindBestSummonableCard = function() {
         if (u && u.card && !xlwIsUnitUnsacrificable(u, z, i)) aiAvailableUnits.push({ zone: z, idx: i, unit: u });
       });
     }
-    // 依攻擊力低至高排序作為獻祭素材
+    const profile = window.XLW_ENEMY.expert;
+    const state = profile && expertState();
     aiAvailableUnits.sort((a, b) => {
+      if (profile) return XLWExpert.loss(profile,a.unit.card,state)-XLWExpert.loss(profile,b.unit.card,state);
       const atkA = parseInt(a.unit.card.attack, 10) || 0;
       const atkB = parseInt(b.unit.card.attack, 10) || 0;
       return atkA - atkB;
@@ -38213,7 +38250,9 @@ window.aiFindBestSummonableCard = function() {
 
     if (candidates.length === 0) return null;
 
-    // 排序選出最高優先度的卡牌
+    if (profile) for (const item of candidates) {
+      item.priority = XLWExpert.rank(profile,item.card,state,item.tributeUnits);
+    }
     candidates.sort((a, b) => (b.priority || 0) - (a.priority || 0));
     return candidates[0];
   } catch (err) {
@@ -38602,6 +38641,7 @@ async function runEnemyTurn() {
 
     // AI 魔法卡發動 (獨立保護，絕不影響單位召喚)
     try {
+      await expertSpells(false);
       await aiPlayMagicCardsSummonPhase();
     } catch (e) {
       console.error("AI 召喚階段發動魔法卡異常:", e);
@@ -38922,6 +38962,7 @@ async function runEnemyTurn() {
           if (eFront >= 0 || eBack >= 0) {
             destZone = eFront >= 0 ? "enemy_front" : "enemy_back";
             destIdx = eFront >= 0 ? eFront : eBack;
+            if (window.XLW_ENEMY.expert) [destZone,destIdx] = XLWExpert.slot(window.XLW_ENEMY.expert,card,field);
           }
         }
       }
@@ -39036,6 +39077,7 @@ async function runEnemyTurn() {
         logBattle("對手召喚階段：場地已滿無空格，無法召喚單位。");
       }
     }
+    try { await expertSpells(true); } catch(e) { console.warn("AI 召喚後魔法",e); }
     render();
     await sleep(650);
 
@@ -39173,6 +39215,7 @@ async function runEnemyTurn() {
             if (targetDefender && (isUnitAttackProtected(targetZone, i) || xlwFairHeroBlocksAttack(enemyAttacker, enemyAttackerZone, i, targetZone, i))) continue;
             
             if (targetDefender && !isMultiplayer) {
+              if (window.XLW_ENEMY.expert && !XLWExpert.attack(window.XLW_ENEMY.expert,enemyAttacker.card,targetDefender.card,expertState())) continue;
               const favorable = checkAiAttackFavorability(enemyAttacker, enemyAttackerZone, i, targetDefender, targetZone, i);
               if (!favorable) {
                 logBattle(`對手 AI 判定：星星戰線 ${i + 1}，我方防守較強，放棄進攻以保存實力。`);
@@ -39258,8 +39301,8 @@ async function runEnemyTurn() {
         const emptyFrontIdx = field.enemy_front.findIndex(u => !u);
         const emptyBackIdx = field.enemy_back.findIndex(u => !u);
         if (emptyFrontIdx >= 0 || emptyBackIdx >= 0) {
-          const tacticalDestZone = emptyFrontIdx >= 0 ? "enemy_front" : "enemy_back";
-          const tacticalDestIdx = emptyFrontIdx >= 0 ? emptyFrontIdx : emptyBackIdx;
+          let tacticalDestZone = emptyFrontIdx >= 0 ? "enemy_front" : "enemy_back";
+          let tacticalDestIdx = emptyFrontIdx >= 0 ? emptyFrontIdx : emptyBackIdx;
 
           // 從手牌尋找不需要獻祭 (tribute === 0) 的最佳單位
           let zeroTributeCandidate = null;
@@ -39272,7 +39315,9 @@ async function runEnemyTurn() {
               const eff = c.effect_text || "";
               if (eff.includes("只能通") || eff.includes("只能透過")) continue;
               const atkV = parseInt(c.attack, 10) || 0;
-              if (!zeroTributeCandidate || atkV > (parseInt(zeroTributeCandidate.attack, 10) || 0)) {
+              const profile = window.XLW_ENEMY.expert;
+              const state = profile && expertState();
+              if (!zeroTributeCandidate || (profile ? XLWExpert.rank(profile,c,state) > XLWExpert.rank(profile,zeroTributeCandidate,state) : atkV > (parseInt(zeroTributeCandidate.attack, 10) || 0))) {
                 zeroTributeCandidate = c;
                 zeroTributeHandIdx = h;
               }
@@ -39280,6 +39325,7 @@ async function runEnemyTurn() {
           }
 
           if (zeroTributeCandidate && zeroTributeHandIdx !== -1) {
+            if (window.XLW_ENEMY.expert) [tacticalDestZone,tacticalDestIdx] = XLWExpert.slot(window.XLW_ENEMY.expert,zeroTributeCandidate,field);
             window.XLW_ENEMY.hand.splice(zeroTributeHandIdx, 1);
             const isLyingOrc = zeroTributeCandidate.id === "R-ORC-0031" || zeroTributeCandidate.name?.includes("躺平獸人") || zeroTributeCandidate.id === "R-STP-0051" || zeroTributeCandidate.name?.includes("蒸汽砲塔");
             field[tacticalDestZone][tacticalDestIdx] = {
@@ -39399,6 +39445,7 @@ async function runEnemyTurn() {
               if (targetDefender && (isUnitAttackProtected(targetZone, i) || xlwFairHeroBlocksAttack(enemyAttacker, enemyAttackerZone, i, targetZone, i))) continue;
               
               if (targetDefender && !isMultiplayer) {
+                if (window.XLW_ENEMY.expert && !XLWExpert.attack(window.XLW_ENEMY.expert,enemyAttacker.card,targetDefender.card,expertState())) continue;
                 const favorable = checkAiAttackFavorability(enemyAttacker, enemyAttackerZone, i, targetDefender, targetZone, i);
                 if (!favorable) {
                   logBattle(`對手 AI 判定：星星戰線 ${i + 1}，我方防守較強，放棄進攻以保存實力。`);

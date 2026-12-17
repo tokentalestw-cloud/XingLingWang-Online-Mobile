@@ -1,0 +1,155 @@
+// Guide-derived game IDs. A = attack, B = formation, R = race the clock.
+(() => {
+'use strict';
+const profiles = [
+{"id": "L02", "race": "山羊族", "title": "山羊學院", "style": "B", "open": ["羊女士", "綠山羊", "山羊學院", "羊商人"], "core": ["魔法山羊", "黑山羊"], "ids": ["GOT-0055", "GOT-0052", "C-GOT-0025", "R-GOT-0013-PG", "R-GOT-0006", "C-GOT-0003", "R-GOT-0001", "R-GOT-0014-PG", "SR-GOT-0022", "NMS-0017-2", "R-NMS-0039", "C-NMS-0071", "R-NMS-0075", "C-GOT-0018", "C-GOT-0019", "R-NMG-0023", "NMG-0004", "NMG-0011", "NMG-0012"]},
+{"id": "L04", "race": "歡樂島", "title": "麻將", "style": "B", "open": ["紅中哥", "發財哥", "白板哥", "萬字大叔"], "core": ["大三元", "小四喜", "麻祖"], "ids": ["R-FMS-0009", "R-FMS-0011", "R-FMS-0010", "R-FMS-0012", "R-FMS-0015", "R-FMS-0013", "R-FMS-0014", "R-FMS-0022", "R-FMS-0031", "R-FMS-0008", "R-NMS-0025", "R-NMS-0022", "SR-FMS-0036", "SR-FMS-0016", "R-FMS-0017", "NMG-0009", "NMG-0004", "NMG-0005", "NMG-0011", "NMG-0012", "NMG-0017", "NMG-0018-2", "NMG-0019", "R-NMG-0023", "R-NMG-0025", "NMG-0020", "R-NMG-0031", "R-NMG-0021", "R-NMG-0022", "NMG-0006"]},
+{"id": "L11", "race": "虛擬世界", "title": "亡靈醫院", "style": "B", "open": ["小骨灰", "醫院院長", "亡靈女孩", "亡靈醫院"], "core": ["護士長", "副院長"], "ids": ["VRT-0016", "VRT-0017", "VRT-0018", "CRP-VRT-0022", "VRT-0024", "VRT-0026", "VRT-0028", "SSSR-VRT-0027", "VRT-0021", "R-VRT-0060", "VRT-0025", "VRT-0019", "VRT-0030", "R-VRT-0063", "NMG-0012", "R-NMG-0023", "NMG-0019", "SR-NMG-0026", "NMG-0013", "R-VRT-0045", "R-NMG-0025", "R-NMS-0025", "R-NMG-0021", "NMG-0018-2", "R-NMG-0022", "NMG-0009", "R-VRT-0046", "SSSR-NMS-0045", "NMG-0004", "NMG-0017"]},
+{"id": "L13", "race": "馬戲團", "title": "馬戲團演出", "style": "B", "open": ["好夥伴", "團長", "馬戲團劇場", "炸彈客"], "core": ["鐵桶猴子", "巨熊"], "ids": ["STR-CCS-0004", "CCS-0003", "CCS-0013", "CCS-0007", "CCS-0010", "CCS-0017", "R-CCS-0012", "R-CCS-0028", "R-CCS-0027", "R-CCS-0026", "SR-CCS-0023", "R-NMS-0025", "CCS-0020", "CCS-0029", "NMG-0020", "NMG-0019", "R-NMG-0025", "R-NMG-0022", "CCS-0002", "NMG-0003", "R-CCS-0011", "R-CCS-0009-PROMO", "CCS-0008", "CCS-0022", "CCS-0018", "CCS-0021", "SSSR-NMS-0041", "SSSR-NMS-0028", "R-CCS-0025", "NMG-0012", "NMG-0011", "NMG-0009", "R-NMG-0021", "SR-NMG-0026", "R-NMG-0023"]},
+{"id": "L15", "race": "獸人", "title": "武器連擊", "style": "A", "open": ["牛排", "炸彈客", "破甲獸人", "符咒獸人"], "core": ["阿庫瑪", "獸人爺爺"], "ids": ["ORC-0006", "ORC-0015", "R-ORC-0029", "R-ORC-0040", "R-ORC-0046", "R-ORC-0048", "SR-ORC-0052", "R-ORC-0051", "ORC-0010", "R-NMS-0025", "R-ORC-0044", "NMG-0005", "R-ORC-0034", "SR-ORC-0043", "R-ORC-0056", "NMG-0019", "NMG-0012", "R-NMG-0031", "ORC-0004", "R-ORC-0057", "NMS-0017-2", "NMG-0009", "NMG-0006", "NMG-0013", "SSSR-NMS-0041", "R-NMG-0021", "R-NMG-0022", "NMG-0018-2", "R-NMG-0035", "SR-NMG-0026", "SSSR-NMS-0045", "R-NMG-0025", "NMG-0020"]},
+{"id": "L20", "race": "蒸汽世界", "title": "老水手", "style": "B", "open": ["老水手", "超載能源場", "能量方塊", "炸彈客"], "core": ["航海道具", "充能增幅器"], "ids": []},
+{"id": "N01", "race": "發電獸", "title": "天秤發電", "style": "B", "open": ["碳排放", "冷氣旅人", "天秤座", "炸彈客"], "core": ["燃油發電獸", "阿伯", "招魂", "法力回收壺"], "ids": ["ELE-0001", "R-ELE-0001", "R-ELE-0028", "R-ELE-0005", "R-ELE-0005", "R-ELE-0013", "C-ELE-0026", "R-ELE-0014", "NMS-0017-2", "C-NMS-0070", "R-NMG-0023", "NMG-0011", "NMG-0019", "NMG-0001", "NMG-0013", "NMG-0012", "SR-NMG-0026"]},
+{"id": "N02", "race": "甜點王國", "title": "打架甜點", "style": "A", "open": ["幻影軟糖", "炸彈客", "小熊軟糖", "糖果女孩"], "core": ["香蕉船", "糖漿溶解", "分切師", "糖果城堡"], "ids": ["R-CND-0026", "CND-0004", "SR-CND-0030", "R-CND-0035", "SR-CND-0023-PROMO", "CND-0001", "C-CND-0058", "C-CND-0063", "R-CND-0031", "R-CND-0059", "SR-CND-0022", "R-NMS-0025", "R-CND-0018", "CND-0020", "CND-0017", "NMG-0019", "R-NMG-0023", "NMG-0011", "R-NMG-0031", "NMG-0005"]},
+{"id": "N03", "race": "藝術品", "title": "香蕉循環", "style": "B", "open": ["牆壁上的香蕉", "沉思", "拿波崙", "觀光阿姨"], "core": ["拾穗者", "招魂", "復活術", "復活膠囊"], "ids": ["SR-ART-0025", "SR-ART-0021", "R-NMG-0031", "R-NMG-0032", "NMG-0016", "NMG-0011", "R-NMG-0023", "NMG-0019", "NMG-0004", "R-ART-0011", "ART-0002", "R-ART-0003", "R-NMS-0023", "NMS-0014", "NMS-0015", "NMS-0017-2", "SSSR-NMS-0028", "R-NMS-0025", "R-ART-0030"]},
+{"id": "N04", "race": "妖精", "title": "女武神", "style": "A", "open": ["女武神", "妖精同胞情", "炸彈客", "靈魂守護水晶"], "core": ["絲塔", "回收機器人"], "ids": ["R-EVL-0059", "C-EVL-0061", "C-EVL-0058", "R-EVL-0011-泳裝", "SR-EVL-0053", "SSR-EVL-0006", "SSR-EVL-0007", "NY-EVL-0016", "SSR-EVL-0026", "SSR-EVL-0010", "SSR-EVL-0002", "SR-EVL-0041", "C-EVL-0060", "R-EVL-0022", "R-NMS-0025", "EVL-0019", "NMG-0020", "SR-NMG-0026", "C-EVL-0063", "R-NMG-0023", "SSR-EVL-0047", "NMG-0019", "NMG-0018-2", "EVL-0001", "R-NMG-0022", "NMG-0004", "SR-EVL-0062", "NMG-0009", "NMG-0013"]},
+{"id": "N05", "race": "獸人", "title": "飛斧速抽", "style": "R", "open": ["找不到飛斧", "戴比", "炸彈客", "娜娜", "莉茲"], "core": ["天秤座", "獸人爺爺", "寶寶獸人"], "ids": ["ORC-0010", "SSSR-NMS-0074", "C-ORC-0067", "C-ORC-0012", "SR-ORC-0052", "R-ORC-0032", "R-ORC-0033", "R-ORC-0056", "R-ORC-0034", "SR-ORC-0043", "C-ORC-0063", "R-ORC-0044", "R-NMG-0040", "C-NMS-0071", "R-ORC-0050", "NMG-0019", "NMS-0014", "R-NMS-0025", "SSR-ORC-0064", "SSSR-NMS-0030", "SSSR-NMS-0041", "ORC-0011", "NMG-0009", "NMG-0012", "R-NMG-0041", "R-NMG-0035", "R-NMG-0022", "NMG-0018-2", "NMG-0014", "NMG-0004", "R-NMG-0030", "NMG-0013"]},
+{"id": "N06", "race": "藝術品", "title": "始皇帝", "style": "B", "open": ["觀光阿姨", "傀儡操縱師", "牆壁上的香蕉", "斑點南瓜"], "core": ["始皇帝", "斷臂雕像"], "ids": ["ART-0009", "SR-ART-0037", "SR-ART-0025", "ART-0002", "R-ART-0003", "R-ART-0062", "C-ART-0061", "R-ART-0011", "ART-0004", "SR-ART-0021", "ART-0017", "C-ART-0066", "R-ART-0030", "ART-0020", "R-NMS-0021", "R-NMS-0025", "NMS-0017-2", "R-NMS-0038-2", "NMG-0020", "NMG-0019", "R-NMG-0022", "NMG-0011", "R-NMG-0023", "NMG-0012", "NMG-0018-2", "NMG-0004", "NMG-0003", "R-NMG-0025", "NMG-0013", "NMG-0009", "R-NMG-0041"]},
+{"id": "N07", "race": "進化野人", "title": "後花園", "style": "A", "open": ["後花園", "水瓶座", "打造神殿", "學會魔法"], "core": ["神父野人", "野人傳教士", "超級賽野人"], "ids": ["SSR-EWD-0017", "SSSR-EWD-0025", "SSR-EWD-0021", "SSR-EWD-0051", "R-EWD-0015-新年", "SR-EWD-0042", "R-EWD-0039", "R-EWD-0041", "C-EWD-0063", "ASSR-EWD-0060", "EWD-0012", "SSSR-NMS-0045", "R-NMS-0025", "NMG-0020", "NMG-0019", "R-EWD-0045", "R-NMG-0023", "NMG-0012", "NMG-0011", "NMG-0013", "NMG-0009", "R-NMG-0022", "NMG-0018-2", "R-NMG-0031", "SR-NMG-0026", "NMG-0004", "R-NMG-0025", "R-EWD-0030", "R-EWD-0058", "C-EWD-0061", "R-EWD-0044", "EWD-0001", "SR-EWD-0059", "EWD-0008"]},
+{"id": "N08", "race": "勇者公會", "title": "賢者獎勵", "style": "B", "open": ["藥水NPC", "公平勇者", "小魔隊長", "小魔寶箱"], "core": ["賢者", "小魔護士", "藥水商人"], "ids": ["R-NMG-0021", "BRV-0035", "BRV-0015", "BRV-0025", "R-NMS-0021", "BRV-0043", "BRV-0012", "R-BRV-0003", "BRV-0010", "BRV-0020", "BRV-0031", "BRV-0001", "BRV-0033", "BRV-0023", "BRV-0017", "R-NMS-0025", "R-NMG-0041", "R-NMG-0023", "NMG-0011", "NMG-0012", "R-NMG-0035", "NMG-0009", "NMG-0003", "NMG-0019", "R-NMG-0022", "BRV-0013", "NMG-0004", "NMG-0018-2", "NMG-0013", "ASSR-BRV-0004", "BRV-0011", "R-NMS-0023", "SSSR-NMS-0045", "SR-NMG-0026", "NMG-0020"]},
+{"id": "N09", "race": "特殊旅人", "title": "旅人速攻", "style": "R", "open": ["緊急徵招", "複製旅人", "米兒", "迷路的尋寶", "和平巨人"], "core": ["八手觀音", "機械旅人"], "ids": ["SSR-SPT-0006", "NMG-0012", "SSR-SPT-0062", "C-SPT-0061", "C-SPT-0060", "C-SPT-0058", "R-SPT-0056", "SSR-SPT-0053", "R-SPT-0039", "R-SPT-0004-新年", "SSR-NMS-0078", "C-NMS-0071", "R-NMG-0023", "NMG-0020", "NMG-0018-2", "NMG-0011", "NMG-0009", "R-NMG-0041"]},
+{"id": "N10", "race": "骷髏人", "title": "墓園法巫", "style": "R", "open": ["快樂墓園", "造墓者小布", "骷髏頭", "死亡馬車"], "core": ["小可", "撿骨", "炸骷", "瘟疫傳教士", "中骷", "凱拉", "骷髏護士長", "邪降儀式", "廢墟探險", "招魂", "山羊術", "法力回收壺", "炸彈客", "法術保護", "和平巨人"], "ids": []},
+{"id": "N11", "race": "甜點王國", "title": "甜點佈陣", "style": "B", "open": ["小熊軟糖", "幻影軟糖", "跳跳糖", "糖果人", "糖果女孩"], "core": ["水晶糖", "糖漿溶解", "大嘴驚喜包"], "ids": ["SR-CND-0043", "SR-CND-0057", "SR-CND-0023-PROMO", "R-CND-0014", "CND-0012", "CND-0002", "SSR-CND-0064", "CND-0011", "CND-0013", "CND-0001", "R-CND-0059", "C-CND-0058", "CND-0020", "R-CND-0046", "CND-0017", "SSSR-NMS-0041", "SSSR-NMS-0076", "R-NMS-0038-2", "R-NMS-0025", "R-NMG-0041", "NMG-0004", "NMG-0013", "NMG-0003", "NMG-0006", "R-NMG-0025", "NMG-0012", "NMG-0009", "NMG-0018-2", "R-NMG-0022", "NMG-0019", "R-NMG-0023", "SR-NMG-0026", "NMG-0017"]},
+{"id": "N12", "race": "獸人", "title": "雙軸速抽", "style": "R", "open": ["莉茲", "力場保護", "炸彈客", "找不到飛斧"], "core": ["戴比", "天秤座", "獸人爺爺"], "ids": ["SSSR-NMS-0025", "SSSR-NMS-0074", "R-NMG-0040", "C-NMS-0071", "NMS-0014", "NMG-0019", "C-ORC-0067", "ORC-0010", "R-ORC-0029", "SR-ORC-0052", "R-ORC-0056", "R-ORC-0050", "R-ORC-0032", "C-ORC-0063", "R-ORC-0033", "R-ORC-0034", "SR-ORC-0043", "R-ORC-0044", "SSR-ORC-0064", "SR-ORC-0065", "R-ORC-0066", "R-ORC-0040", "R-ORC-0048", "R-ORC-0051", "ORC-0011", "ORC-0004", "ORC-0015", "NMG-0012", "NMG-0005", "R-NMG-0031", "NMG-0017"]},
+{"id": "N13", "race": "妖精", "title": "傲慢妖精", "style": "B", "open": ["傲慢", "前線指揮家", "觀光阿姨", "炸彈客"], "core": ["盾牌妖精", "法務員", "氣球妖精"], "ids": ["SSSR-NMS-0076", "SR-EVL-0062", "R-EVL-0012", "EVL-0013", "EVL-0003", "SSR-EVL-0010", "SSR-EVL-0002", "SSR-EVL-0007", "C-EVL-0061", "R-EVL-0043", "EVL-0011", "NMS-0017-2", "R-NMS-0025", "C-EVL-0063", "SR-NMG-0026", "NMG-0019", "NMG-0018-2", "NMG-0012", "NMG-0009", "NMG-0013"]},
+{"id": "N14", "race": "獸人", "title": "禁衛佈陣", "style": "B", "open": ["炸彈客", "米兒", "老闆娘", "禁衛軍獸人"], "core": ["艾娜", "作弊獸人", "盾牌獸人"], "ids": ["SR-ORC-0052", "R-ORC-0061", "SR-ORC-0022", "R-ORC-0029", "ORC-0011", "C-ORC-0060", "R-ORC-0050", "C-ORC-0063", "R-ORC-0025", "R-ORC-0044", "SSSR-NMS-0025", "SSSR-NMS-0030", "SSR-NMS-0078", "NMG-0019", "NMG-0012", "NMG-0009", "R-NMG-0025", "NMG-0004"]},
+{"id": "N15", "race": "發電獸", "title": "地熱發電", "style": "B", "open": ["永續能源世界", "炸彈客", "冷氣旅人", "老闆娘"], "core": ["地熱發電獸", "燃油發電獸", "地球超壞蛋"], "ids": ["SR-ELE-0027", "ELE-0024", "ELE-0024", "ELE-0024", "SSR-ELE-0007", "R-ELE-0014", "R-ELE-0005", "R-ELE-0005", "R-ELE-0013", "R-ELE-0023", "SSSR-NMS-0027", "SR-ELE-0016", "R-NMS-0025", "R-NMG-0040", "NMG-0011", "SR-NMG-0026", "R-NMG-0025", "NMG-0013", "R-NMG-0023"]},
+{"id": "N16", "race": "妖怪村莊", "title": "井與小僧", "style": "B", "open": ["恐怖的井", "水瓶座", "炸彈客", "般若", "獨眼小僧"], "core": ["艾列克斯", "掃把精"], "ids": ["R-VLG-0002-新年", "R-VLG-0053", "R-VLG-0052", "SSSR-NMS-0025", "SSR-NMS-0080", "SSSR-NMS-0045", "R-NMG-0040", "R-NMG-0025", "NMG-0018-2", "SR-NMG-0026", "NMG-0012", "NMG-0004"]},
+{"id": "N17", "race": "勇者公會", "title": "勇者小魔", "style": "R", "open": ["藥水NPC", "公平勇者", "小魔隊長", "炸彈客"], "core": ["小魔寶箱", "這個怪物", "蛇夫座"], "ids": ["R-BRV-0025", "BRV-0043", "BRV-0033", "BRV-0020", "BRV-0010", "BRV-0015", "BRV-0009", "R-BRV-0003", "R-BRV-0001", "SSSR-NMS-0069", "SSSR-NMS-0025", "BRV-0023", "BRV-0013", "BRV-0011", "R-NMG-0023", "R-NMG-0022", "NMG-0019", "NMG-0012", "NMG-0009", "NMG-0013", "SSSR-NMS-0045", "SSR-NMS-0078", "BRV-0040", "R-BRV-0008", "BRV-0031", "R-BRV-0017-閃", "NMG-0003", "NMG-0011", "NMG-0018-2", "R-NMG-0041", "R-NMG-0021", "R-NMG-0025", "SR-NMG-0026", "NMG-0004"]},
+{"id": "N18", "race": "勇者公會", "title": "獎盃勇者", "style": "A", "open": ["見習魔法師", "紅星獎盃", "藥水NPC", "見習長槍兵"], "core": ["布朗", "獅子座", "這個怪物"], "ids": ["NMG-0019", "R-BRV-0054", "BRV-0043", "NMG-0011", "NMG-0018-2", "SR-BRV-0053", "R-BRV-0025", "SR-NMG-0042", "BRV-0010", "BRV-0041", "BRV-0011", "NMG-0009", "BRV-0033", "BRV-0031", "SR-NMG-0026", "BRV-0023", "BRV-0020", "BRV-0021", "BRV-0022", "R-NMG-0023", "R-BRV-0017-閃", "R-NMG-0022", "NMG-0005", "R-BRV-0015", "BRV-0013", "BRV-0012", "R-BRV-0004", "BRV-0003", "BRV-0001", "R-NMS-0025", "NMS-0017-2", "R-NMG-0031", "NMG-0012", "NMG-0003"]},
+{"id": "N19", "race": "喵喵賊", "title": "偷襲喵", "style": "A", "open": ["喵女", "次元突擊喵", "炸彈客", "幽靈喵", "瘟疫喵"], "core": ["黑喵", "凱特琳", "雙子喵", "偷襲匕首"], "ids": ["SR-NMG-0026", "NMG-0020", "R-NMG-0023", "NMG-0011", "C-CAT-0058", "C-CAT-0067", "R-NMS-0025", "SR-CAT-0032", "CAT-0008", "R-CAT-0014", "SR-CAT-0024", "CAT-0003", "C-CAT-0023", "R-CAT-0011", "R-CAT-0021", "CAT-0004", "R-CAT-0052", "CAT-0007", "CAT-0015", "C-NMS-0071", "R-CAT-0013", "NMG-0010", "R-NMG-0031", "NMG-0019", "NMG-0012", "NMG-0013", "NMG-0004", "NMG-0009", "NMG-0018-2", "R-NMG-0022", "R-NMG-0021"]},
+{"id": "G01", "race": "機械軍團", "title": "通用策略", "style": "A", "open": ["潤滑油齒輪", "螺絲釘", "垃圾收藏家", "炸彈客"], "core": ["星兔", "廢棄的零件"], "ids": []},
+{"id": "G02", "race": "植物園", "title": "通用策略", "style": "B", "open": ["小農夫", "溫室種子", "施肥者", "炸彈客"], "core": ["播種小童", "花仙女"], "ids": []},
+{"id": "G03", "race": "碳碳族", "title": "通用策略", "style": "B", "open": ["綠碳子", "節能補充員", "回收桶", "炸彈客"], "core": ["金碳子", "碳交易所"], "ids": []}
+];
+const races = [...new Set(profiles.map(p=>p.race))];
+const match = (c,keys)=>keys.some(k=>c.name.includes(k));
+const atk = c=>Number(c.attack)||0;
+const stars = c=>Number(c.score)||0;
+const choose = a=>a[Math.floor(Math.random()*a.length)];
+function build(pool, race, rival, preset) {
+  if (!races.includes(race)) race=choose(races);
+  const profile=preset || choose(profiles.filter(p=>p.race===race));
+  const {open,core,ids,style,title}=profile;
+  const counter = /骷髏|虛擬|妖怪/.test(rival) ? ['騎士喵','刪檔野人','封印騎士','打斷你一下']
+    : /獸人|喵喵|進化野人/.test(rival) ? ['和平巨人','盾牌人偶','塗毒']
+    : ['小陷阱','山羊術','飛來一顆石頭'];
+  const support=['魔法炸彈客','法術保護','招魂','山羊術','和平巨人','小陷阱','塗毒','法力回收壺'];
+  const candidates=pool.filter(c=>c.deck_eligible!==false && [race,'中立'].includes(c.faction)
+    && ['unit','magic'].includes(c.type) && !/^(TOKEN|DEC)-/.test(c.id)).map(c=>{
+    const index=ids.indexOf(c.id);
+    const value=(match(c,open)?200:match(c,core)?140:0)
+      +(index<0?0:index<20?82-index:32)+(match(c,counter)?75:0)
+      +(match(c,support)?21:0)+(c.faction===race?13:0)
+      +(style==='A'?atk(c):stars(c))+Math.random()*4;
+    return {c,value};
+  }).sort((a,b)=>b.value-a.value);
+  const cards=[],seen=new Set();
+  let mana=0,god=false;
+  function add(c) {
+    const key=c.name.replace(/\s|[（(].*?[）)]/g,'');
+    const divine=XLWGodRules.isGod(c);
+    if (seen.has(key)||cards.length===20||god&&divine||mana+(+c.mana||0)>15) return;
+    seen.add(key);
+    const overload=String(c.keywords).includes('超載')||c.effect_text?.includes('超載');
+    const copies=overload&&!divine ? Math.max(1,Math.min(3,ids.slice(0,20).filter(id=>id===c.id).length)) : 1;
+    for(let i=0;i<copies&&cards.length<20&&mana+(+c.mana||0)<=15;i++){
+      cards.push(c); mana+=+c.mana||0;
+    }
+    god ||= divine;
+  }
+  // Reserve playable openers and interaction before filling by synergy.
+  for (const {c} of candidates) if(cards.length<5 && c.type==='unit' && !+c.tribute) add(c);
+  for (const {c} of candidates) if(cards.length<10 && c.type==='magic') add(c);
+  for (const {c} of candidates) add(c);
+  if(cards.length!==20) throw Error('卡庫不足，無法組成 '+race);
+  return {profile,race,title,cards};
+}
+function redraw(ai,shuffle) {
+  const p=ai.expert, hand=ai.hand;
+  const has=k=>hand.some(c=>c.name.includes(k));
+  const reset=p.id==='N05'&&!has('找不到飛斧') || p.id==='N10'&&!has('快樂墓園')&&!has('小布');
+  const out=[];
+  for(let i=0;i<hand.length;i++){
+    const c=hand[i];
+    const keep=p.id==='N04'?c.type==='magic':match(c,p.open)
+      && !(p.id==='N10'&&has('小布')&&c.name.includes('快樂墓園'));
+    if(reset||!keep){out.push(c);hand[i]=ai.deck.pop();}
+  }
+  ai.deck.push(...out);
+  shuffle(ai.deck);
+}
+function loss(p,c,s) {
+  return stars(c)*5+(s.remaining===1?0:(match(c,p.core)?14:0)+atk(c)/2);
+}
+function rank(p,c,s,tributes=[]) {
+  const board=[...s.field.enemy_front,...s.field.enemy_back].filter(Boolean);
+  const has=k=>board.some(u=>u.card.name.includes(k));
+  const held=k=>s.hand.some(x=>x.name.includes(k));
+  const is=k=>c.name.includes(k);
+  const final=s.remaining===1;
+  let v=stars(c)*(final?10:5)-tributes.reduce((n,t)=>n+loss(p,t.unit.card,s)*(final?2:1),0);
+  if (is('天秤座')) v+=s.rival>=15?48:-65;
+  if(final) return v;
+  v+=atk(c)*(p.style==='A'?3:1)+(match(c,p.open)&&s.turn<=5?26:0)+(match(c,p.core)?12:0);
+  if(is('始皇帝')&&board.some(u=>u.tapped)) return -1000;
+  if(is('傲慢')||is('前線指揮家')||is('喵女')||is('造墓者小布')) v+=48;
+  if(is('水瓶座')&&(held('後花園')||held('恐怖的井'))) v+=60;
+  if(is('賢者')) v+=board.filter(u=>u.card.name.includes('金幣小魔')).length*16;
+  if(is('小魔寶箱')&&has('賢者')) v+=28;
+  if(is('米兒')&&held('緊急徵招')) v+=65;
+  if(is('八手觀音')&&board.length<8) v-=38;
+  if(is('找不到飛斧')) v+=s.turn>=4||held('戴比')?46:-40;
+  if(is('地熱發電獸')&&has('地熱發電獸')) v+=32;
+  if(is('艾列克斯')&&has('獨眼小僧')) v+=32;
+  if(is('醫療喵')&&s.turn<5) v-=30;
+  if(s.remaining<=3&&s.own<s.rival) v+=stars(c)*4;
+  return v;
+}
+function slot(p,c,f) {
+  const shield=c.attack==='盾'||match(c,['香蕉','藥水NPC']);
+  let best=-Infinity,result;
+  for(const zone of ['enemy_front','enemy_back']) f[zone].forEach((u,i)=>{
+    if(u||zone==='enemy_back'&&f.enemy_front.some(x=>!x)) return;
+    const front=zone==='enemy_front', foe=f.player_front[i]||f.player_back[i];
+    let v=front?1:0;
+    if(shield) v+=front?18+(f.enemy_back[i]?6:0):0;
+    else if(!front&&f.enemy_front[i]) v+=atk(c)<=3||p.style==='B'?12:2;
+    if(foe&&front&&!shield) v+=atk(c)>=Number(foe.card.attack)?(p.style==='A'?16:5)+stars(foe.card):-12;
+    if(c.name.includes('賢者')) v+=i*3;
+    if(c.name.includes('小魔寶箱')&&i>0&&i<4) v+=9;
+    if(c.name.includes('凱特琳')) v-=i*3;
+    if(c.name.includes('燃油發電獸')) for(const j of [i-1,i+1]){
+      const neighbor=f[zone][j]?.card;
+      if(neighbor) v+=neighbor.art_subtype==='電廠'?10:-20;
+    }
+    if(v>best){best=v;result=[zone,i];}
+  });
+  return result;
+}
+function attack(p,c,d,s) {
+  if(p.style==='A'||s.remaining<=2&&s.own<s.rival) return true;
+  if(p.id==='N13'||s.hand.some(x=>x.name.includes('始皇帝'))) return false;
+  if(p.id==='N15'&&c.name.includes('地熱發電獸')) return true;
+  if(p.id==='N10'&&s.remaining>5) return false;
+  return stars(d)>=3||match(d,['賢者','米兒','前線指揮家','法務員','傲慢']);
+}
+window.XLWExpert={profiles,races,build,redraw,loss,rank,slot,attack};
+if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
+  const select=document.getElementById('expertRace');
+  for(const race of races) select.add(new Option(race+(profiles.some(p=>p.race===race&&p.id.startsWith('G'))?'（通用策略）':''),race));
+  const mode=document.getElementById('aiDifficulty');
+  const sync=()=>document.getElementById('prebattleEnemyGroup').classList.toggle('expert',mode.value==='expert');
+  mode.addEventListener('change',sync);
+  sync();
+});
+})();

@@ -1131,7 +1131,8 @@
   <script src="/static/god_rules.js?v=20261205-captive-score-v1"></script>
   <script src="/static/result_presentation.js?v=20261205-captive-score-v1"></script>
   <link rel="stylesheet" href="/static/result_presentation.css?v=20261205-captive-score-v1">
-  <script src="/static/game_v8.js?v=20261205-captive-score-v1" charset="utf-8"></script>
+  <script src="/static/expert_ai.js?v=20261218-1"></script>
+  <script src="/static/game_v8.js?v=20261218-expert-1" charset="utf-8"></script>
   </div>
 
   <!-- 選擇出戰牌組遮罩 (Pre-Battle Deck Selection Modal) -->
@@ -1150,7 +1151,18 @@
       
       <!-- 對手牌組選擇 (僅在單人模式顯示) -->
       <div id="prebattleEnemyGroup" class="prebattle-field-group">
-        <div class="prebattle-label">對手 AI 陣營與牌組：</div>
+        <style>
+          #prebattleEnemyGroup.expert .prebattle-selects-row,
+          #prebattleEnemyGroup:not(.expert) #expertRace {display:none!important}
+          #prebattleEnemyGroup #expertRace {flex:auto!important;width:100%}
+          #prebattleEnemyGroup #aiDifficulty {margin-left:10px;height:34px!important}
+        </style>
+        <label class="prebattle-label">電腦對手<select id="aiDifficulty" class="prebattle-select">
+          <option value="normal">一般 AI</option><option value="expert">高強度 AI</option>
+        </select></label>
+        <select id="expertRace" class="prebattle-select" aria-label="高強度 AI 對手種族">
+          <option value="">隨機種族 · 自動組牌</option>
+        </select>
         <div class="prebattle-selects-row">
           <select id="modalAiFactionSelect" class="prebattle-select" aria-label="選擇對手AI陣營">
             <option value="隨機">🎲 隨機種族</option>
