@@ -36,21 +36,70 @@ const match = (c,keys)=>keys.some(k=>c.name.includes(k));
 const atk = c=>Number(c.attack)||0;
 const stars = c=>Number(c.score)||0;
 const choose = a=>a[Math.floor(Math.random()*a.length)];
+// Public race only. First two cards are reserved; threats are ordered by impact.
+const meta = {
+  '獸人':['削弱藥水 睡眠反擊拳 山羊術','傳說武器 戰斧牛排|獸人傭兵營|迴旋飛斧|武器繳納','找不到飛斧|戴比|艾娜|作弊獸人'],
+  '喵喵賊':['睡眠反擊拳 削弱藥水 山羊術','偷襲匕首|喵玩具店|二連爪|喵喵指甲剪','喵女|次元突擊喵|凱特琳|雙子喵|公關姐姐喵'],
+  '妖怪村莊':['天氣晴 封印騎士 法術保護','恐怖的井|如月車站|詛咒通靈','獨眼小僧|般若|掃把精'],
+  '骷髏人':['封印騎士 天氣晴 魔法反制','快樂墓園|死亡馬車|邪降儀式','骷髏頭|法巫|小布|凱拉|傳教士'],
+  '虛擬世界':['封印騎士 魔法反制 天氣晴','亡靈醫院|虛擬酒館|急診室|課金','醫院院長|護士長|小骨灰|亡靈法師'],
+  '進化野人':['天氣晴 削弱藥水 睡眠反擊拳','野神殿|野人獨旅洞穴|就是要打打','傳教士|神父野人|寶寶野人'],
+  '藝術品':['封印騎士 法術保護 山羊術','星空|招魂|復活膠囊|博物館','傀儡操縱師|始皇帝|觀光阿姨|斑點南瓜'],
+  '山羊族':['天氣晴 法術保護 魔法反制','山羊學院|魔王山羊術|山羊術|無限山羊','羊女士|魔法山羊|羊商人'],
+  '發電獸':['天氣晴 魔法反制 封印騎士','永續能源世界|曬博龐克世界|招魂','地熱發電獸|燃油發電獸|房東阿伯'],
+  '蒸汽世界':['天氣晴 山羊術 魔法反制','超載能源場|能量轉換|蒸汽心臟','老水手|充能增幅器'],
+  '植物園':['天氣晴 法術保護 大雷擊','自動灑水器|溫室種子|鐵鏟','種子繁殖員|播種小童|花仙女|花皇'],
+  '勇者公會':['山羊術 魔法反制 封印騎士','紅星獎盃|守護寶藏|光榮回歸|貪婪的誘餌','賢者|小魔護士|藥水商人|見習魔法師|巨魔'],
+  '妖精':['大雷擊 天氣晴 魔法反制','靈魂守護水晶|布香林|妖精同胞情|和平巨人','前線指揮家|傲慢|法務員|風流妖精'],
+  '甜點王國':['法術解析 魔法反制 天氣晴','糖漿溶解|糖果城堡|糖果拳|價值拳','水晶糖|幻影軟糖|糖果女孩|小熊軟糖'],
+  '馬戲團':['天氣晴 大雷擊 魔法反制','馬戲團劇場|表演還沒結束|終曲','馬戲團團長|好夥伴|鐵桶猴子'],
+  '機械軍團':['封印騎士 山羊術 天氣晴','緊急維修廠|分解場|招魂|緊急分離彈射','垃圾收藏家|齒輪|星兔'],
+  '特殊旅人':['駁回!! 大雷擊 魔法反制','緊急徵招|和平巨人|小旅人投影裝置','米兒|複製旅人|八手觀音'],
+  '歡樂島':['魔法反制 法術保護 天氣晴','大三元|小四喜|聽牌|星駭隧道','麻祖|萬字大叔|紅中哥'],
+  '碳碳族':['天氣晴 法術解析 魔法反制','碳交易所|碳中和|碳稅','藍碳王|節能補充員|金碳子']
+};
+const bomb=c=>c?.name?.includes('魔法炸彈客');
+const engine=(p,c)=>!!c&&!!meta[p.rival]?.[2].split('|').some(k=>c.name.includes(k));
+function respond(p,chain,s,hasBomb,hasCounter) {
+  const spell=chain.at(-1).card;
+  const threats=meta[p.rival]?.[1].split('|')||[];
+  const key=threats.findIndex(k=>spell.name.includes(k));
+  const mine=chain[0].owner==='opponent';
+  const root=chain[0].card;
+  const guard=mine && (root.art_subtype==='場地'||match(root,p.core)||match(root,p.open)||/大雷擊|山羊術/.test(root.name));
+  const danger=key>=0||guard||spell.art_subtype==='場地'||/大雷擊|紅星獎盃|復活術|復活膠囊/.test(spell.name);
+  const protect=/山羊術|塗毒|小陷阱|打斷你一下|星空/.test(spell.name)&&
+    [...s.field.enemy_front,...s.field.enemy_back].some(u=>u&&(stars(u.card)>=4||match(u.card,p.core)||match(u.card,p.open)));
+  const finish=s.remaining<=2||s.own>=18||s.rival>=18||s.call;
+  const decisive=finish&&/招魂|和平巨人|反制|法術保護|無效化|削弱藥水|睡眠反擊拳|山羊術|塗毒|法力回收壺|小陷阱/.test(spell.name);
+  // Exile a recurring engine. Prefer cheaper counters against secondary threats.
+  if(hasBomb && (key===0||/快樂墓園|野神殿的後花園|恐怖的井/.test(spell.name)))return 'bomb';
+  if(hasCounter&&(danger||protect||decisive||mine||Number(spell.mana)>=3||/招魂|和平巨人/.test(spell.name)))return 'counter';
+  if(hasBomb&&(danger||protect||decisive||(p.style==='A'&&/和平巨人/.test(spell.name)&&s.own>=10)))return 'bomb';
+  return 'pass';
+}
+function discard(p,hand,s) {
+  const score=c=>bomb(c)&&s.left?150:match(c,p.core)?70:match(c,p.open)?45:
+    c.type==='unit'?stars(c)*5+atk(c):/反制|山羊術|解析|保護|削弱|反擊拳/.test(c.name)?36:5;
+  return hand.reduce((a,c,i)=>score(c)<score(hand[a])?i:a,0);
+}
 function build(pool, race, rival, preset) {
   if (!races.includes(race)) race=choose(races);
-  const profile=preset || choose(profiles.filter(p=>p.race===race));
+  const counter=(meta[rival]?.[0]||'魔法反制 削弱藥水').split(' ');
+  const plans=profiles.filter(p=>p.race===race);
+  const preferred=/獸人|喵喵賊|進化野人/.test(rival)?'B':/骷髏人|特殊旅人/.test(rival)?'R':'A';
+  const profile={...(preset||choose([...plans,...plans.filter(p=>p.style===preferred)])),rival,counter};
   const {open,core,ids,style,title}=profile;
-  const counter = /骷髏|虛擬|妖怪/.test(rival) ? ['騎士喵','刪檔野人','封印騎士','打斷你一下']
-    : /獸人|喵喵|進化野人/.test(rival) ? ['和平巨人','盾牌人偶','塗毒']
-    : ['小陷阱','山羊術','飛來一顆石頭'];
-  const support=['魔法炸彈客','法術保護','招魂','山羊術','和平巨人','小陷阱','塗毒','法力回收壺'];
+  const support=['魔法反制','法術保護','山羊術','睡眠反擊拳','削弱藥水','法術解析','大雷擊'];
   const candidates=pool.filter(c=>c.deck_eligible!==false && [race,'中立'].includes(c.faction)
     && ['unit','magic'].includes(c.type) && !/^(TOKEN|DEC)-/.test(c.id)).map(c=>{
     const index=ids.indexOf(c.id);
     const value=(match(c,open)?200:match(c,core)?140:0)
       +(index<0?0:index<20?82-index:32)+(match(c,counter)?75:0)
       +(match(c,support)?21:0)+(c.faction===race?13:0)
-      +(style==='A'?atk(c):stars(c))+Math.random()*4;
+       +(style==='A'?atk(c):stars(c))+Math.random()*3
+      +(c.type==='unit'?stars(c)*3+atk(c)*1.5-Number(c.tribute||0)*6:0)
+      +(/骷髏|虛擬|妖怪/.test(rival)?(/騎士喵|刪檔野人/.test(c.name)?150:c.name.includes('瘟疫喵')?-300:0):0);
     return {c,value};
   }).sort((a,b)=>b.value-a.value);
   const cards=[],seen=new Set();
@@ -67,10 +116,32 @@ function build(pool, race, rival, preset) {
     }
     god ||= divine;
   }
-  // Reserve playable openers and interaction before filling by synergy.
-  for (const {c} of candidates) if(cards.length<5 && c.type==='unit' && !+c.tribute) add(c);
-  for (const {c} of candidates) if(cards.length<10 && c.type==='magic') add(c);
-  for (const {c} of candidates) add(c);
+  const reserve=name=>{
+    const entry=candidates.find(x=>x.c.name===name);
+    if(entry)add(entry.c);
+  };
+  reserve('魔法炸彈客');
+  for(const name of counter.slice(0,2))reserve(name);
+  // Preserve signature gods. Pick a finisher only if the guide has no required god.
+  const signature=candidates.find(({c})=>XLWGodRules.isGod(c)&&(match(c,open)||match(c,core)));
+  if(signature)add(signature.c);
+  else if(/妖精|藝術品/.test(rival)&&style==='A')reserve('盾甲騎士 巨蟹座');
+  else reserve('禁忌女巫 蛇夫座');
+  if(style==='B')reserve('觀光阿姨');
+  else reserve('櫻花女武士');
+  if(/喵喵賊|獸人|勇者公會/.test(rival))reserve('鬧鐘人');
+  else reserve('中星城菁英');
+  // Secure the deck engine before optional interaction.
+  for(const {c} of candidates)if(c.type==='magic'&&match(c,open))add(c);
+  if(!cards.some(c=>/反制|法術解析|法術保護/.test(c.name)))reserve(style==='A'?'法術解析':'魔法反制');
+  for(const {c} of candidates)if(c.type==='unit'&&!+c.tribute&&!bomb(c)&&!c.effect_text?.includes('只能通')){
+    if(cards.filter(x=>x.type==='unit'&&!+x.tribute&&!bomb(x)).length>=5)break;
+    add(c);
+  }
+  for(const {c} of candidates)if(c.faction===race&&cards.filter(x=>x.faction===race).length<6)add(c);
+  for(const {c} of candidates)if(c.type==='unit'&&cards.filter(x=>x.type==='unit').length<11)add(c);
+  for(const {c} of candidates)if(c.type==='magic'&&cards.filter(x=>x.type==='magic').length<5)add(c);
+  for(const {c} of candidates)add(c);
   if(cards.length!==20) throw Error('卡庫不足，無法組成 '+race);
   return {profile,race,title,cards};
 }
@@ -83,7 +154,7 @@ function redraw(ai,shuffle) {
     const c=hand[i];
     const keep=p.id==='N04'?c.type==='magic':match(c,p.open)
       && !(p.id==='N10'&&has('小布')&&c.name.includes('快樂墓園'));
-    if(reset||!keep){out.push(c);hand[i]=ai.deck.pop();}
+    if(!bomb(c)&&(reset||!(keep||match(c,['觀光阿姨','蛇夫座','櫻花女武士'])||(!+c.tribute&&c.type==='unit'&&stars(c)>=3)))){out.push(c);hand[i]=ai.deck.pop();}
   }
   ai.deck.push(...out);
   shuffle(ai.deck);
@@ -100,8 +171,22 @@ function rank(p,c,s,tributes=[]) {
   let v=stars(c)*(final?10:5)-tributes.reduce((n,t)=>n+loss(p,t.unit.card,s)*(final?2:1),0);
   if (is('天秤座')) v+=s.rival>=15?48:-65;
   if(final) return v;
-  v+=atk(c)*(p.style==='A'?3:1)+(match(c,p.open)&&s.turn<=5?26:0)+(match(c,p.core)?12:0);
-  if(is('始皇帝')&&board.some(u=>u.tapped)) return -1000;
+  const projected=s.own+stars(c)-tributes.reduce((n,t)=>n+stars(t.unit.card),0);
+  const finish=(is('蛇夫座')||has('蛇夫座'))?15:20;
+  if(s.remaining===Infinity&&!s.call&&projected>=finish)v+=60;
+  if(is('傲慢')&&projected<s.rival-2)return -100;
+  if(is('蛇夫座'))v+=18;
+  if(is('觀光阿姨')&&board.length<7)v+=24;
+  if(is('始皇帝')&&board.some(u=>u.tapped))return -1000;
+  // A tribute unit can be followed by a free tactical play, never the reverse.
+  if(tributes.length&&s.hand.some(x=>x!==c&&x.type==='unit'&&!+x.tribute&&!bomb(x)))v+=12;
+  const fights=s.field.player_front.map((u,i)=>!s.field.enemy_front[i]&&(u||s.field.player_back[i])).filter(Boolean);
+  v+=Math.max(0,...fights.map(u=>atk(c)>=Number(u.card.attack)?stars(u.card)*4+(engine(p,u.card)?19:0):0));
+  v+=stars(c)*3+atk(c);
+  if(match(c,['觀光阿姨','小魔隊長','小魔護士','米兒','喵女','造墓者小布','前線指揮家','神父野人']))v+=20;
+  if(is('封印騎士')&&/骷髏|虛擬|妖怪/.test(p.rival))v+=12;
+  v+=atk(c)*(p.style==='A'?3:1)+(match(c,p.open)&&s.turn<=5?12:0)+(match(c,p.core)?12:0);
+
   if(is('傲慢')||is('前線指揮家')||is('喵女')||is('造墓者小布')) v+=48;
   if(is('水瓶座')&&(held('後花園')||held('恐怖的井'))) v+=60;
   if(is('賢者')) v+=board.filter(u=>u.card.name.includes('金幣小魔')).length*16;
@@ -122,9 +207,12 @@ function slot(p,c,f) {
     if(u||zone==='enemy_back'&&f.enemy_front.some(x=>!x)) return;
     const front=zone==='enemy_front', foe=f.player_front[i]||f.player_back[i];
     let v=front?1:0;
+    if(front&&match(c,['蛇夫座','傲慢','觀光阿姨','賢者','米兒','指揮家'])&&!foe)v+=32;
     if(shield) v+=front?18+(f.enemy_back[i]?6:0):0;
     else if(!front&&f.enemy_front[i]) v+=atk(c)<=3||p.style==='B'?12:2;
-    if(foe&&front&&!shield) v+=atk(c)>=Number(foe.card.attack)?(p.style==='A'?16:5)+stars(foe.card):-12;
+    if(foe&&front&&!shield) v+=atk(c)>=Number(foe.card.attack)?(p.style==='A'?16:5)+stars(foe.card)*4+(engine(p,foe.card)?22:0):-12;
+    if(front&&shield&&f.enemy_back[i])v+=stars(f.enemy_back[i].card)*3;
+    if(front&&foe&&match(c,p.core)&&atk(c)<atk(foe.card))v-=15;
     if(c.name.includes('賢者')) v+=i*3;
     if(c.name.includes('小魔寶箱')&&i>0&&i<4) v+=9;
     if(c.name.includes('凱特琳')) v-=i*3;
@@ -137,13 +225,19 @@ function slot(p,c,f) {
   return result;
 }
 function attack(p,c,d,s) {
-  if(p.style==='A'||s.remaining<=2&&s.own<s.rival) return true;
+  if(!s.stopCall&&s.remaining===Infinity&&!s.call&&s.hand.some(x=>x.type==='unit'&&!+x.tribute&&!bomb(x)&&s.own+stars(x)>=(x.name.includes('蛇夫座')?15:20))&&s.own<20)return false;
+  if(s.stopCall||engine(p,d)||s.remaining<=2&&s.own<s.rival)return true;
+  if(p.id==='N15'&&c.name.includes('地熱發電獸'))return true;
+  const spare=s.hand.filter(x=>x.type==='unit'&&!+x.tribute&&!bomb(x));
+  const gain=Math.max(1,...spare.map(x=>stars(x)));
+  if(p.style==='A'&&/偷襲/.test(c.effect_text))return true;
+  if(stars(d)<gain&&stars(d)<3&&s.remaining>2)return false;
+  if(p.style==='A'||stars(d)>=4)return true;
   if(p.id==='N13'||s.hand.some(x=>x.name.includes('始皇帝'))) return false;
-  if(p.id==='N15'&&c.name.includes('地熱發電獸')) return true;
   if(p.id==='N10'&&s.remaining>5) return false;
   return stars(d)>=3||match(d,['賢者','米兒','前線指揮家','法務員','傲慢']);
 }
-window.XLWExpert={profiles,races,build,redraw,loss,rank,slot,attack};
+window.XLWExpert={meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
   const select=document.getElementById('expertRace');
   for(const race of races) select.add(new Option(race+(profiles.some(p=>p.race===race&&p.id.startsWith('G'))?'（通用策略）':''),race));

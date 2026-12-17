@@ -9,6 +9,9 @@ let count=0;
 for(const p of ai.profiles) for(const rival of ai.races) {
   const {cards}=ai.build(pool,p.race,rival,p);
   assert.equal(cards.length,20);
+  assert.ok(cards.some(ai.bomb));
+  for(const name of ai.meta[rival][0].split(" ").slice(0,2))assert.ok(cards.some(c=>c.name===name),p.id+" "+rival+" "+name);
+  assert.ok(cards.filter(c=>c.type==="unit").length>=11);
   assert.ok(cards.every(c=>c.deck_eligible!==false&&[p.race,'中立'].includes(c.faction)));
   assert.ok(cards.reduce((n,c)=>n+Number(c.mana||0),0)<=15);
   assert.ok(XLWGodRules.count(cards)<=1);
@@ -31,3 +34,15 @@ field.enemy_front[0]={card:card('大鵰像')};
 assert.equal(ai.slot(profile('N08'),card('賢者'),field)[0],'enemy_front');
 assert.equal(ai.slot(profile('N08'),card('賢者'),field)[1],4);
 console.log(count,'decks and redraws OK');
+for(const rival of ai.races){
+  const p={...profile('N19'),rival};
+  const chain=name=>[{owner:'me',card:pool.find(c=>c.name===name)}];
+  const key=chain(ai.meta[rival][1].split('|')[0]);
+  assert.equal(ai.respond(p,chain('肌肉魔法'),s,true,true),'pass');
+  assert.equal(ai.respond(p,key,s,true,true),'bomb');
+  assert.equal(ai.respond(p,key,s,false,true),'counter');
+  assert.equal(ai.respond(p,key,s,false,false),'pass');
+  assert.equal(ai.respond(p,chain('招魂'),s,true,true),'counter');
+  assert.equal(ai.respond(p,chain('招魂'),{...s,remaining:1},true,false),'bomb');
+}
+console.log('19 matchup counter policies OK');

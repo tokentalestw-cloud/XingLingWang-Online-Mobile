@@ -1549,7 +1549,7 @@ function normDeckName(v) {
   const ALL_FACTIONS = [
     "藝術品", "喵喵賊", "妖怪村莊", "獸人", "虛擬世界",
     "勇者公會", "妖精", "山羊族", "機械軍團", "歡樂島", "特殊旅人",
-    "甜點王國", "發電獸", "碳碳族", "蒸汽世界", "進化野人", "馬戲團", "骷髏人"
+    "甜點王國", "發電獸", "碳碳族", "蒸汽世界", "進化野人", "馬戲團", "骷髏人", "植物園"
   ];
   for (const fac of ALL_FACTIONS) {
     if (v.includes(fac.substring(0, 2))) {
@@ -1836,7 +1836,7 @@ function newGame() {
     }
   }
   const planAI = !isMultiplayer && window.XLW_ACTIVE_MODE === "single" && $("aiDifficulty")?.value === "expert"
-    ? XLWExpert.build(allCards, $("expertRace").value, normDeckName(deckName)) : null;
+    ? XLWExpert.build(allCards, $("expertRace").value, XLWExpert.races.find(r=>deckName.startsWith(r)) || normDeckName(deckName)) : null;
   if (planAI) aiDeckChoice = planAI.race;
   if(xlwInitEnemyDeck(aiDeckChoice,planAI)===false)return;
   if (planAI) logBattle("高強度 AI ‧ " + planAI.title);
@@ -36968,8 +36968,37 @@ async function runNeutralEndPhaseEffects(isPlayerSide) {
 }
 
 // ===== 10. 對手 AI 行動與回合接管 =====
+async function expertDeclare() {
+  if(isMultiplayer||!window.XLW_ENEMY.expert||window.XLW_isPuzzleMode||isGameOverFlag||
+    window.XLW_callGameDeclared||countdownActive||window.xlwIsShenaOnField()||window.XLW_callGameRejectedTurn===turn)return;
+  const oph=window.hasOphiuchusOnField(false);
+  const score=calculateTotalStars(false)-(oph?15:20);
+  const lead=calculateUnitCount(false)-calculateUnitCount(true);
+  const spy=['enemy_front','enemy_back'].some(z=>field[z].some((u,i)=>u?.card?.name?.includes('間諜助手')&&!window.isUnitSilenced(u,z,i)));
+  const condition=score>=0?1:lead>=(oph?3:4)?2:spy&&lead<=-3?3:null;
+  if(!condition)return;
+  const reason=condition===1?'星數達標':condition===2?'單位數領先':'間諜助手';
+  logBattle('高強度 AI 宣告 Call Game（'+reason+'），下次主要階段開始時再次確認。');
+  window.xlwShowPhaseBanner('對手宣告 Call Game ‧ '+reason,'#ffd76a');
+  const reject=hand.find(c=>c?.name?.includes('駁回'));
+  if(reject&&await showXLWConfirm('駁回!!','是否無效化對手的提早結束宣告？')&&hand.includes(reject)){
+    graveyard.push(hand.splice(hand.indexOf(reject),1)[0]);
+    window.XLW_callGameRejectedTurn=turn;
+    window.XLW_callGameNegatedThisTurn=true;
+    logBattle('我方使用【駁回!!】取消對手的宣告。');
+  }else{
+    window.XLW_callGameDeclared=true;
+    window.XLW_callGameDeclaringPlayer='enemy';
+    window.XLW_callGameCondition=condition;
+    window.XLW_callGameTurn=turn;
+  }
+  render();
+}
+
 function expertState() {
   return {field, turn, remaining:countdownActive ? countdownRemaining : Infinity,
+    left:window.XLW_ENEMY.deck.length,call:!!window.XLW_callGameDeclared,
+    stopCall:window.XLW_callGameDeclared&&window.XLW_callGameDeclaringPlayer==='player',
     rival:calculateTotalStars(true), own:calculateTotalStars(false), hand:window.XLW_ENEMY.hand};
 }
 function xlwInitEnemyDeck(deckName = "妖怪村莊", plan = null) {
@@ -37138,6 +37167,12 @@ async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false
   }
   
   await window.xlwOnMagicCardCast(false, spellCard);
+  if(!isMultiplayer&&window.XLW_ENEMY.expert&&['enemy_front','enemy_back'].some(z=>
+    field[z].some((u,i)=>u?.card?.name?.includes('米兒')&&!window.isUnitSilenced(u,z,i)))){
+    const leaf=enemyExtraDeck.find(c=>c.id==='SR-NMS-0079');
+    if(leaf&&window.xlwGetEmptyEnemySlots().length)
+      await window.xlwSpecialSummonUnit(leaf,false,{sourcePile:()=>enemyExtraDeck});
+  }
   const previous=window.XLW_effectSourceOwner;window.XLW_effectSourceOwner=spellCard.originalOwner||'enemy';
   let outcome;try{outcome=await effectCallback();}finally{window.XLW_effectSourceOwner=previous;}
   await window.xlwCheckMalwareBorgDestruction?.();
@@ -37164,14 +37199,15 @@ async function expertSpells(afterSummon) {
   if (!ai.expert || isMultiplayer) return;
   const held=k=>ai.hand.some(c=>c.name.includes(k));
   const usable=c=>c.type==='magic' && c.id!==window.XLW_enemyCannotUseCardIdThisTurn;
-  const locations=['野神殿的後花園','恐怖的井','山羊學院','超載能源場','馬戲團劇場','永續能源世界','糖果城堡','亡靈醫院'];
+  const locations=['野神殿的後花園','恐怖的井','山羊學院','超載能源場','馬戲團劇場','永續能源世界','糖果城堡','亡靈醫院','靈魂守護水晶','布香林','碳交易所','自動灑水器','分解場','獸人傭兵營','喵玩具店'];
   const cast=async (i,effect)=>{
     const spell=ai.hand.splice(i,1)[0];
     await xlwShowSpellActivationOverlay(spell,"enemy");
     await aiCastSpell(spell,async()=>{
       logBattle("高強度 AI 發動【"+spell.name+"】");
-      await effect(spell);
+      const outcome=await effect(spell);
       render();
+      return outcome;
     });
   };
   if (!window.xlwGetFactionFieldCard(false) && (afterSummon || !held("水瓶座"))) {
@@ -37181,6 +37217,44 @@ async function expertSpells(afterSummon) {
   if ((afterSummon || !held("米兒")) && field.enemy_front.concat(field.enemy_back).some(u=>!u)) {
     const i=ai.hand.findIndex(c=>usable(c)&&c.name==="緊急徵招");
     if(i>=0) await cast(i,()=>promptAndSummonTraveler("enemy",1,"緊急徵招"));
+  }
+  const index=name=>ai.hand.findIndex(c=>usable(c)&&c.name===name);
+  if(!afterSummon){
+    for(const [name,type] of [['法力回收壺','magic'],['招魂','unit']]){
+      const idx=index(name);
+      if(idx<0)continue;
+      const s=expertState();
+      const value=c=>type==='unit'?XLWExpert.rank(ai.expert,c,s):
+        (/山羊術|大雷擊|和平巨人|魔法反制|招魂/.test(c.name)?50:10)+Number(c.mana||0);
+      const chosen=ai.grave.filter(c=>c?.type===type&&c.name!==name&&!c.id?.startsWith('TOKEN'))
+        .sort((a,b)=>value(b)-value(a))[0];
+      if(chosen)await cast(idx,()=>{
+        const card=window.XLWDuelConsistency.moveKnownCard(ai.grave,ai.hand,chosen);
+        if(card)logBattle('對手回收【'+card.name+'】');
+      });
+    }
+    const i=index('山羊術');
+    if(i>=0&&!window.xlwIsGoatBlocked(false)){
+      const targets=[];
+      for(const z of ['player_front','player_back'])field[z].forEach((u,j)=>{
+        if(!u||u.isTransformedToGoat||isUnitMagicImmune(u,z,j,ai.hand[i])||window.isUnitEffectImmune?.(u,z,j))return;
+        const pts=getUnitStars(u,z,j);
+        const key=XLWExpert.engine(ai.expert,u.card)&&!window.isUnitSilenced(u,z,j);
+        const stop=expertState().stopCall&&pts>1;
+        if(key||pts>=5||stop||countdownActive&&countdownRemaining<=2&&pts>=2)
+          targets.push({u,z,j,v:pts*3+(key?12:0)+(z==='player_back'?3:0)});
+      });
+      const target=targets.sort((a,b)=>b.v-a.v)[0];
+      if(target)await cast(i,async spell=>{
+        const {u,z,j}=target;
+        if(field[z][j]!==u||isUnitMagicImmune(u,z,j,spell)||window.xlwIsGoatBlocked(false))return;
+        if(await window.xlwTransformUnitToGoat(u,z,j,{...spell,attack:3,score:1,tribute:0,faction:'中立'},true,false))return 'transformed';
+      });
+    }
+  }else if(index('和平巨人')>=0&&!window.XLW_playerCannotAttackOnNextTurn&&
+     (calculateTotalStars(false)>=15||calculateUnitCount(false)-calculateUnitCount(true)>=2||
+     calculateUnitCount(true)>=3||/獸人|喵喵賊/.test(ai.expert.rival))){
+    await cast(index('和平巨人'),()=>{window.XLW_playerCannotAttackOnNextTurn=true;});
   }
 }
 
@@ -37376,12 +37450,19 @@ async function aiPlayMagicCardsSummonPhase() {
   
   // 天氣晴：破壞玩家的場地魔法卡
   const sunnyIdx = hand.findIndex(c => c && (c.id === "R-NMG-0021" || c.name?.includes("天氣晴")));
-  if (sunnyIdx >= 0 && $("playerField").dataset.card) {
+  const canClearField=()=>{
+    const loc=window.xlwGetFactionFieldCard(true);
+    if(!loc||loc.indestructible)return false;
+    return !(loc.name.includes('恐怖的井')&&field.player_front.concat(field.player_back).some(u=>u?.card?.name?.includes('貞美子')));
+  };
+  if (sunnyIdx >= 0 && $("playerField").dataset.card && (!window.XLW_ENEMY.expert||canClearField())) {
     const spellCard = hand.splice(sunnyIdx, 1)[0];
     await xlwShowSpellActivationOverlay(spellCard, "enemy");
     
     await aiCastSpell(spellCard, async () => {
+      if(window.XLW_ENEMY.expert&&!canClearField())return;
       const fieldCard = JSON.parse($("playerField").dataset.card);
+      if(window.XLW_ENEMY.expert)graveyard.push(fieldCard);
       logBattle(`✨ 對手 AI 從手牌發動了【天氣晴】！將我方場地卡【${fieldCard.name}】破壞！`);
       $("playerField").dataset.card = "";
       const pf = $("playerField");
@@ -37905,7 +37986,7 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
   if (fairPowerIdx >= 0 && attackerPresent() && defenderPresent() && !isUnitMagicImmune(attacker, attZone, lane)) {
     const attAtk = getUnitAtk(attacker, attZone, lane);
     const defAtk = defender ? getUnitAtk(defender, defZone, defIdx, true) : 0;
-    if (attAtk !== defAtk) {
+    if (attAtk !== defAtk && (!window.XLW_ENEMY.expert || attAtk>defAtk)) {
       const spellCard = hand.splice(fairPowerIdx, 1)[0];
       await xlwShowSpellActivationOverlay(spellCard, "enemy");
       await castDefenseSpell(spellCard, async () => {
@@ -38000,7 +38081,10 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
 
   // (1) 削弱藥水：使玩家進攻單位攻擊力 -3
   const weakenIdx = hand.findIndex(c => c && (c.id === "SSSR-NMG-0003" || c.name?.includes("削弱藥水")));
-  if (weakenIdx >= 0 && attacker && !isUnitMagicImmune(attacker, attZone, lane)) {
+  const conserve=window.XLW_ENEMY.expert&&attacker&&defender;
+  const gap=conserve?getUnitAtk(attacker,attZone,lane)-getUnitAtk(defender,defZone,defIdx,true):0;
+  const flips=!conserve||(gap>=0&&gap<3);
+  if (flips && weakenIdx >= 0 && attacker && !isUnitMagicImmune(attacker, attZone, lane)) {
     const spellCard = hand.splice(weakenIdx, 1)[0];
     await xlwShowSpellActivationOverlay(spellCard, "enemy");
     
@@ -38021,7 +38105,7 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
   
   // (2) 睡眠反擊拳：若防守單位即將陣亡，發動使其獲得 +3 攻擊力反殺或互換
   const sleepIdx = hand.findIndex(c => c && (c.id === "R-NMG-0025" || c.name?.includes("睡眠反擊拳")));
-  if (sleepIdx >= 0 && defender && !isUnitMagicImmune(defender, defZone, defIdx)) {
+  if (flips && sleepIdx >= 0 && defender && !isUnitMagicImmune(defender, defZone, defIdx)) {
     const attAtk = getUnitAtk(attacker, attZone, lane);
     const defAtk = getUnitAtk(defender, defZone, defIdx, true);
     if (attAtk >= defAtk) {
@@ -38046,7 +38130,7 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
   const goatIdx = hand.findIndex(c => c && (c.id === "SSR-NMG-0012" || c.name?.includes("山羊術")));
   if (goatIdx >= 0 && attacker && !isUnitMagicImmune(attacker, attZone, lane) && !window.xlwIsGoatBlocked(false)) {
     const attAtk = getUnitAtk(attacker, attZone, lane);
-    if (attAtk >= 4) {
+    if (attAtk >= 4 && (!conserve||gap>=0||getUnitStars(attacker,attZone,lane)>=4)) {
       const spellCard = hand.splice(goatIdx, 1)[0];
       await xlwShowSpellActivationOverlay(spellCard, "enemy");
       
@@ -38166,7 +38250,7 @@ window.aiFindBestSummonableCard = function() {
 
     enemyHand.forEach((c, handIdx) => {
       if (!c || (c.type !== "unit" && c.type !== "單位")) return;
-
+      if (profile && XLWExpert.bomb(c) && state.left) return;
       // 檢查卡牌效果是否禁止常規召喚（如：只能通過...效果召喚）
       const effectText = c.effect_text || "";
       if (effectText.includes("只能通") || effectText.includes("只能透過")) return;
@@ -38254,6 +38338,7 @@ window.aiFindBestSummonableCard = function() {
       item.priority = XLWExpert.rank(profile,item.card,state,item.tributeUnits);
     }
     candidates.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    if(profile && candidates[0].priority<0 && field.enemy_front.concat(field.enemy_back).some(u=>!u))return null;
     return candidates[0];
   } catch (err) {
     console.error("aiFindBestSummonableCard 發生異常:", err);
@@ -39311,6 +39396,7 @@ async function runEnemyTurn() {
           for (let h = 0; h < enemyHand.length; h++) {
             const c = enemyHand[h];
             if (!c || (c.type !== "unit" && c.type !== "單位")) continue;
+            if (window.XLW_ENEMY.expert && XLWExpert.bomb(c) && window.XLW_ENEMY.deck.length) continue;
             if (getCardTributeCost(c) === 0 && !xlwBlueStarRequirement(c, false)) {
               const eff = c.effect_text || "";
               if (eff.includes("只能通") || eff.includes("只能透過")) continue;
@@ -39479,6 +39565,12 @@ async function runEnemyTurn() {
     try {
       await window.xlwResolveExpansionTurnEnd(false);
       await runNeutralEndPhaseEffects(false);
+      if(window.XLW_ENEMY.expert&&['enemy_front','enemy_back'].some(z=>
+        field[z].some((u,i)=>u?.card?.name?.includes('傲慢')&&!window.isUnitSilenced(u,z,i)))){
+        const behind=calculateTotalStars(false)<calculateTotalStars(true);
+        if(behind)playerBonusScore+=2;else enemyBonusScore+=2;
+        logBattle('【傲慢】'+(behind?'我方':'對手')+'獎勵 +2★');
+      }
       if (typeof window.runYokaiEndPhaseEffects === "function") await window.runYokaiEndPhaseEffects(false);
       await resolveDecayStatus(false);
     } catch (eEndPhase) {
@@ -39491,7 +39583,7 @@ async function runEnemyTurn() {
         const excessCount = window.XLW_ENEMY.hand.length - 10;
         logBattle(`⚠️ 對手回合結束，手牌達 ${window.XLW_ENEMY.hand.length} 張（超過 10 張限額），自動除外 ${excessCount} 張手牌。`);
         for (let i = 0; i < excessCount; i++) {
-          const idx = Math.floor(Math.random() * window.XLW_ENEMY.hand.length);
+          const idx = window.XLW_ENEMY.expert ? XLWExpert.discard(window.XLW_ENEMY.expert,window.XLW_ENEMY.hand,expertState()) : Math.floor(Math.random()*window.XLW_ENEMY.hand.length);
           const card = window.XLW_ENEMY.hand[idx];
           window.XLW_ENEMY.hand.splice(idx, 1);
           enemyExileZone.push(card);
@@ -39501,7 +39593,7 @@ async function runEnemyTurn() {
         await sleep(300);
       }
     } catch (e) { console.warn("AI 手牌超限處理異常:", e); }
-
+    await expertDeclare();
 
   } catch (errTop) {
     console.error("對手 AI 頂層運行出錯:", errTop);
@@ -39984,7 +40076,7 @@ async function endPlayerTurnAndRunEnemy() {
       // Check if AI has 駁回!! in hand to counter player
       const aiHand = window.XLW_ENEMY.hand || [];
       const aiHasReject = aiHand.some(c => c && (c.id === "R-NMG-0033" || c.name?.includes("駁回")));
-      if (aiHasReject && !isMultiplayer && Math.random() < 0.8) {
+      if (aiHasReject && !isMultiplayer && (window.XLW_ENEMY.expert || Math.random() < 0.8)) {
         const rIdx = aiHand.findIndex(c => c && (c.id === "R-NMG-0033" || c.name?.includes("駁回")));
         const rCard = aiHand.splice(rIdx, 1)[0];
         window.XLW_ENEMY.grave.push(rCard);
@@ -53826,7 +53918,7 @@ async function aiRespondToSpellChain() {
     return name.includes("魔法炸彈客") || /(?:^|-)NMS-0025(?:-|$)/.test(cid) || ["NEU-0025", "SSR-NMG-0025-特殊"].includes(cid);
   });
   const isAITurnForChain = !isMyTurn;
-  const counterCard = aiHand.find(c => {
+  const counterCard = (window.XLW_ENEMY.expert?[...aiHand].sort((a,b)=>Number(a.mana)-Number(b.mana)):aiHand).find(c => {
     if (!c) return false;
     const name = c.name || "";
     const cid = c.id || "";
@@ -53864,14 +53956,17 @@ async function aiRespondToSpellChain() {
   });
 
   const bombCost = window.XLW_ENEMY.deck?.at(-1);
-  if (bombCard && bombCost?.id && bombCost?.name && Math.random() < 0.45) {
+  const expert=!isMultiplayer&&window.XLW_ENEMY.expert;
+  const answer=expert&&XLWExpert.respond(expert,spellChainStack,expertState(),
+    !!(bombCard&&bombCost?.id&&bombCost?.name),!!counterCard);
+  if (bombCard && bombCost?.id && bombCost?.name && (expert ? answer==="bomb" : Math.random() < 0.45)) {
     const idx = aiHand.indexOf(bombCard);
     aiHand.splice(idx, 1);
     logBattle(`對手 AI 從手牌連鎖發動了 ${bombCard.name}！`);
     spellChainStack.push({ card: bombCard, owner: "opponent" });
     showSpellChainUI(spellChainStack);
     promptNextChainAction();
-  } else if (counterCard && Math.random() < 0.45) {
+  } else if (counterCard && (expert ? answer==="counter" : Math.random() < 0.45)) {
     const idx = aiHand.indexOf(counterCard);
     aiHand.splice(idx, 1);
     logBattle(`對手 AI 從手牌連鎖發動了 ${counterCard.name}！`);
