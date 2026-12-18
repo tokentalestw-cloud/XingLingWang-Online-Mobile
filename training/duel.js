@@ -4,9 +4,26 @@ async ({races,seed,weights})=>{
   let n=seed;Math.random=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
   const timer=setTimeout;
   window.setTimeout=(fn,t,...a)=>timer(fn,Math.min(t,2),...a);
-  render=()=>{};logBattle=()=>{};xlwShowSpellActivationOverlay=async()=>{};
+  logBattle=()=>{};xlwShowSpellActivationOverlay=async()=>{};
   window.xlwShowPhaseBanner=()=>{};showXLWConfirm=async()=>false;
   showXLWChoiceModal=async(_,__,a)=>a[0]?.value;window.xlwChooseFactionAction=async()=>0;
+  // A successful Manneken Pis attack asks the mirrored player to click a slot.
+  // The headless duel has no human click. Use the same front-first order as the CPU.
+  render=()=>{
+    if(!window.XLW_peepeeboyPlacementActive)return;
+    // The engine installs its resolver synchronously just after render().
+    queueMicrotask(()=>{
+      const resolve=window.XLW_peepeeboyResolve;
+      if(!window.XLW_peepeeboyPlacementActive||typeof resolve!=='function')return;
+      for(const zone of ['player_front','player_back']){
+        const idx=field[zone].findIndex(u=>!u);
+        if(idx<0)continue;
+        window.XLW_peepeeboyResolve=null;
+        resolve({zone,idx});
+        break;
+      }
+    });
+  };
   let winner=-1,side=0;
   window.XLWMatchHistory={finish:({result})=>{winner=result==='DEFEAT'?side:1-side}};
   const seats=races.map((race,i)=>{
