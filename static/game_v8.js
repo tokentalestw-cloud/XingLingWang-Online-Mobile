@@ -23049,6 +23049,7 @@ async function performSummonToSlot(zone, idx) {
     (tributeWaitingPosition && selectedTributeCard !== null ? selectedTributeCard :
     (typeof selectedHandForSummon === "number" || (typeof selectedHandForSummon === "string" && !isNaN(selectedHandForSummon)) ? hand[Number(selectedHandForSummon)] : null))));
   
+  if (xlwIsTengu(cardToVerify) && (isSpecialSummon || !hand.includes(cardToVerify))) return;
   if (cardToVerify && selectedHandForSummon !== "TRAVELER") {
     const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"));
     if (restriction) {
@@ -23072,7 +23073,7 @@ async function performSummonToSlot(zone, idx) {
   }
 
   const isTributePlacement = (selectedHandForSummon !== "TRAVELER") && (tributeWaitingPosition || (selectedTributeCard !== null));
-  const canSum = isSpecialSummon ||
+  const canSum = isSpecialSummon || xlwIsTengu(cardToVerify) ||
                  isTributePlacement ||
                  (window.XLW_Tutorial && window.XLW_Tutorial.active) ||
                  window.XLW_bypassNormalSummonLimit ||
@@ -23145,6 +23146,8 @@ async function performSummonToSlot(zone, idx) {
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
+    if (card.id?.includes('VRT-0051') || card.name==='亡靈女孩') await window.xlwResolveGhostGirl(summonOwner);
+    if (card.id?.includes('VRT-0017') || card.name==='小骨灰') await window.xlwResolveSmallAsh(summonOwner);
     if(card.id?.includes('VRT-0027')||card.name==='誤診的亡靈醫生')await window.xlwResolveMisdiagnosis(card,zone,idx,summonOwner);
     if(card.id?.includes('VRT-0026')||/復活的亡靈[魔蘑]菇/.test(card.name||''))await window.xlwResolveRevivingMushroom(card,zone,idx,summonOwner);
     if(card.id==='SSSR-NMS-0041'||card.name?.includes('天蠍座'))await window.xlwResolveScorpio(card,zone,idx,summonOwner);
@@ -23268,7 +23271,7 @@ async function performSummonToSlot(zone, idx) {
     const isExtraSum = (selectedHandForSummon === "GRAVEYARD_UMBRELLA" || 
                         selectedHandForSummon === "GRAVEYARD_WELL" || 
                         selectedHandForSummon === "GRAVEYARD_GHOST_MEOW" ||
-                        window.XLW_bypassNormalSummonLimit);
+                        window.XLW_bypassNormalSummonLimit || xlwIsTengu(card));
     if (isExtraSum && zone.startsWith("player_")) {
       window.XLW_turnExtraSummonsCount = (window.XLW_turnExtraSummonsCount || 0) + 1;
       logDebug(`【額外召喚追蹤】我方進行了額外召喚！本回合已額外召喚 ${window.XLW_turnExtraSummonsCount} 個單位。`);
@@ -23286,7 +23289,7 @@ async function performSummonToSlot(zone, idx) {
     } else {
       hand.splice(handIndex, 1);
       window.xlwConsumeCurseSummon?.(zone);
-      if (window.XLW_bypassNormalSummonLimit) {
+      if (window.XLW_bypassNormalSummonLimit || xlwIsTengu(card)) {
         window.XLW_bypassNormalSummonLimit = false;
         logDebug(`【連動額外召喚】成功！不佔用本回合常規召喚額度。`);
         
@@ -31362,7 +31365,26 @@ function isLastCard(c) {
          (c.name?.includes("最後的"));
 }
 
+function xlwIsTengu(card) {
+  return card?.name === '天狗' || /(?:^|-)VLG-0021(?:-|$)/.test(card?.id || '');
+}
+function xlwTenguRestriction(own) {
+  if (isMyTurn !== own || !['主要階段','召喚階段','戰術佈陣'].includes(phase))
+    return '【召喚限制】天狗只能在自己的主要階段從手牌額外打出。';
+  const pile = own ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard || []);
+  const count = pile.filter(c => ['unit','單位','單位卡'].includes(c?.type) &&
+    (c.faction || c.race || c.deck) === '妖怪村莊').length;
+  return count >= 8 ? '' : '【召喚限制】天狗需要我方墓地至少 8 個妖怪村莊單位，目前 '+count+'/8。';
+}
+async function xlwAiPlayTengu() {
+  const pile = () => window.XLW_ENEMY.hand;
+  for (const card of pile().filter(xlwIsTengu)) {
+    if (!pile().includes(card) || !canSummonCard(card,false,{silent:true}) || !window.xlwGetEmptyEnemySlots().length) break;
+    if (!await window.xlwSpecialSummonUnit(card,false,{sourcePile:pile,asPlay:true})) break;
+  }
+}
 function xlwBlueStarRequirement(card, isPlayer) {
+  if (xlwIsTengu(card)) return xlwTenguRestriction(isPlayer);
   const side = isPlayer ? "player_" : "enemy_";
   const units = [...(field[side + "front"] || []), ...(field[side + "back"] || [])];
   if (card.id?.includes("ELE-0019") || card.name?.includes("大北極熊")) {
@@ -31519,21 +31541,6 @@ function canSummonCard(card, isPlayer, options = {}) {
       report("【召喚限制】惡魔招財喵 需要我方墓地有 3 個 or 以上的喵喵賊卡牌！");
     }
     return ok;
-  }
-
-  // 👺 天狗 (SR-VLG-0021 / SSR-VLG-0021): 你的主要階段，若你墓地有8個或以上的妖怪村莊單位，才可從手牌額外打出此卡
-  if (card.id === "SR-VLG-0021" || card.id === "SSR-VLG-0021" || card.name?.includes("天狗")) {
-    const isMain = (typeof phase !== "undefined" && (phase === "主要階段" || phase === "召喚階段" || phase === "戰術佈陣"));
-    if (!isMain) {
-      if (isPlayer) report("【召喚限制】天狗 只能在你的主要階段打出！");
-      return false;
-    }
-    const myGrave = isPlayer ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard || []);
-    const vlgUnitCount = myGrave.filter(c => c && (c.type === "unit" || c.type === "戰線" || c.type === "單位") && (c.faction === "妖怪村莊" || c.deck === "妖怪村莊" || c.id?.includes("VLG"))).length;
-    if (vlgUnitCount < 8) {
-      if (isPlayer) report(`【召喚限制】天狗 需要我方墓地有 8 個或以上的妖怪村莊單位！（目前 ${vlgUnitCount}/8）`);
-      return false;
-    }
   }
 
   if (!card) return false;
@@ -38282,6 +38289,7 @@ window.aiFindBestSummonableCard = function() {
 
     enemyHand.forEach((c, handIdx) => {
       if (!c || (c.type !== "unit" && c.type !== "單位")) return;
+      if (xlwIsTengu(c)) return; // separate extra play, never a regular summon
       if (profile && XLWExpert.bomb(c) && state.left) return;
       // 檢查卡牌效果是否禁止常規召喚（如：只能通過...效果召喚）
       const effectText = c.effect_text || "";
@@ -38299,11 +38307,6 @@ window.aiFindBestSummonableCard = function() {
         const hasHu = enemyExile.some(ex => ex && (ex.id === "SR-FMS-0016" || ex.id === "R-FMS-0017" || ex.name?.includes("大三元") || ex.name?.includes("小四喜")));
         if (!hasHu) return;
       }
-      if (c.id === "SR-VLG-0021" || c.id === "SSR-VLG-0021" || c.name?.includes("天狗")) {
-        const vlgCount = enemyGrave.filter(cg => cg && (cg.type === "unit" || cg.type === "戰線" || cg.type === "單位") && (cg.faction === "妖怪村莊" || cg.deck === "妖怪村莊" || (cg.id && String(cg.id).includes("VLG")))).length;
-        if (vlgCount < 8) return;
-      }
-
       if (xlwBlueStarRequirement(c, false)) return;
       const cost = getCardTributeCost(c);
       const numAtk = parseInt(c.attack, 10) || 0;
@@ -38767,6 +38770,7 @@ async function runEnemyTurn() {
     // 8. ★ AI 單位召喚核心邏輯（嚴格遵守每回合 1 次通常召喚規則，絕不憑空印卡） ★
     let bestSummon = null;
     try {
+      await xlwAiPlayTengu();
       bestSummon = window.aiFindBestSummonableCard();
     } catch (e) {
       console.error("AI 召喚檢索出錯:", e);
@@ -39194,6 +39198,7 @@ async function runEnemyTurn() {
         logBattle("對手召喚階段：場地已滿無空格，無法召喚單位。");
       }
     }
+    await xlwAiPlayTengu();
     try { await expertSpells(true); } catch(e) { console.warn("AI 召喚後魔法",e); }
     render();
     await sleep(650);
@@ -39242,15 +39247,16 @@ async function runEnemyTurn() {
         }
       }
 
-      // Decide the tactical subphase before any start effects or attack declarations.
-      const mayAttack=!window.XLW_enemyCannotAttackThisTurn&&window.XLW_enemySamuraiTacticalAttackTurn!==turn&&
-        !['player_front','player_back'].some(z=>field[z].some(u=>u?.card?.id==='SR-ART-0026'||u?.card?.name?.includes('和平使者 耶叔')))&&
-        [0,1,2,3,4].some(i=>{const a=field.enemy_front[i]||field.enemy_back[i];return a&&!a.tapped&&(field.player_front[i]||field.player_back[i]);});
-      phase=mayAttack?'進攻宣言':'戰術佈陣';
+      // Do not enter the attack phase merely because two units face each other.
+      phase='戰術階段';
       await window.xlwPG2BeginTactical?.(false);
-      if(mayAttack)await window.xlwCheckFighterBarbarianAttackPhaseStart?.(false);
-      // 檢查進攻可行性
       let opponentAttackCount = 0;
+      const commitAttack = async () => {
+        if (++opponentAttackCount === 1) {
+          phase='進攻宣言';
+          await window.xlwCheckFighterBarbarianAttackPhaseStart?.(false);
+        }
+      };
       const enemyHasSamuraiTactical = (window.XLW_enemySamuraiTacticalAttackTurn === turn);
       if (enemyHasSamuraiTactical) {
         logBattle("👺⚔️ 對手【笑面鬼武士】武士魂效果生效：對手選擇先進行戰術佈陣，稍後接續進攻宣言！");
@@ -39279,6 +39285,7 @@ async function runEnemyTurn() {
             const crossbowTargets = window.xlwFairyCrossbowTargets?.(enemyAttacker, enemyAttackerZone, i) || [];
             if (crossbowTargets.length) {
               const {zone, idx} = crossbowTargets[0];
+              await commitAttack();
               enemyAttacker.attacking = true;
               enemyAttacker.tapped = true;
               enemyAttacker.target = {zone, idx, redirected: true};
@@ -39310,11 +39317,11 @@ async function runEnemyTurn() {
             const trophy = window.xlwTrophyAt(i);
             const attack = getUnitAtk(enemyAttacker, enemyAttackerZone, i);
             if (trophy && attack > 0 && (attack >= TROPHY_ATTACK || window.xlwUnitHasRanged(enemyAttacker, enemyAttackerZone, i) || attack >= trophy.irrigation)) {
+              await commitAttack();
               enemyAttacker.attacking = true;
               enemyAttacker.target = {zone: TROPHY_ZONE, idx: i};
               enemyAttacker.trophyTargetId = trophy.id;
               enemyAttacker.trophyAttackId = crypto.randomUUID();
-              opponentAttackCount++;
               logBattle(`對手宣告進攻星星戰線 ${i + 1} 的紅星獎盃。`);
               continue;
             }
@@ -39373,9 +39380,9 @@ async function runEnemyTurn() {
               }
             }
 
+            await commitAttack();
             enemyAttacker.attacking = true;
             enemyAttacker.target = { zone: finalEnemyTargetZone, idx: finalEnemyTargetIdx };
-            opponentAttackCount++;
             logBattle(`⚔️ 對手進攻宣言：星星戰線${finalEnemyTargetIdx + 1}，對手 ${unitName(enemyAttacker)} 指向我方 ${unitName(finalEnemyDefender)}`);
           }
         }
@@ -39387,8 +39394,6 @@ async function runEnemyTurn() {
       if (opponentAttackCount > 0) {
         // ★ 選擇「進攻宣言」：只有選擇進攻，才不能再繼續進行單位召喚！
         phase = "進攻宣言";
-        await window.xlwPG2BeginTactical?.(false);
-        await window.xlwCheckFighterBarbarianAttackPhaseStart?.(false);
         window.xlwShowPhaseBanner("進攻宣言", "#ef4444");
         window.XLW_DEFENSE_RULE.playerNeedsDefense = true;
         logBattle(`—— 對手選擇「進攻宣言」，已宣告 ${opponentAttackCount} 條星星戰線進攻（選擇進攻，無法再進行單位召喚，跳過戰術佈陣）。 ——`);
@@ -39398,7 +39403,6 @@ async function runEnemyTurn() {
         // ★ 選擇「戰術佈陣」：移動單位，並且仍然可以召喚一個不需要獻祭 (0-tribute) 的單位！
         window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
         window.xlwExpireOrcCampDiscount?.(); phase = "戰術佈陣";
-        await window.xlwPG2BeginTactical?.(false);
         window.xlwShowPhaseBanner("戰術佈陣", "#a855f7");
         setStatus(`對手回合：${enemyDeckName} 選擇進行戰術佈陣...`);
         render();
@@ -39429,7 +39433,7 @@ async function runEnemyTurn() {
             const c = enemyHand[h];
             if (!c || (c.type !== "unit" && c.type !== "單位")) continue;
             if (window.XLW_ENEMY.expert && XLWExpert.bomb(c) && window.XLW_ENEMY.deck.length) continue;
-            if (getCardTributeCost(c) === 0 && !xlwBlueStarRequirement(c, false)) {
+            if (!xlwIsTengu(c) && getCardTributeCost(c) === 0 && !xlwBlueStarRequirement(c, false)) {
               const eff = c.effect_text || "";
               if (eff.includes("只能通") || eff.includes("只能透過")) continue;
               const atkV = parseInt(c.attack, 10) || 0;
@@ -39593,6 +39597,7 @@ async function runEnemyTurn() {
       }
     }
 
+    phase = "結束階段";
     // 12. 對手回合結束階段效果（觀光阿姨召喚小旅人、中立與陣營結束階段效果、衰敗結算）
     try {
       await window.xlwResolveExpansionTurnEnd(false);
@@ -40827,6 +40832,7 @@ function createDeckVisual(zoneId, count, label) {
 
 // 判定手牌中的卡牌當前是否符合發動或召喚條件
 window.xlwCanPlayHandCard = function(card, idx) {
+  if (xlwIsTengu(card)) return hand.includes(card) && canSummonCard(card,true,{silent:true}) && window.xlwGetEmptyPlayerSlots().length>0;
   if (!card) return false;
   if (xlwIsBreakfast(card) && xlwCanActivateBreakfast()) return true;
   // 🎈 巨大小丑氣球 (SR-CCS-0023): 本回合已輪轉至少 3 次才可從手牌打出
@@ -41272,6 +41278,11 @@ window.xlwSummonFairyValkyrie = async function(card) {
 window.xlwExecuteHandUnitSummon = async function(card, idx) {
   if(window.XLW_mechPhase){setStatus("請先完成機械合體階段。");return;}
   if(xlwRequireSpellCompletion())return;
+  if (xlwIsTengu(card)) {
+    if (hand.includes(card) && canSummonCard(card,true))
+      await window.xlwSpecialSummonUnit(card,true,{sourcePile:()=>hand,asPlay:true});
+    return;
+  }
   const valkyrieMaterials = xlwValkyrieMaterials(card);
   if (valkyrieMaterials.length && xlwValkyrieMaterialStars(valkyrieMaterials.filter(({unit, zone, idx}) =>
       getUnitStars(unit, zone, idx) > 0)) >= 5) {
@@ -56404,7 +56415,9 @@ window.xlwValidateGodDeck=function(cards,name){
 window.xlwSmallAshEligible = card => Boolean(card && card.type==='unit' && card.art_subtype?.includes('亡靈') && [0,1].includes(getCardTributeCost(card)));
 window.xlwResolveSmallAsh = async function(own){
  const pile=()=>own?deck:window.XLW_ENEMY.deck,grave=()=>own?graveyard:window.XLW_ENEMY.grave;
- const cards=pile().filter(window.xlwSmallAshEligible);window.XLWDuelConsistency.identify(cards);
+ // Assign instance IDs to the source, not a filtered copy.
+ window.XLWDuelConsistency.identify(pile());
+ const cards=pile().filter(window.xlwSmallAshEligible);
  if(cards.length){
   const n=await window.xlwChooseFactionAction(own,'small-ash:'+turn+':'+crypto.randomUUID(),'小骨灰：選擇送墓卡牌','選擇所需祭品數為0或1的亡靈單位，按確認後送入墓地。',[...cards.map((card,value)=>({text:card.name,card,value})),{text:'取消',value:null}],{confirmCard:true,forceChoice:true});
   const chosen=Number.isInteger(n)&&cards[n],live=chosen&&window.XLWDuelConsistency.findKnownCard(pile(),chosen);
@@ -56417,8 +56430,10 @@ window.xlwResolveSmallAsh = async function(own){
 };
 window.xlwResolveGhostGirl = async function(own){
  const pile=()=>own?hand:window.XLW_ENEMY.hand;
- const eligible=c=>c?.type==='unit'&&c.art_subtype?.includes('亡靈')&&window.xlwGetCardGhostCount(c).some(v=>v<=3);
- const cards=pile().filter(eligible);window.XLWDuelConsistency.identify(cards);
+ const eligible=c=>window.xlwGetCardGhostCount(c).some(v=>v<=3);
+ // Assign instance IDs to the source, not a filtered copy.
+ window.XLWDuelConsistency.identify(pile());
+ const cards=pile().filter(eligible);
  if(!cards.length)return false;
  const key='ghost-girl:'+turn+':'+crypto.randomUUID();
  const n=await window.xlwChooseFactionAction(own,key,'亡靈女孩：額外打出','選擇亡魂值為3或以下的亡靈單位；入場後可發動立即效果。',[...cards.map((card,value)=>({text:card.name,card,value})),{text:'取消',value:null}],{confirmCard:true,forceChoice:true});
@@ -56915,6 +56930,7 @@ window.xlwOnUnitUpgraded = async function(isPlayer, unit, newCard) {
 
 window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   if (!card || xlwBlueStarRequirement(card, isPlayer)) return false;
+  if (xlwIsTengu(card) && options.sourcePile?.() !== (isPlayer ? hand : window.XLW_ENEMY.hand)) return false;
   const destinationIsPlayer = options.destinationIsPlayer ?? isPlayer;
   const emptySlots = destinationIsPlayer ? window.xlwGetEmptyPlayerSlots() : window.xlwGetEmptyEnemySlots();
   const tribute = options.tribute;

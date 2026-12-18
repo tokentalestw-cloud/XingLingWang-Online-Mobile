@@ -62,6 +62,13 @@ function bury(a,u){
   line[i]=null;
   if(u.card!==traveler)a.grave.push(u.card);
 }
+function playTengu(a,b){
+  if(!a.hand.some(c=>c.name==='天狗') ||
+     a.grave.filter(c=>c.type==='unit'&&c.faction==='妖怪村莊').length<8)return;
+  for(let i=a.hand.length-1;i>=0&&units(a).length<10;i--){
+    if(a.hand[i].name==='天狗')put(a,b,a.hand.splice(i,1)[0]);
+  }
+}
 function summon(a,b,t,left,free){
   const s=state(a,b,t,left);
   const body=units(a).filter(u=>!u.card.effect_text?.includes('不可被獻祭'));
@@ -69,7 +76,7 @@ function summon(a,b,t,left,free){
   let best=-1,score=-Infinity,cost=[];
   for(let i=0;i<a.hand.length;i++){
     const c=a.hand[i],n=+c.tribute||0;
-    if(c.type!=='unit'||(ai.bomb(c)&&a.deck.length)||n>body.length||free&&n||/只能通|無法通常召喚/.test(c.effect_text))continue;
+    if(c.name==='天狗'||c.type!=='unit'||(ai.bomb(c)&&a.deck.length)||n>body.length||free&&n||/只能通|無法通常召喚/.test(c.effect_text))continue;
     if(!n&&units(a).length===10)continue;
     const targets=body.slice(0,n).map(unit=>({unit}));
     const v=ai.rank(a.expert,c,s,targets);
@@ -156,7 +163,9 @@ function game(i,j,w,z,seed,first){
     if(a.call&&canCall(a,b)[a.call])return side===0?1:0;
     a.call=0;
     spells(a,b,t,left);
+    playTengu(a,b);
     summon(a,b,t,left,false);
+    playTengu(a,b);
     if(t>1&&left!==1&&!attack(a,b,t,left))summon(a,b,t,left,true);
     for(const u of units(a)){
       if(u.card.name==='觀光阿姨')put(a,b,traveler);
