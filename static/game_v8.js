@@ -1839,10 +1839,10 @@ function newGame() {
     }
   }
   const planAI = !isMultiplayer && window.XLW_ACTIVE_MODE === "single" && $("aiDifficulty")?.value === "expert"
-    ? XLWExpert.build(allCards, $("expertRace").value, XLWExpert.races.find(r=>deckName.startsWith(r)) || normDeckName(deckName)) : null;
+    ? XLWExpert.build(allCards, $("expertRace").value, XLWExpert.faction(source,deckName)) : null;
   if (planAI) aiDeckChoice = planAI.race;
   if(xlwInitEnemyDeck(aiDeckChoice,planAI)===false)return;
-  if (planAI) logBattle("高強度 AI ‧ " + planAI.title);
+  if (planAI) logBattle("高強度 AI ‧ " + planAI.title + "｜對策種族：" + (planAI.profile.rival || "未宣告"));
   logBattle(`🎮 單人對決開始！我方使用【${deckName}】牌組，對手 AI 使用【${aiDeckChoice}】牌組！`);
 
   // 對決開始瞬間：立即將雙方牌庫與額外牌組所有牌面預先解碼至 GPU 記憶體快取，杜絕白卡與延遲
@@ -38213,14 +38213,47 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
 }
 
 // 4. AI 戰術佈陣：將前排弱小或高分脆皮的單位移動至後排保護
+// Rank only legal targets. An existing declaration already covers its target.
+function expertTarget(attacker,z,i,choices) {
+  const p=window.XLW_ENEMY.expert;
+  if(!p||!XLWExpert.priority)return choices[0];
+  const aimed=field.enemy_front.concat(field.enemy_back).filter(u=>u?.attacking).map(u=>u.target);
+  const state=expertState();
+  const atk=getUnitAtk(attacker,z,i);
+  let best,score=-Infinity;
+  for(const {zone,idx} of choices){
+    const u=field[zone]?.[idx];
+    if(!u||xlwAttackTargetBlock(attacker,z,i,zone,idx)||!checkAiAttackFavorability(attacker,z,i,u,zone,idx))continue;
+    const margin=atk-getUnitAtk(u,zone,idx,true);
+    if(margin<0&&!hasArmorBreak(attacker,z,i)&&!window.xlwUnitHasPoison?.(attacker,z,i))continue;
+    const pts=getUnitStars(u,zone,idx);
+    const v=XLWExpert.priority(p,u.card)+pts*(state.stopCall||state.remaining<=2?10:2)
+      +Math.min(4,margin)+(zone==='player_back'?2:0)
+      -(aimed.some(t=>t?.zone===zone&&t.idx===idx)?80:0)
+      -(u.card.name.includes('牆壁上的香蕉')?18:0);
+    if(v>score){score=v;best={zone,idx};}
+  }
+  return score>=0?best:null;
+}
+function expertDeploySlot(card){
+  for(const z of ['player_front','player_back']){
+    const i=field[z].findIndex((u,k)=>u&&!field.enemy_front[k]&&(u.card.id==='BRV-0048'||u.card.name.includes('慾望女王'))&&!window.isUnitSilenced(u,z,k));
+    if(i>=0)return ['enemy_front',i];
+  }
+  return XLWExpert.slot(window.XLW_ENEMY.expert,card,field);
+}
 async function aiPerformTacticalMovement() {
   if (isMultiplayer) return;
   
-  for (let i = 0; i < 5; i++) {
+  const profile=window.XLW_ENEMY.expert;
+  const order=[0,1,2,3,4];
+  const value=i=>field.enemy_front[i]?XLWExpert.priority(profile,field.enemy_front[i].card):0;
+  if(profile&&XLWExpert.priority)order.sort((a,b)=>value(b)-value(a));
+  for (const i of order) {
     const frontUnit = field.enemy_front[i];
     const backUnit = field.enemy_back[i];
     
-    if (frontUnit && !backUnit) {
+    if (frontUnit && (!backUnit || profile)) {
       const isUnmovable = xlwIsUnitUnmovable(frontUnit, "enemy_front", i) ||
         (window.xlwFairyEffectCard?.(frontUnit) || frontUnit.card)?.id?.includes("EVL-0030");
       const isSummonedThisTurn = (frontUnit.summonedTurn === turn);
@@ -38231,13 +38264,34 @@ async function aiPerformTacticalMovement() {
         
         // 弱小判定：攻擊力 <= 2，或是高星 (>= 3) 但攻擊力低於星數（高分脆皮目標）
         const isWeak = (atk <= 2) || (stars >= 3 && atk < stars);
-        if (isWeak) {
-          field.enemy_back[i] = frontUnit;
+        const p=window.XLW_ENEMY.expert;
+        const threatened=field.player_front[i]||field.player_back[i];
+        const protect=p&&XLWExpert.priority&&threatened&&XLWExpert.priority(p,frontUnit.card)>=12&&
+          !window.XLW_isShieldUnit(frontUnit)&&getUnitAtk(threatened,field.player_front[i]?'player_front':'player_back',i)>=atk;
+        if ((isWeak || protect) && !(p&&window.XLW_isShieldUnit(frontUnit))) {
+          let destination=backUnit?-1:i;
+          if(p){
+            // Move valuable engines behind an existing guard before spending the last summon.
+            let best=0;
+            for(let j=0;j<5;j++){
+              if(field.enemy_back[j])continue;
+              const guard=j===i?null:field.enemy_front[j],opponent=field.player_front[j]||field.player_back[j];
+              const safe=guard&&!xlwIsUnitUnmovable(guard,'enemy_front',j)&&guard.summonedTurn!==turn&&
+                getUnitAtk(guard,'enemy_front',j)<=2&&!window.XLW_isShieldUnit(guard);
+              if(safe)continue;
+              const protection=guard?(window.XLW_isShieldUnit(guard)?20:Math.min(10,getUnitAtk(guard,'enemy_front',j))):0;
+              const threat=opponent?(window.xlwUnitHasRanged(opponent,field.player_front[j]?'player_front':'player_back',j)?10:4):0;
+              const score=protection-threat+(j===i?1:0)+(frontUnit.card.name.includes('賢者')?j:0);
+              if(score>best){best=score;destination=j;}
+            }
+          }
+          if(destination<0)continue;
+          field.enemy_back[destination] = frontUnit;
           window.xlwRecordFairyRetreat?.(frontUnit, "enemy_front", "enemy_back");
           field.enemy_front[i] = null;
           frontUnit.summonedZone = "enemy_back";
           
-          logBattle(`✨ 對手進行戰術佈陣：將弱小/高分脆皮單位【${frontUnit.card.name}】移動至後排以避免被攻擊！`);
+          logBattle(`對手戰術佈陣：將【${frontUnit.card.name}】移至第 ${destination+1} 戰線後排。`);
           render();
           await sleep(800);
         }
@@ -38279,7 +38333,17 @@ window.aiFindBestSummonableCard = function() {
     const profile = window.XLW_ENEMY.expert;
     const state = profile && expertState();
     aiAvailableUnits.sort((a, b) => {
-      if (profile) return XLWExpert.loss(profile,a.unit.card,state)-XLWExpert.loss(profile,b.unit.card,state);
+      if (profile){
+        const cost=({unit,zone,idx})=>{
+          const c=unit.card;
+          const actual=getUnitStars(unit,zone,idx);
+          if(state.remaining===1)return actual;
+          return XLWExpert.loss(profile,c,state)+(actual-(Number(c.score)||0))*5
+            +(unit.tapped?-3:0)+(window.isUnitSilenced(unit,zone,idx)?-4:0)
+            +(/蛇夫座|觀光阿姨|賢者|小魔護士/.test(c.name)?14:0);
+        };
+        return cost(a)-cost(b);
+      }
       const atkA = parseInt(a.unit.card.attack, 10) || 0;
       const atkB = parseInt(b.unit.card.attack, 10) || 0;
       return atkA - atkB;
@@ -38291,6 +38355,8 @@ window.aiFindBestSummonableCard = function() {
       if (!c || (c.type !== "unit" && c.type !== "單位")) return;
       if (xlwIsTengu(c)) return; // separate extra play, never a regular summon
       if (profile && XLWExpert.bomb(c) && state.left) return;
+      if (profile && !getCardTributeCost(c) && !window.xlwGetEmptyEnemySlots().length && !xlwIsEnemySummonCard(c))return;
+      if (profile && c.name==='海中的干貝 火野貝' && calculateUnitCount(false))return;
       // 檢查卡牌效果是否禁止常規召喚（如：只能通過...效果召喚）
       const effectText = c.effect_text || "";
       if (effectText.includes("只能通") || effectText.includes("只能透過")) return;
@@ -39165,6 +39231,7 @@ async function runEnemyTurn() {
       }
       if (destZone && destIdx !== -1) {
         const summonCard = graveSummonCandidate || structuredClone(LITTLE_TRAVELER);
+        if(window.XLW_ENEMY.expert)[destZone,destIdx]=expertDeploySlot(summonCard);
         field[destZone][destIdx] = {
           card: summonCard,
           tapped: false,
@@ -39284,7 +39351,9 @@ async function runEnemyTurn() {
             if (window.xlwIsAttackBlockedByClea(enemyAttackerZone, i)) continue;
             const crossbowTargets = window.xlwFairyCrossbowTargets?.(enemyAttacker, enemyAttackerZone, i) || [];
             if (crossbowTargets.length) {
-              const {zone, idx} = crossbowTargets[0];
+              const chosen = expertTarget(enemyAttacker,enemyAttackerZone,i,crossbowTargets);
+              if(!chosen)continue;
+              const {zone, idx} = chosen;
               await commitAttack();
               enemyAttacker.attacking = true;
               enemyAttacker.tapped = true;
@@ -39314,6 +39383,10 @@ async function runEnemyTurn() {
               }
             }
 
+            if(window.XLW_ENEMY.expert && hasRanged && frontUnit && backUnit){
+              const legal=expertTarget(enemyAttacker,enemyAttackerZone,i,[{zone:'player_front',idx:i},{zone:'player_back',idx:i}]);
+              if(legal)targetZone=legal.zone;
+            }
             const trophy = window.xlwTrophyAt(i);
             const attack = getUnitAtk(enemyAttacker, enemyAttackerZone, i);
             if (trophy && attack > 0 && (attack >= TROPHY_ATTACK || window.xlwUnitHasRanged(enemyAttacker, enemyAttackerZone, i) || attack >= trophy.irrigation)) {
@@ -39433,6 +39506,7 @@ async function runEnemyTurn() {
             const c = enemyHand[h];
             if (!c || (c.type !== "unit" && c.type !== "單位")) continue;
             if (window.XLW_ENEMY.expert && XLWExpert.bomb(c) && window.XLW_ENEMY.deck.length) continue;
+            if(window.XLW_ENEMY.expert&&c.name==='海中的干貝 火野貝'&&calculateUnitCount(false))continue;
             if (!xlwIsTengu(c) && getCardTributeCost(c) === 0 && !xlwBlueStarRequirement(c, false)) {
               const eff = c.effect_text || "";
               if (eff.includes("只能通") || eff.includes("只能透過")) continue;
@@ -39447,7 +39521,7 @@ async function runEnemyTurn() {
           }
 
           if (zeroTributeCandidate && zeroTributeHandIdx !== -1) {
-            if (window.XLW_ENEMY.expert) [tacticalDestZone,tacticalDestIdx] = XLWExpert.slot(window.XLW_ENEMY.expert,zeroTributeCandidate,field);
+            if (window.XLW_ENEMY.expert) [tacticalDestZone,tacticalDestIdx] = expertDeploySlot(zeroTributeCandidate);
             window.XLW_ENEMY.hand.splice(zeroTributeHandIdx, 1);
             const isLyingOrc = zeroTributeCandidate.id === "R-ORC-0031" || zeroTributeCandidate.name?.includes("躺平獸人") || zeroTributeCandidate.id === "R-STP-0051" || zeroTributeCandidate.name?.includes("蒸汽砲塔");
             field[tacticalDestZone][tacticalDestIdx] = {
@@ -39471,6 +39545,7 @@ async function runEnemyTurn() {
             }
           } else {
             // 手牌無免祭品單位，依規則不能直接跳過，強制從森林召喚小旅人到場上！
+            if(window.XLW_ENEMY.expert)[tacticalDestZone,tacticalDestIdx]=expertDeploySlot(LITTLE_TRAVELER);
             if (tacticalDestZone && tacticalDestIdx >= 0) {
               field[tacticalDestZone][tacticalDestIdx] = {
                 card: structuredClone(LITTLE_TRAVELER),
@@ -39518,7 +39593,9 @@ async function runEnemyTurn() {
               if (window.xlwIsAttackBlockedByClea(enemyAttackerZone, i)) continue;
               const crossbowTargets = window.xlwFairyCrossbowTargets?.(enemyAttacker, enemyAttackerZone, i) || [];
               if (crossbowTargets.length) {
-                const {zone, idx} = crossbowTargets[0];
+                const chosen = expertTarget(enemyAttacker,enemyAttackerZone,i,crossbowTargets);
+              if(!chosen)continue;
+              const {zone, idx} = chosen;
                 enemyAttacker.attacking = true;
                 enemyAttacker.tapped = true;
                 enemyAttacker.target = {zone, idx, redirected: true};
@@ -39548,6 +39625,10 @@ async function runEnemyTurn() {
                 }
               }
 
+              if(window.XLW_ENEMY.expert && hasRanged && frontUnit && backUnit){
+                const legal=expertTarget(enemyAttacker,enemyAttackerZone,i,[{zone:'player_front',idx:i},{zone:'player_back',idx:i}]);
+                if(legal)targetZone=legal.zone;
+              }
               const trophy = window.xlwTrophyAt(i);
               const attack = getUnitAtk(enemyAttacker, enemyAttackerZone, i);
               if (trophy && attack > 0 && (attack >= TROPHY_ATTACK || window.xlwUnitHasRanged(enemyAttacker, enemyAttackerZone, i) || attack >= trophy.irrigation)) {

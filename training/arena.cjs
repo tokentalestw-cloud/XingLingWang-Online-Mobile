@@ -3,6 +3,7 @@
 'use strict';
 global.window=global;
 require('../static/god_rules.js');
+if(!global.XLWMatchups)require('../static/expert_matchups.js');
 require('../static/expert_ai.js');
 const ai=XLWExpert;
 const catalog=require('../data/cards.json');
@@ -23,27 +24,28 @@ function shuffle(arr,rng){
   }
 }
 const cache=new Map();
-function plan(i,j,w,seed){
+function plan(i,j,w,seed,agent,config){
   const choices=ai.profiles.filter(p=>p.race===ai.races[i]);
   const id=seed%choices.length;
-  const key=[i,j,...w,id,seed%2].join(',');
+  const key=[i,j,...w,id,seed%2,agent===ai,config?.id,config?.variant].join(',');
   if(!cache.has(key)){
     if(cache.size>=5000)cache.clear();
     const old=Math.random;
     try {
       Math.random=random((i*31+j)*100+id*2+seed%2);
-      cache.set(key,ai.build(pools[i],ai.races[i],ai.races[j],choices[id],w));
+      cache.set(key,agent.build(pools[i],ai.races[i],ai.races[j],config?.id?choices.find(p=>p.id===config.id):agent===ai?null:choices[id],w,config?.variant));
     } finally { Math.random=old; }
   }
   return cache.get(key);
 }
-function player(i,j,w,seed){
-  const rng=random(seed),p=plan(i,j,w,seed);
+function player(i,j,w,seed,config){
+  const agent=config?.agent||ai;
+  const rng=random(seed),p=plan(i,j,w,seed,agent,config);
   const deck=p.cards.slice();
   shuffle(deck,rng);
-  const a={expert:p.profile,hand:deck.splice(-4),deck,grave:[],front:Array(5).fill(null),
+  const a={agent,expert:p.profile,hand:deck.splice(-4),deck,grave:[],front:Array(5).fill(null),
     back:Array(5).fill(null),bonus:0,call:0,land:null,peace:false};
-  ai.redraw(a,cards=>shuffle(cards,rng));
+  agent.redraw(a,cards=>shuffle(cards,rng));
   return a;
 }
 function state(a,b,turn,remaining){
@@ -51,7 +53,7 @@ function state(a,b,turn,remaining){
     stopCall:!!b.call,field:{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back}};
 }
 function put(a,b,card){
-  const s=ai.slot(a.expert,card,{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back});
+  const s=a.agent.slot(a.expert,card,{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back});
   if(!s)return;
   a[s[0]==='enemy_front'?'front':'back'][s[1]]={card};
 }
@@ -72,14 +74,14 @@ function playTengu(a,b){
 function summon(a,b,t,left,free){
   const s=state(a,b,t,left);
   const body=units(a).filter(u=>!u.card.effect_text?.includes('不可被獻祭'));
-  body.sort((x,y)=>ai.loss(a.expert,x.card,s)-ai.loss(a.expert,y.card,s));
+  body.sort((x,y)=>a.agent.loss(a.expert,x.card,s)-a.agent.loss(a.expert,y.card,s));
   let best=-1,score=-Infinity,cost=[];
   for(let i=0;i<a.hand.length;i++){
     const c=a.hand[i],n=+c.tribute||0;
     if(c.name==='天狗'||c.type!=='unit'||(ai.bomb(c)&&a.deck.length)||n>body.length||free&&n||/只能通|無法通常召喚/.test(c.effect_text))continue;
     if(!n&&units(a).length===10)continue;
     const targets=body.slice(0,n).map(unit=>({unit}));
-    const v=ai.rank(a.expert,c,s,targets);
+    const v=a.agent.rank(a.expert,c,s,targets);
     if(v>score){score=v;best=i;cost=targets;}
   }
   if(best<0||score<0)return put(a,b,traveler);
@@ -99,7 +101,7 @@ function cast(a,b,c,t,left,defense=false){
   a.hand.splice(i,1);
   const bomb=b.hand.findIndex(ai.bomb);
   const counter=b.hand.findIndex(x=>defense?/法術解析|法術保護|終極無效化/.test(x.name):/魔法反制|終極無效化/.test(x.name));
-  const decision=ai.respond(b.expert,[{card:c,owner:'me'}],state(b,a,t,left),bomb>=0&&b.deck.length>0,counter>=0);
+  const decision=b.agent.respond(b.expert,[{card:c,owner:'me'}],state(b,a,t,left),bomb>=0&&b.deck.length>0,counter>=0);
   if(decision==='bomb'){b.hand.splice(bomb,1);b.deck.pop();return false;}
   if(decision==='counter'){b.grave.push(...b.hand.splice(counter,1));a.grave.push(c);return false;}
   if(c.art_subtype!=='場地')a.grave.push(c);
@@ -135,7 +137,7 @@ function attack(a,b,t,left){
   const s=state(a,b,t,left);
   for(let i=0;i<5;i++){
     const u=a.front[i]||a.back[i],v=b.front[i]||b.back[i];
-    if(!u||!v||u.card.attack==='盾'||power(u.card)<power(v.card)||!ai.attack(a.expert,u.card,v.card,s))continue;
+    if(!u||!v||u.card.attack==='盾'||power(u.card)<power(v.card)||!a.agent.attack(a.expert,u.card,v.card,s))continue;
     attacked=true;
     const trick=b.hand.find(c=>/睡眠反擊拳|削弱藥水/.test(c.name));
     if(trick&&power(u.card)-power(v.card)<3&&cast(b,a,trick,t,left,true)){bury(a,u);continue;}
@@ -154,8 +156,8 @@ function canCall(a,b){
   const oph=units(a).some(u=>u.card.name.includes('蛇夫座'));
   return [false,stars(a)>=(oph?15:20),units(a).length-units(b).length>=(oph?3:4)];
 }
-function game(i,j,w,z,seed,first){
-  const teams=[player(i,j,w,seed),player(j,i,z,seed^0x5f32ac91)];
+function game(i,j,w,z,seed,first,A,B){
+  const teams=[player(i,j,w,seed,A),player(j,i,z,seed^0x5f32ac91,B)];
   let left=Infinity;
   for(let t=1;t<=32;t++){
     const side=(first+t-1)%2,a=teams[side],b=teams[1-side];
@@ -171,7 +173,7 @@ function game(i,j,w,z,seed,first){
       if(u.card.name==='觀光阿姨')put(a,b,traveler);
       if(u.card.name.includes('傲慢'))(stars(a)>=stars(b)?a:b).bonus+=2;
     }
-    while(a.hand.length>10)a.hand.splice(ai.discard(a.expert,a.hand,state(a,b,t,left)),1);
+    while(a.hand.length>10)a.hand.splice(a.agent.discard(a.expert,a.hand,state(a,b,t,left)),1);
     if(!b.call&&left===Infinity&&![...units(a),...units(b)].some(u=>u.card.name.includes('星娜'))){
       const check=canCall(a,b);a.call=check[1]?1:check[2]?2:0;
       const reject=b.hand.findIndex(c=>c.name.includes('駁回'));
