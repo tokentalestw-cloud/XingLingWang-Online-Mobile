@@ -171,6 +171,9 @@ function build(pool, race, rival, preset, weights, variant) {
     for(const {c} of candidates)if(c.faction===race&&(match(c,core)||match(c,open))&&cards.length<9)add(c);
     for(const name of packages[variant])if(cards.length<13)reserve(name);
   }
+  if(race==='喵喵賊'){
+    for(const name of ['叮噹喵','老喵','喵女','次元突擊喵','幽靈喵','雙子喵'])reserve(name);
+  }
   if(style==='B')reserve('觀光阿姨');
   else reserve('櫻花女武士');
   if(/喵喵賊|獸人|勇者公會/.test(rival))reserve('鬧鐘人');
@@ -226,6 +229,17 @@ function rank(p,c,s,tributes=[]) {
   if(tributes.length&&s.turn<=4&&count===1)v-=8;
   const projected=s.own+stars(c)-tributes.reduce((n,t)=>n+stars(t.unit.card),0);
   const finish=oph?15:20;
+  const tactical=s.tactical??(typeof phase!=='undefined'&&phase==='戰術階段');
+  const canFollow=!tactical&&s.turn>1&&count<10;
+  const next=canFollow?followups(s,c,count):[];
+  const extra=!canFollow?0:Math.max(1,...next.map(stars));
+  const reach=projected+extra;
+  if(!s.call&&s.remaining===Infinity&&(reach>=finish||canFollow&&count+1-opp>=(oph?3:4)))v+=110;
+  if(s.stopCall&&(s.condition??window.XLW_callGameCondition)===2)v+=(count-board.length)*110;
+  // Keep resource engines online before converting their board into points.
+  if(!/發電獸|特殊旅人|骷髏人/.test(p.race)||s.remaining<5)v+=(projected-s.own)*7+extra*3;
+  if(s.stopCall&&(s.condition??window.XLW_callGameCondition)===3)v-=100*(count-board.length);
+  if(tactical&&!s.call&&s.remaining===Infinity&&projected>=finish)v+=200;
   if(s.remaining===Infinity&&!s.call&&projected>=finish)v+=60;
   if(is('傲慢')&&projected<s.rival-2)return -100;
   if(is('蛇夫座'))v+=18;
@@ -250,7 +264,7 @@ function rank(p,c,s,tributes=[]) {
   if(is('地熱發電獸')&&has('地熱發電獸')) v+=32;
   if(is('艾列克斯')&&has('獨眼小僧')) v+=32;
   if(is('醫療喵')&&s.turn<5) v-=30;
-  if(!s.call&&s.remaining===Infinity&&count<10&&projected<finish&&s.hand.some(x=>x!==c&&x.type==='unit'&&!+x.tribute&&!bomb(x)&&projected+stars(x)>=finish))v+=26;
+  if(canFollow&&!s.call&&s.remaining===Infinity&&projected<finish&&reach>=finish)v+=26;
   if(s.remaining<=3&&s.own<s.rival) v+=stars(c)*4;
   const w=p.weights;
   if(w)v+=w[4]*(projected-s.own)*4+w[5]*atk(c)*3+w[6]*(match(c,p.core)||match(c,p.open)?12:0);
@@ -295,14 +309,20 @@ function slot(p,c,f) {
   });
   return result;
 }
-function attack(p,c,d,s) {
-  if(!s.stopCall&&s.remaining>2&&/牆壁上的香蕉/.test(d.name)&&!c.effect_text?.includes('除外'))return false;
-  if(!s.stopCall&&s.remaining>2&&d.keywords?.includes('劇毒')&&priority(p,c)>priority(p,d)+4)return false;
-  if(!s.stopCall&&s.remaining===Infinity&&!s.call&&s.hand.some(x=>x.type==='unit'&&!+x.tribute&&!bomb(x)&&s.own+stars(x)>=(x.name.includes('蛇夫座')?15:20))&&s.own<20)return false;
-  if(s.stopCall||engine(p,d)||s.remaining<=2&&s.own<s.rival)return true;
-  if(p.id==='N15'&&c.name.includes('地熱發電獸'))return true;
-  const spare=s.hand.filter(x=>x.type==='unit'&&!+x.tribute&&!bomb(x));
-  const gain=Math.max(1,...spare.map(x=>stars(x)));
+// Estimate the best legal formation follow-up without looking at either deck or the rival hand.
+function followups(s,skip,count){
+  if(count>=10)return [];
+  return s.hand.filter(x=>x!==skip&&x.type==='unit'&&!bomb(x)&&!+x.tribute&&
+    !/只能通|只能透過/.test(x.effect_text)&&x.name!=='天狗'&&
+    !(count&&x.name==='海中的干貝 火野貝')&&
+    (typeof getCardTributeCost!=='function'||!getCardTributeCost(x))&&
+    (typeof xlwBlueStarRequirement!=='function'||!xlwBlueStarRequirement(x,false)));
+}
+// Paired rollouts favored lane aggregation for these factions. Preserve learned
+// thresholds for decks that rely on protecting an engine or racing the draw pile.
+const aggregateLanes=new Set(['獸人','藝術品','妖精','勇者公會','植物園']);
+function laneThreshold(p,c,d,s,gain){
+  if(engine(p,d)||s.remaining<=2&&s.own<s.rival)return true;
   if(p.style==='A'&&/偷襲/.test(c.effect_text))return true;
   if(p.weights?.[7]&&p.id!=='N13'&&s.remaining>2){
     const edge=stars(d)-gain+p.weights[7]*2;
@@ -314,6 +334,49 @@ function attack(p,c,d,s) {
   if(p.id==='N13'||s.hand.some(x=>x.name.includes('始皇帝'))) return false;
   if(p.id==='N10'&&s.remaining>5) return false;
   return stars(d)>=3||match(d,['賢者','米兒','前線指揮家','法務員','傲慢']);
+}
+// One formation is forgone for the whole attack phase, not once per lane.
+function pressure(p,c,d,s){
+  const f=s.field, friends=f.enemy_front.concat(f.enemy_back).filter(Boolean);
+  const foes=f.player_front.concat(f.player_back).filter(Boolean);
+  const diff=friends.length-foes.length;
+  const oph=typeof window.hasOphiuchusOnField==='function'?window.hasOphiuchusOnField(false):friends.some(u=>u.card.name.includes('蛇夫座'));
+  if(aggregateLanes.has(p.race)&&friends.some(u=>u.attacking))return true;
+  const spare=followups(s,null,friends.length);
+  const gain=friends.length===10?0:Math.max(1,...spare.map(stars));
+  if(s.stopCall){
+    if((s.condition??window.XLW_callGameCondition)===3)return false;
+    if((s.condition??window.XLW_callGameCondition)===2&&friends.length<10&&-diff===(foes.some(u=>u.card.name.includes('蛇夫座'))?3:4))return false;
+    return true;
+  }
+  if(!s.call&&s.remaining===Infinity&&friends.length<10&&!window.xlwIsShenaOnField?.()){
+    if(diff+1===(oph?3:4)||s.own<(oph?15:20)&&s.own+gain>=(oph?15:20)||
+       (spare.some(x=>x.name.includes('蛇夫座'))&&(diff>=2||s.own>=14)))return false;
+  }
+  if(p.id==='N15'&&c.name.includes('地熱發電獸'))return true;
+  if(!aggregateLanes.has(p.race))return laneThreshold(p,c,d,s,gain);
+  let value=0;
+  for(let i=0;i<5;i++){
+    const a=f.enemy_front[i]||f.enemy_back[i],b=f.player_front[i]||f.player_back[i];
+    if(!a||!b||a.tapped||a.card.attack==='盾')continue;
+    const az=f.enemy_front[i]?'enemy_front':'enemy_back',bz=f.player_front[i]?'player_front':'player_back';
+    if(a.card!==c){
+      if(/無法進攻/.test(a.card.effect_text)||b.card.keywords?.includes('劇毒')||b.card.name.includes('牆壁上的香蕉'))continue;
+      if(typeof xlwAttackTargetBlock==='function'){
+        if(xlwAttackTargetBlock(a,az,i,bz,i)||getUnitAtk(a,az,i)<getUnitAtk(b,bz,i,true))continue;
+      }else if(atk(a.card)<Number(b.card.attack)||b.card.attack==='盾')continue;
+    }
+    const target=a.card===c?d:b.card;
+    value+=stars(target)+(engine(p,target)?3:0)+(/偷襲/.test(a.card.effect_text)?2:0);
+  }
+  const caution=(p.weights?.[7]||0)*0.6;
+  return value>=Math.min(3,gain)-caution || engine(p,d) || (p.style==='A'&&/偷襲/.test(c.effect_text));
+}
+function attack(p,c,d,s) {
+  if(!s.stopCall&&s.remaining>2&&/牆壁上的香蕉/.test(d.name)&&!c.effect_text?.includes('除外'))return false;
+  if(!s.stopCall&&s.remaining>2&&d.keywords?.includes('劇毒')&&priority(p,c)>priority(p,d)+4)return false;
+  if(s.remaining===1||c.attack==='盾')return false;
+  return pressure(p,c,d,s);
 }
 window.XLWExpert={priority,faction,adopt,get generation(){return model.generation},meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{

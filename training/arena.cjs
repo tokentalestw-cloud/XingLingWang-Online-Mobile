@@ -50,7 +50,7 @@ function player(i,j,w,seed,config){
 }
 function state(a,b,turn,remaining){
   return {turn,remaining,hand:a.hand,left:a.deck.length,own:stars(a),rival:stars(b),call:a.call||b.call,
-    stopCall:!!b.call,field:{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back}};
+    stopCall:!!b.call,condition:b.call,field:{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back}};
 }
 function put(a,b,card){
   const s=a.agent.slot(a.expert,card,{enemy_front:a.front,enemy_back:a.back,player_front:b.front,player_back:b.back});
@@ -73,6 +73,7 @@ function playTengu(a,b){
 }
 function summon(a,b,t,left,free){
   const s=state(a,b,t,left);
+  s.tactical=free;
   const body=units(a).filter(u=>!u.card.effect_text?.includes('不可被獻祭'));
   body.sort((x,y)=>a.agent.loss(a.expert,x.card,s)-a.agent.loss(a.expert,y.card,s));
   let best=-1,score=-Infinity,cost=[];
