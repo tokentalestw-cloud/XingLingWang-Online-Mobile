@@ -1392,6 +1392,7 @@ async function init() {
 function newGameMultiplayer() {
   const godDeckName=$('deckSelect')?.value||'';
   if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
+  window.XLWTrace?.finish();
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -1648,6 +1649,7 @@ function strictSourceCards(deckName) {
 
 // ===== 3. 對戰與回合流程 =====
 function initGameEmptyState() {
+  window.XLWTrace?.finish();
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -1716,6 +1718,7 @@ function initGameEmptyState() {
 function newGame() {
   const godDeckName=$('deckSelect')?.value||'';
   if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
+  window.XLWTrace?.finish();
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -2449,6 +2452,7 @@ function startMulliganPhase() {
   mulliganActive = true;
   selectedMulliganIndexes.clear();
   phase = "起手換牌";
+  window.XLWTrace?.begin();
   setStatus("【起手換牌】請點選任意張手牌面朝下展示，按「確認換牌」洗回牌庫。不換請直接確認。");
   render();
 }
@@ -2589,6 +2593,7 @@ async function confirmMulligan() {
   }
   
   const idxes = Array.from(selectedMulliganIndexes).sort((a, b) => b - a);
+  window.XLWTrace?.pick(idxes.map(i=>hand[i]));
   const replacedCards = [];
   
   // 取出手牌
@@ -6830,6 +6835,7 @@ window.xlwIsAncientRemains = function(card) {
 // 執行機械合體核心處理
 // Envy reacts to declared events, never continuous/stat-recalculation getters.
 window.xlwBeforeCardEvent = async function(card,isPlayer,kind,eventId){
+  window.XLWTrace?.card(card,isPlayer,kind);
   if(!card||!['summon','timed-unit','magic'].includes(kind))return false;
   if(kind==='timed-unit'&&!['unit','單位','單位卡'].includes(card.type))return false;
   if(kind==='timed-unit'&&card.effect_text&&!/(?:立即[：:]|(?:發動|選擇|完成|進入墓地|進入|回到|入場|離場|合體|被破壞|被獻祭|灌溉|戰鬥成功|戰鬥失敗|進攻|抽牌|橫放|轉正|使用魔法卡|階段)(?:前|時|後))/.test(card.effect_text))return false;
@@ -40577,6 +40583,7 @@ function renderSteamBattery() {
 }
 
 function render() {
+  window.XLWTrace?.state();
   window.xlwPG2InstallPiles?.();
   // normal/tactical flags mirror the active owner in the existing full-state protocol.
   // Figure eligibility is visual only; placement and turn validation remain unchanged.
@@ -48054,6 +48061,7 @@ window.xlwProcessDiagnosticMessage=async function(handler,data){
 window.xlwReadBattleRecord = () => ({turn,phase,player:calculateTotalStars(true),enemy:calculateTotalStars(false),logs:battleLog.slice(0,500)});
 
 function logBattle(text) {
+  window.XLWTrace?.log(text);
   const line = `T${turn} | ${text}`;
   battleLog.unshift(line);
   if (battleLog.length > 500) battleLog.pop();
@@ -48395,6 +48403,7 @@ function setupWebSocketEvents() {
   ws.onmessage = async (event) => {
     try {
       const data = {...(event.parsedData ?? JSON.parse(event.data))};
+  window.XLWTrace?.context(data);
       if(window.xlwFlipHolderMarkers)for(const key of ['card','devourCards','kidnappedCards'])if(data[key])data[key]=window.xlwFlipHolderMarkers(data[key]);
       if (data.type === "opponent_disconnected") window.XLWBFeedback?.peer("offline");
       if (["opponent_joined", "opponent_rejoined"].includes(data.type)) window.XLWBFeedback?.peer("online");
@@ -52514,6 +52523,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
 
   if (specialReason) msg = `${specialReason}，${winner === "player" ? "我方勝利" : "對手勝利"}！`;
 
+  window.XLWTrace?.finish({result,playerScore:playerStars,enemyScore:enemyStars,call:true});
   window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:specialReason || "提早結束宣告"});
   if (result === "VICTORY") {
     try { if (window.xlwPlaySFX) window.xlwPlaySFX('victory'); } catch (e) {}
@@ -52780,6 +52790,7 @@ function executeGameOverCalculations(isCallGame = false) {
       msg = "平手 (對手為後手，對手獲勝！)";
     }
   }
+  window.XLWTrace?.finish({result,playerScore:playerStars,enemyScore:enemyStars,call:isCallGame});
   window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:isCallGame ? "提早結束結算" : "比分結算"});
   if (result === "VICTORY") {
     try { if (window.xlwPlaySFX) window.xlwPlaySFX('victory'); } catch (e) {}
@@ -53846,6 +53857,7 @@ function xlwShowTributeSummonOverlay(card, side) {
 }
 
 function showSpellChainUI(stack) {
+  window.XLWTrace?.chain(stack);
   const overlay = getOrCreateSpellChainOverlay();
   overlay.style.display = "flex";
   
@@ -54852,6 +54864,7 @@ function startMultiplayerGameActual() {
   }
 
   setStatus("【線上起手換牌】請點選任意手牌，點擊「確認換牌」送出。等待雙方就緒...");
+  window.XLWTrace?.begin();
   render();
 }
 
@@ -55435,6 +55448,7 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   document.getElementById("xlwSyncPaused")?.remove();
   
   // 4. 重設所有線上對戰全域變數與標記
+  window.XLWTrace?.finish();
   isMultiplayer = false;
   room_id = null;
   player_id = null;
@@ -55792,6 +55806,7 @@ window.xlwApplySavedStateObject = function(s) {
     }
     window.xlwEnterActiveOnlineBoardUI();
     if(s.turnClock)xlwEnsureTurnClock()?.receive(s.turnClock,{restore:true});
+  window.XLWTrace?.begin(true);
     render();
     console.log("Game state successfully restored and UI rendered!");
     return true;

@@ -18,6 +18,8 @@ BASE = Path(__file__).parent
 app = FastAPI(title="星靈王 Web Final")
 app.include_router(deck_accounts.router)
 app.include_router(match_history.router)
+import battle_traces
+app.include_router(battle_traces.router)
 
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
