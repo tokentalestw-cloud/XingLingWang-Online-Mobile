@@ -5,15 +5,19 @@ from threading import Lock, BoundedSemaphore
 from urllib.parse import urlsplit
 from uuid import UUID
 from typing import Literal
-import psycopg
-from fastapi import APIRouter, HTTPException, Request
+from functools import lru_cache
+from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 import deck_accounts, match_history
 
 router=APIRouter(prefix='/api/battle-traces')
 limit=65536
-cards={str(c['id']) for c in json.loads((Path(__file__).parent/'data/cards.json').read_text('utf8'))}
+@lru_cache(maxsize=1)
+def catalog():
+    path=Path(__file__).parent/'data/cards.json'
+    return {str(c['id']) for c in json.loads(path.read_text('utf-8-sig')) if c.get('id')}
+
 kinds={'start','resume','state','mulligan','spell','effect','counter','attack','summon','move',
        'destroy','exile','draw','tribute','score','call','end','leave','defense','revive'}
 zones={'hand','opHand','grave','opGrave','exile','opExile','extra','opExtra','deck','opDeck',
@@ -36,7 +40,7 @@ class Batch(BaseModel):
 def valid_array(v,depth=0):
     if isinstance(v,list):
         return depth<4 and len(v)<=150 and all(valid_array(item,depth+1) for item in v)
-    return (type(v) in (int,float) and -100000000<=v<=100000000) or (isinstance(v,str) and v in cards)
+    return (type(v) in (int,float) and -100000000<=v<=100000000) or (isinstance(v,str) and v in catalog())
 
 def encode(batch):
     result=0
@@ -49,6 +53,11 @@ def encode(batch):
             or not isinstance(delta,dict) or not delta.keys()<=zones or
             not all(isinstance(v,list) and valid_array(v) for v in delta.values())):
             raise ValueError
+        if batch.mode=='online' and ('opHand' in delta or 'opDeck' in delta):
+            raise ValueError
+        if kind=='end' and (len(refs)!=4 or not all(type(v) in (int,float) for v in refs)
+                            or refs[-1] not in (0,1)):
+            raise ValueError
         if kind in ('end','leave'):
             if i!=len(batch.events)-1: raise ValueError
             result=-1 if kind=='leave' else refs[0] if len(refs)==4 else 0
@@ -56,6 +65,7 @@ def encode(batch):
     return result,zlib.compress(json.dumps(batch.events,separators=(',',':')).encode())
 
 def save(batch,encoded,validate_only=False):
+    import psycopg
     global ready
     result,payload=encoded
     url=deck_accounts.database_url()
@@ -86,7 +96,7 @@ def save(batch,encoded,validate_only=False):
     finally:
         slots.release()
 
-@router.post('',status_code=204)
+@router.post('',status_code=204,response_class=Response,response_model=None)
 async def record(request: Request, validate_only: bool=False):
     if request.headers.get('content-type','').split(';')[0]!='application/json': raise HTTPException(415)
     if request.headers.get('origin') and urlsplit(request.headers['origin']).netloc!=request.headers.get('host'):
@@ -109,3 +119,4 @@ async def record(request: Request, validate_only: bool=False):
     except (ValidationError,ValueError,TypeError,RecursionError):
         raise HTTPException(400) from None
     await run_in_threadpool(save,batch,encoded,validate_only)
+    return Response(status_code=204)
