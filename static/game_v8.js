@@ -34133,6 +34133,7 @@ async function xlwResolveSkullBaron(unit,zone,idx,isPlayer){
 async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = false) {
   const unit = field[zone]?.[idx];
   if (!unit) return;
+  const isPlayer = zone.startsWith("player_");
   unit._xlwDestroyEffectOwner=Object.hasOwn(unit,'_xlwPendingDestroyOwner')?unit._xlwPendingDestroyOwner:window.XLW_effectSourceOwner||(isMyTurn?'player':'enemy');
   delete unit._xlwPendingDestroyOwner;
 
