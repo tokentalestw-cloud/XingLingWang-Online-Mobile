@@ -587,6 +587,8 @@ class ConnectionManager:
         return flipped
 
 manager = ConnectionManager()
+from selfplay_service import register as register_selfplay
+register_selfplay(app,manager,deck_accounts.database_url)
 
 @app.websocket("/ws/battle/{room_id}/{player_id}")
 @app.websocket("/ws/battle/{room_id}/{player_id}/{role}")

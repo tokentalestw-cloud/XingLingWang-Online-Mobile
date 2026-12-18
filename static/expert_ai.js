@@ -83,12 +83,21 @@ function discard(p,hand,s) {
     c.type==='unit'?stars(c)*5+atk(c):/反制|山羊術|解析|保護|削弱|反擊拳/.test(c.name)?36:5;
   return hand.reduce((a,c,i)=>score(c)<score(hand[a])?i:a,0);
 }
-function build(pool, race, rival, preset) {
+// One policy per faction. Only adjust legal choices; never replace the rule checks.
+let model=window.XLWSelfPlaySeed || {version:1,generation:0,policies:{}};
+function adopt(next){
+  if(next?.version!==1 || !Number.isSafeInteger(next.generation) || next.generation<=model.generation ||
+    !races.every(r=>Array.isArray(next.policies?.[r])&&next.policies[r].length===8&&
+      next.policies[r].every(v=>Number.isFinite(v)&&Math.abs(v)<=1)))return false;
+  model=next;
+  return true;
+}
+function build(pool, race, rival, preset, weights) {
   if (!races.includes(race)) race=choose(races);
   const counter=(meta[rival]?.[0]||'魔法反制 削弱藥水').split(' ');
   const plans=profiles.filter(p=>p.race===race);
   const preferred=/獸人|喵喵賊|進化野人/.test(rival)?'B':/骷髏人|特殊旅人/.test(rival)?'R':'A';
-  const profile={...(preset||choose([...plans,...plans.filter(p=>p.style===preferred)])),rival,counter};
+  const profile={...(preset||choose([...plans,...plans.filter(p=>p.style===preferred)])),rival,counter,weights:weights||model.policies[race]};
   const {open,core,ids,style,title}=profile;
   const support=['魔法反制','法術保護','山羊術','睡眠反擊拳','削弱藥水','法術解析','大雷擊'];
   const candidates=pool.filter(c=>c.deck_eligible!==false && [race,'中立'].includes(c.faction)
@@ -100,7 +109,17 @@ function build(pool, race, rival, preset) {
        +(style==='A'?atk(c):stars(c))+Math.random()*3
       +(c.type==='unit'?stars(c)*3+atk(c)*1.5-Number(c.tribute||0)*6:0)
       +(/骷髏|虛擬|妖怪/.test(rival)?(/騎士喵|刪檔野人/.test(c.name)?150:c.name.includes('瘟疫喵')?-300:0):0);
-    return {c,value};
+    const w=profile.weights;
+    // Hold guide core, compulsory tech and early plays fixed. Evolve the flex slots.
+    let delta=0;
+    if(w&&!match(c,open)&&!match(c,core)){
+      const unit=c.type==='unit';
+      delta=w[0]*(unit?Math.min(5,stars(c))*6:0)
+          +w[1]*(unit?Math.min(8,atk(c))*4:0)
+          +w[2]*(unit&&!+c.tribute?20:0)
+          +w[3]*(match(c,support)||match(c,counter)?24:0);
+    }
+    return {c,value:value+delta};
   }).sort((a,b)=>b.value-a.value);
   const cards=[],seen=new Set();
   let mana=0,god=false;
@@ -198,6 +217,8 @@ function rank(p,c,s,tributes=[]) {
   if(is('艾列克斯')&&has('獨眼小僧')) v+=32;
   if(is('醫療喵')&&s.turn<5) v-=30;
   if(s.remaining<=3&&s.own<s.rival) v+=stars(c)*4;
+  const w=p.weights;
+  if(w)v+=w[4]*(projected-s.own)*4+w[5]*atk(c)*3+w[6]*(match(c,p.core)||match(c,p.open)?12:0);
   return v;
 }
 function slot(p,c,f) {
@@ -231,13 +252,18 @@ function attack(p,c,d,s) {
   const spare=s.hand.filter(x=>x.type==='unit'&&!+x.tribute&&!bomb(x));
   const gain=Math.max(1,...spare.map(x=>stars(x)));
   if(p.style==='A'&&/偷襲/.test(c.effect_text))return true;
+  if(p.weights?.[7]&&p.id!=='N13'&&s.remaining>2){
+    const edge=stars(d)-gain+p.weights[7]*2;
+    if(edge>=1&&stars(d)>0)return true;
+    if(edge<=-1&&stars(d)<4)return false;
+  }
   if(stars(d)<gain&&stars(d)<3&&s.remaining>2)return false;
   if(p.style==='A'||stars(d)>=4)return true;
   if(p.id==='N13'||s.hand.some(x=>x.name.includes('始皇帝'))) return false;
   if(p.id==='N10'&&s.remaining>5) return false;
   return stars(d)>=3||match(d,['賢者','米兒','前線指揮家','法務員','傲慢']);
 }
-window.XLWExpert={meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
+window.XLWExpert={adopt,get generation(){return model.generation},meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
   const select=document.getElementById('expertRace');
   for(const race of races) select.add(new Option(race+(profiles.some(p=>p.race===race&&p.id.startsWith('G'))?'（通用策略）':''),race));
@@ -247,3 +273,16 @@ if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',(
   sync();
 });
 })();
+
+// Snapshot per new match. In-flight games keep their original profile and weights.
+if(typeof document!=='undefined'){
+  let last=0;
+  const refresh=()=>{
+    if(Date.now()-last<300000)return;
+    last=Date.now();
+    fetch('/api/expert/selfplay',{cache:'no-store'})
+      .then(r=>r.ok?r.json():null).then(x=>window.XLWExpert.adopt(x?.model)).catch(()=>{});
+  };
+  refresh();
+  document.addEventListener('DOMContentLoaded',()=>document.getElementById('aiDifficulty')?.addEventListener('change',refresh));
+}

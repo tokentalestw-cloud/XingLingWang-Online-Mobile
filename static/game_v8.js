@@ -3748,7 +3748,8 @@ window.xlwExileCardFromGraveyard = async function(cardOrIdx, isPlayer) {
   const getGrave = () => isPlayer ? graveyard : (window.XLW_ENEMY?.grave || enemyGraveyard || []);
   const selected = typeof cardOrIdx === "number" ? getGrave()[cardOrIdx] : cardOrIdx;
   if (!xlwIsPileCard(selected) || !await window.xlwCheckGraveyardTax(isPlayer)) return false;
-  const card = window.XLWDuelConsistency.takeKnownCard(getGrave(), selected);
+  const graveList = getGrave();
+  const card = window.XLWDuelConsistency.takeKnownCard(graveList, selected);
   if (!card) return false;
   exileCard(card, isPlayer ? "player" : "enemy");
   render();
