@@ -183,6 +183,12 @@ function build(pool, race, rival, preset, weights, variant) {
   if(race==='喵喵賊'){
     for(const name of ['叮噹喵','老喵','喵女','次元突擊喵','幽靈喵','雙子喵'])reserve(name);
   }
+  // Reserve one low-cost aerial answer against flight-capable factions before filler.
+  // The normal add() guard still enforces faction, mana, duplicate and god limits.
+  if(flightRivals.has(rival)&&!cards.some(printedFlight)){
+    const air=candidates.find(({c})=>printedFlight(c)&&!+c.tribute&&c.name!=='貪婪蝙蝠');
+    if(air)add(air.c);
+  }
   if(style==='B')reserve('觀光阿姨');
   else reserve('櫻花女武士');
   if(/喵喵賊|獸人|勇者公會/.test(rival))reserve('鬧鐘人');

@@ -128,3 +128,22 @@ test("Flight protection applies in both directions to all attackers including ra
       assert.equal(!g.xlwAttackTargetBlock(attacker,from,0,to,0),!b||a);
     }
 });
+
+test("Liz shared immediate draws once per summon and skips the remote online mirror", async () => {
+  const g=game();g.isMultiplayer=false;g.draws=[];g.xlwIsImmediateEffectBlocked=()=>false;
+  g.xlwDrawFairyAware=async (n,own)=>{g.draws.push([n,own]);return n;};
+  const start=source.indexOf('  if ((cardName === "莉茲"');
+  const end=source.indexOf("  if(cardId==='RBT-0016'",start);
+  assert.ok(start>=0 && end>start);
+  vm.runInNewContext('async function liz(card,zone,idx,isPlayer){const cardName=card.name,cardId=card.id;'+source.slice(start,end)+'}',g);
+  const card={name:'莉茲',id:'NMS-0014'};
+  g.field.player_front[0]={card};g.field.enemy_front[0]={card};
+  await g.liz(card,'player_front',0,true);await g.liz(card,'player_front',0,true);
+  await g.liz(card,'enemy_front',0,false);await g.liz(card,'enemy_front',0,false);
+  g.isMultiplayer=true;g.field.enemy_front[0]={card};
+  await g.liz(card,'enemy_front',0,false);
+  assert.deepEqual(g.draws,[[1,true],[1,false]]);
+  g.xlwIsImmediateEffectBlocked=()=>true;g.field.player_front[0]={card};
+  await g.liz(card,'player_front',0,true);
+  assert.equal(g.draws.length,2);
+});

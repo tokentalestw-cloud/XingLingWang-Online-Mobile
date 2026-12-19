@@ -46,3 +46,8 @@ for(const rival of ai.races){
   assert.equal(ai.respond(p,chain('招魂'),{...s,remaining:1},true,false),'bomb');
 }
 console.log('19 matchup counter policies OK');
+for(const race of ai.races){
+  const deck=ai.build(pool,race,'機械軍團').cards;
+  assert.ok(deck.some(ai.printedFlight),race+' must include a legal aerial answer');
+}
+console.log('19 flying-counter deck checks passed');
