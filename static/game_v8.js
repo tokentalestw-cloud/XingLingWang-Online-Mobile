@@ -3197,12 +3197,11 @@ window.isUnitSilenced = function(unit, zone, idx) {
 window.hasFlying = function(unit) {
   if (!unit) return false;
 
-  if (unit.hasFlyingBuff) return true;
-
   if (unit.summonedZone && field[unit.summonedZone]) {
     const idx = field[unit.summonedZone].indexOf(unit);
     if (idx >= 0 && window.isUnitSilenced(unit, unit.summonedZone, idx)) return false;
   }
+  if (unit.hasFlyingBuff || unit.hasFlying || unit.flying) return true;
   const c = unit.card || unit;
   // 🕊️ 星兔英雄號-H (SR-RBT-0071), 蜘蛛魔盜團偷天 (SR-ART-0068), 風之精靈托比 (R-NMS-0090)
   if (c && (c.id === "SR-RBT-0071" || c.id === "SR-ART-0068" || c.id === "R-NMS-0090" || c.name?.includes("星兔英雄號-H") || c.name?.includes("偷天") || c.name?.includes("托比"))) return true;
@@ -3226,8 +3225,10 @@ window.hasFlying = function(unit) {
   
   // 飛機哥 (RBT-0062 / R-RBT-0062): 若合體後的單位包含此卡，則使該單位被賦予飛行
   if (unit.devourCards && unit.devourCards.some(d => d.card && (d.card.id === "RBT-0062" || d.card.id === "R-RBT-0062" || d.card.name?.includes("飛機哥")))) return true;
-  if (window.xlwCardHasKeyword(c, "飛行")) return true;
-  if (unit.hasFlying) return true;
+  // Keywords in the catalogue also include conditional grants. Require a standalone
+  // printed keyword when effect text is available (e.g. cable car and W are conditional).
+  if (c.effect_text ? /(?:^|[。．.\n；;])\s*飛行\s*(?=$|[。．.\n；;])/.test(c.effect_text)
+      : c.keywords?.includes("飛行")) return true;
   const isP = unit.summonedZone ? unit.summonedZone.startsWith("player_") : true;
   if (isP && window.XLW_playerAllFlyingUntilTurn && window.XLW_playerAllFlyingUntilTurn >= turn) return true;
   if (!isP && window.XLW_enemyAllFlyingUntilTurn && window.XLW_enemyAllFlyingUntilTurn >= turn) return true;
@@ -12926,6 +12927,16 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   const cardName = card.name || "";
   const side = isPlayer ? "player_" : "enemy_";
   const oppSide = isPlayer ? "enemy_" : "player_";
+
+  if ((cardName === "莉茲" || /(?:^|-)NMS-0014(?:-|$)/.test(cardId)) && (!isMultiplayer || isPlayer)) {
+    const unit = field[zone]?.[idx];
+    if (unit && !unit.xlwLizDrawResolved && !window.xlwIsImmediateEffectBlocked(card, isPlayer)) {
+      unit.xlwLizDrawResolved = true;
+      const drawn = await window.xlwDrawFairyAware(1, isPlayer);
+      logBattle(`✨【莉茲】立即效果：${isPlayer ? "我方" : "對手"}${drawn ? "抽 1 張牌" : "牌庫已空"}！`);
+      render();
+    }
+  }
 
   if(cardId==='RBT-0016'||cardName.includes('夾娃娃機'))await window.xlwResolveClawMachine?.(card,zone,idx,isPlayer);
   if((cardId==='R-SPT-0039'||cardName.includes('複製旅人'))&&(!isMultiplayer||isPlayer))await window.xlwResolveCopyTraveler?.(card);
@@ -28181,7 +28192,7 @@ async function selectPlayerTarget(zone, idx) {
   }
 
   // 飛行防守保護：非飛行單位無法進攻飛行單位
-  if (window.hasFlying(defender) && !window.hasFlying(attacker) && !isCrossbowTarget) {
+  if (window.hasFlying(defender) && !window.hasFlying(attacker)) {
     setStatus("【飛行保護】非飛行單位無法進攻飛行單位！（若該飛行單位後排有單位，可直接攻擊其後排單位）");
     return;
   }
@@ -28207,7 +28218,7 @@ async function selectPlayerTarget(zone, idx) {
     for (const ez of ["enemy_front", "enemy_back"]) {
       field[ez].forEach((u, uIdx) => {
         if (!u) return;
-        if (window.hasFlying(u) && !window.hasFlying(attacker) && !(window.xlwUnitHasRanged ? window.xlwUnitHasRanged(attacker, selectedAttacker.zone, selectedAttacker.idx) : false)) return;
+        if (window.hasFlying(u) && !window.hasFlying(attacker)) return;
         if (window.XLW_isShieldUnit(u) && !hasArmorBreak(attacker, selectedAttacker.zone, selectedAttacker.idx)) return;
         if (isUnitAttackProtected(ez, uIdx) || xlwFairHeroBlocksAttack(attacker, selectedAttacker.zone, selectedAttacker.idx, ez, uIdx)) return;
         enemyUnits.push({ zone: ez, idx: uIdx, unit: u });
@@ -28439,7 +28450,7 @@ async function xlwAutoDeclarePlayerAttacks() {
     const hasRanged = (window.xlwUnitHasRanged(playerAttacker, actualZone, i) || window.hasFlying(playerAttacker));
     const isBoarKnight = playerAttacker.card && (playerAttacker.card.id === "R-NMS-0061" || playerAttacker.card.name?.includes("野豬騎士"));
     const frontIsFlying = frontDefender && window.hasFlying(frontDefender);
-    const targetsBackFirst = (hasRanged || isBoarKnight || (frontIsFlying && !window.hasFlying(playerAttacker))) && backDefender;
+    const targetsBackFirst = (hasRanged || isBoarKnight || (frontIsFlying && !window.hasFlying(playerAttacker))) && backDefender && (!window.hasFlying(backDefender) || window.hasFlying(playerAttacker));
 
     let targetZone = null;
     if (targetsBackFirst) {
@@ -28474,7 +28485,7 @@ async function xlwAutoDeclarePlayerAttacks() {
       for (const ez of ["enemy_front", "enemy_back"]) {
         field[ez].forEach((u, uIdx) => {
           if (!u) return;
-          if (window.hasFlying(u) && !window.hasFlying(playerAttacker) && !hasRanged) return;
+          if (window.hasFlying(u) && !window.hasFlying(playerAttacker)) return;
           if (window.XLW_isShieldUnit(u) && !hasArmorBreak(playerAttacker, actualZone, i)) return;
           if (isUnitAttackProtected(ez, uIdx) || xlwFairHeroBlocksAttack(playerAttacker, actualZone, i, ez, uIdx)) return;
           enemyUnits.push({ zone: ez, idx: uIdx, unit: u });
@@ -28519,8 +28530,8 @@ async function xlwAutoDeclarePlayerAttacks() {
 function xlwAttackTargetBlock(unit, zone, idx, targetZone, targetIdx = idx) {
   const target = field[targetZone][targetIdx];
   if (!target) return "該位置沒有敵方單位。";
-  if (window.hasFlying(target) && !window.hasFlying(unit) && !window.xlwUnitHasRanged(unit, zone, idx)) {
-    return "【飛行保護】只有飛行或遠程單位可以進攻飛行單位。";
+  if (window.hasFlying(target) && !window.hasFlying(unit)) {
+    return "【飛行保護】只有飛行單位可以進攻飛行單位。";
   }
   if (window.XLW_isShieldUnit(target, targetZone, targetIdx) && !hasArmorBreak(unit, zone, idx)) {
     return "【阻擋】目標是盾牌單位，具有破甲效果的單位才可進攻。";
@@ -28541,7 +28552,7 @@ function xlwSlideDestinationLegal(unit,zone,idx){
   const front=field[prefix+"front"]?.[idx],back=field[prefix+"back"]?.[idx];
   const ranged=window.xlwUnitHasRanged(unit,zone,idx);
   const flying=window.hasFlying(unit);
-  const target=front&&!(window.hasFlying(front)&&!flying&&!ranged)?prefix+"front":back?prefix+"back":null;
+  const target=front&&!(window.hasFlying(front)&&!flying)?prefix+"front":back?prefix+"back":null;
   if(ranged&&[prefix+"front",prefix+"back"].some(row=>field[row]?.[idx]&&!xlwAttackTargetBlock(unit,zone,idx,row,idx)))return true;
   return !!(target&&!xlwAttackTargetBlock(unit,zone,idx,target,idx));
 }
@@ -28689,11 +28700,11 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
     const back = field.enemy_back[idx];
     const trophy = window.xlwTrophyAt?.(idx);
     const isBoarKnight = c.id === "R-NMS-0061" || c.name?.includes("野豬騎士");
-    const defaultRow = back && (flying || isBoarKnight || !front || window.hasFlying(front))
+    const defaultRow = back && (!window.hasFlying(back) || flying) && (flying || isBoarKnight || !front || window.hasFlying(front))
       ? "enemy_back" : front ? "enemy_front" : null;
     let targetZone = defaultRow;
-    if (ranged || trophy) {
-      const rows = ranged ? ["enemy_front", "enemy_back"] : [defaultRow].filter(Boolean);
+    if (ranged || flying || trophy) {
+      const rows = ranged || flying ? ["enemy_front", "enemy_back"] : [defaultRow].filter(Boolean);
       const choices = rows.filter(row => !xlwAttackTargetBlock(unit, zone, idx, row))
         .map(row => ({
           text: `${row === "enemy_front" ? "前排" : "後排"}${idx + 1}`,
@@ -29289,7 +29300,7 @@ async function xlwResolvePlayerDefensePhase() {
             const choices = [];
             for (const z of ["player_front", "player_back"]) {
               field[z].forEach((u, i) => {
-                if (u) {
+                if (u && (!window.hasFlying(u) || window.hasFlying(attacker))) {
                   choices.push({
                     text: `${z.includes("front") ? "前排" : "後排"}${i + 1} 的 ${u.card.name}`,
                     value: { zone: z, idx: i }
@@ -29324,7 +29335,7 @@ async function xlwResolvePlayerDefensePhase() {
 
           if (!defender) {
             const frontIsFlying = frontUnit && window.hasFlying(frontUnit);
-            const targetsBackFirst = ((hasRanged || isBoarKnight) && backUnit) || (frontIsFlying && !window.hasFlying(attacker) && backUnit);
+            const targetsBackFirst = backUnit && (!window.hasFlying(backUnit) || window.hasFlying(attacker)) && (hasRanged || isBoarKnight || (frontIsFlying && !window.hasFlying(attacker)));
             if (targetsBackFirst) {
               defender = backUnit;
               defZone = "player_back";
@@ -29367,7 +29378,7 @@ async function xlwResolvePlayerDefensePhase() {
         }
 
         // 飛行保護二次檢查：若選取的防守目標為飛行且進攻單位非飛行
-        if (defender && window.hasFlying(defender) && !hasRanged) {
+        if (defender && window.hasFlying(defender) && !window.hasFlying(attacker)) {
           if (defZone === "player_front" && backUnit && (!window.hasFlying(backUnit) || window.hasFlying(attacker))) {
             defender = backUnit;
             defZone = "player_back";
@@ -29629,7 +29640,7 @@ async function xlwResolveEnemyLaneSafe(lane) {
           const choices = [];
           for (const z of ["enemy_front", "enemy_back"]) {
             field[z].forEach((u, i) => {
-              if (u) {
+              if (u && (!window.hasFlying(u) || window.hasFlying(attacker))) {
                 choices.push({ zone: z, idx: i });
               }
             });
@@ -29646,7 +29657,7 @@ async function xlwResolveEnemyLaneSafe(lane) {
 
       if (!defender) {
         const frontIsFlying = frontUnit && window.hasFlying(frontUnit);
-        const targetsBackFirst = ((hasRanged || isBoarKnight) && backUnit) || (frontIsFlying && !window.hasFlying(attacker) && backUnit);
+        const targetsBackFirst = backUnit && (!window.hasFlying(backUnit) || window.hasFlying(attacker)) && (hasRanged || isBoarKnight || (frontIsFlying && !window.hasFlying(attacker)));
         if (targetsBackFirst) {
           defender = backUnit;
           defZone = "enemy_back";
@@ -29689,7 +29700,7 @@ async function xlwResolveEnemyLaneSafe(lane) {
     }
 
     // 飛行保護二次檢查：若選取的防守目標為飛行且進攻單位非飛行
-    if (defender && window.hasFlying(defender) && !hasRanged) {
+    if (defender && window.hasFlying(defender) && !window.hasFlying(attacker)) {
       if (defZone === "enemy_front" && backUnit && (!window.hasFlying(backUnit) || window.hasFlying(attacker))) {
         defender = backUnit;
         defZone = "enemy_back";
@@ -30132,6 +30143,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
     render();
     return "戰鬥目標已離場，本次進攻轉正";
   }
+  if(window.hasFlying(defender)&&!window.hasFlying(attacker)){attacker.attacking=false;attacker.target=null;render();return "飛行保護：本次進攻取消";}
   if(isUnitAttackProtected(defZone,defIdx)){attacker.tapped=false;attacker.attacking=false;attacker.target=null;render();return '目標受到牆壁上的香蕉保護，本次進攻轉正';}
   const closeCombatReplies = window.XLWBattleFlow?.openCombat(attZone,attIdx,defZone,defIdx) || (()=>{});
   let attackSpent = false;
@@ -38268,7 +38280,8 @@ async function aiPerformTacticalMovement() {
         const threatened=field.player_front[i]||field.player_back[i];
         const protect=p&&XLWExpert.priority&&threatened&&XLWExpert.priority(p,frontUnit.card)>=12&&
           !window.XLW_isShieldUnit(frontUnit)&&getUnitAtk(threatened,field.player_front[i]?'player_front':'player_back',i)>=atk;
-        if ((isWeak || protect) && !(p&&window.XLW_isShieldUnit(frontUnit))) {
+        if ((isWeak || protect) && !(p&&window.XLW_isShieldUnit(frontUnit)) &&
+            !(window.hasFlying(frontUnit) && ![field.player_front[i],field.player_back[i]].some(u=>u&&window.hasFlying(u)))) {
           let destination=backUnit?-1:i;
           if(p){
             // Move valuable engines behind an existing guard before spending the last summon.
@@ -39150,6 +39163,10 @@ async function runEnemyTurn() {
             destZone = eFront >= 0 ? "enemy_front" : "enemy_back";
             destIdx = eFront >= 0 ? eFront : eBack;
             if (window.XLW_ENEMY.expert) [destZone,destIdx] = XLWExpert.slot(window.XLW_ENEMY.expert,card,field);
+            else if (window.XLWExpert?.printedFlight(card)) {
+              const lane = field[destZone].findIndex((u,i)=>!u&&[field.player_front[i],field.player_back[i]].some(v=>v&&window.hasFlying(v)));
+              if(lane>=0)destIdx=lane;
+            }
           }
         }
       }
@@ -39428,7 +39445,7 @@ async function runEnemyTurn() {
               for (const pz of ["player_front", "player_back"]) {
                 field[pz].forEach((pu, pIdx) => {
                   if (!pu) return;
-                  if (window.hasFlying(pu) && !window.hasFlying(enemyAttacker) && !hasRanged) return;
+                  if (window.hasFlying(pu) && !window.hasFlying(enemyAttacker)) return;
                   if (window.XLW_isShieldUnit(pu) && !hasArmorBreak(enemyAttacker, enemyAttackerZone, i)) return;
                   if (isUnitAttackProtected(pz, pIdx) || xlwFairHeroBlocksAttack(enemyAttacker, enemyAttackerZone, i, pz, pIdx)) return;
                   eligiblePlayerUnits.push({ zone: pz, idx: pIdx, unit: pu });
@@ -49432,7 +49449,7 @@ function setupWebSocketEvents() {
       const targetIdx = data.targetIdx;
       const attacker = field[attZone][attIdx];
       const trophyTarget = targetZone === TROPHY_ZONE && targetIdx === attIdx && window.xlwTrophyAt(targetIdx)?.id === data.trophyTargetId && data.trophyTargetId;
-      if (attacker && (trophyTarget || (field[targetZone] && !isUnitAttackProtected(targetZone,targetIdx) && !xlwFairHeroBlocksAttack(attacker, attZone, attIdx, targetZone, targetIdx)))) {
+      if (attacker && (trophyTarget || (field[targetZone] && (!window.hasFlying(field[targetZone][targetIdx]) || window.hasFlying(attacker)) && !isUnitAttackProtected(targetZone,targetIdx) && !xlwFairHeroBlocksAttack(attacker, attZone, attIdx, targetZone, targetIdx)))) {
         window.XLWBattleFlow?.forget(attZone,attIdx);
         attacker.attacking = true;
         attacker.target = { zone: targetZone, idx: targetIdx,
@@ -52047,14 +52064,14 @@ async function showAquariusModal(oppHand, myHand) {
       resolve(result);
     };
 
-    const overlay = document.createElement("div");
+    const overlay = document.createElement("dialog");
     overlay.className = "xlw-aquarius-overlay";
-    overlay.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;background:rgba(0,0,0,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;color:#fff;padding:8px;box-sizing:border-box;font-family:'Microsoft JhengHei','微軟正黑體',sans-serif;backdrop-filter:blur(4px);";
+    overlay.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;background:rgba(0,0,0,0.88);z-index:2147483646!important;display:flex;align-items:center;justify-content:center;color:#fff;padding:8px;box-sizing:border-box;font-family:'Microsoft JhengHei','微軟正黑體',sans-serif;backdrop-filter:blur(4px);";
     overlay._xlwCancel = () => finish({ success: false });
 
     const content = document.createElement("div");
     content.className = "xlw-aquarius-content";
-    content.style.cssText = "background:linear-gradient(135deg,#1c1815,#2a221a);border:2px solid #d4af37;border-radius:12px;padding:12px 14px;max-width:min(94vw,620px);max-height:min(92vh,620px);max-height:min(92dvh,620px);display:flex;flex-direction:column;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.9);overflow:hidden;";
+    content.style.cssText = "background:linear-gradient(135deg,#1c1815,#2a221a);border:2px solid #d4af37;border-radius:12px;padding:12px 14px;width:min(100%,620px);max-height:min(100%,620px);display:flex;flex-direction:column;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.9);overflow:hidden;";
 
     const title = document.createElement("h2");
     title.textContent = "🔮 好奇女巫 水瓶座 立即效果";
@@ -52080,7 +52097,7 @@ async function showAquariusModal(oppHand, myHand) {
     oppSection.innerHTML = "<div style='color:#ffd76a;font-weight:bold;font-size:12px;border-bottom:1px solid #443c35;padding-bottom:4px;margin-bottom:6px;'>對手展示的手牌 (" + safeOppHand.length + "張)</div>";
 
     const oppCardsContainer = document.createElement("div");
-    oppCardsContainer.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;justify-content:center;overflow-y:auto;overflow-x:hidden;max-height:calc(92vh - 200px);max-height:calc(92dvh - 200px);padding:4px 2px;-webkit-overflow-scrolling:touch;";
+    oppCardsContainer.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;justify-content:center;overflow-y:auto;overflow-x:hidden;min-height:0;flex:1;padding:4px 2px;-webkit-overflow-scrolling:touch;";
 
     if (safeOppHand.length === 0) {
       const emptyMsg = document.createElement("div");
@@ -52142,7 +52159,7 @@ async function showAquariusModal(oppHand, myHand) {
 
     const closeBtn = document.createElement("button");
     closeBtn.textContent = hasAnyMatch ? "關閉 / 不進行除外" : "確定 / 結束效果";
-    closeBtn.style.cssText = "background:linear-gradient(135deg, #ae2a2a, #821c1c);color:#fff;border:1px solid #ef4444;padding:8px 24px;border-radius:8px;font-weight:bold;font-size:12.5px;cursor:pointer;box-shadow:0 4px 8px rgba(0,0,0,0.4);";
+    closeBtn.style.cssText = "background:linear-gradient(135deg, #ae2a2a, #821c1c);color:#fff;border:1px solid #ef4444;min-height:44px;padding:8px 24px;border-radius:8px;font-weight:bold;font-size:12.5px;cursor:pointer;box-shadow:0 4px 8px rgba(0,0,0,0.4);";
     closeBtn.onclick = () => {
       finish({ success: false });
     };
@@ -52150,7 +52167,11 @@ async function showAquariusModal(oppHand, myHand) {
     content.appendChild(btnContainer);
 
     overlay.appendChild(content);
+    overlay.addEventListener("cancel", event => { event.preventDefault(); finish({ success: false }); });
     document.body.appendChild(overlay);
+    if (typeof overlay.showModal === "function") overlay.showModal();
+    else overlay.setAttribute("open", "");
+    closeBtn.focus({preventScroll:true});
   });
 }
 

@@ -137,7 +137,9 @@ function attack(a,b,t,left){
   let attacked=false;
   const s=state(a,b,t,left);
   for(let i=0;i<5;i++){
-    const u=a.front[i]||a.back[i],v=b.front[i]||b.back[i];
+    const u=a.front[i]||a.back[i];
+    if(!u)continue;
+    const v=[b.front[i],b.back[i]].find(target=>target&&(!ai.flight(target)||ai.flight(u)));
     if(!u||!v||u.card.attack==='盾'||power(u.card)<power(v.card)||!a.agent.attack(a.expert,u.card,v.card,s))continue;
     attacked=true;
     const trick=b.hand.find(c=>/睡眠反擊拳|削弱藥水/.test(c.name));

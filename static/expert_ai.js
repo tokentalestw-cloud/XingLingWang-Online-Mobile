@@ -33,7 +33,14 @@ const profiles = [
 ];
 const races = [...new Set(profiles.map(p=>p.race))];
 const match = (c,keys)=>keys.some(k=>c.name.includes(k));
-const atk = c=>Number(c.attack)||0;
+const atk = c=>Number(c?.attack)||0;
+// The catalogue includes conditional keywords; only standalone printed flight is innate.
+const printedFlight=c=>!!(c?.type==='unit'&&(c.effect_text
+  ? /(?:^|[。．.\n；;])\s*飛行\s*(?=$|[。．.\n；;])/.test(c.effect_text)
+  : c.keywords?.includes('飛行')));
+const flight=u=>!!u&&(typeof window.hasFlying==='function'?window.hasFlying(u):
+  !!(u.hasFlying||u.hasFlyingBuff||u.flying||printedFlight(u.card||u)));
+const flightRivals=new Set(['勇者公會','機械軍團','妖怪村莊','山羊族','進化野人','植物園','藝術品','歡樂島','蒸汽世界','骷髏人','碳碳族']);
 const stars = c=>Number(c.score)||0;
 const choose = a=>a[Math.floor(Math.random()*a.length)];
 // Public race only. First two cards are reserved; threats are ordered by impact.
@@ -122,6 +129,8 @@ function build(pool, race, rival, preset, weights, variant) {
     const value=(match(c,open)?200:match(c,core)?140:0)
       +(index<0?0:index<20?82-index:32)+(match(c,counter)?75:0)
       +(match(c,support)?21:0)+(c.faction===race?13:0)
+      +(flightRivals.has(rival)&&!match(c,open)&&!match(c,core)?
+        (printedFlight(c)&&c.name!=='貪婪蝙蝠'?35:/^(山羊術|大雷擊)$/.test(c.name)?20:0):0)
         +(style==='A'?atk(c):stars(c))+(variant?0:Math.random()*3)
       +(c.type==='unit'?stars(c)*3+atk(c)*1.5-Number(c.tribute||0)*6:0)
       +(/骷髏|虛擬|妖怪/.test(rival)?(/騎士喵|刪檔野人/.test(c.name)?150:c.name.includes('瘟疫喵')?-300:0):0);
@@ -279,6 +288,7 @@ function slot(p,c,f) {
   for(const zone of ['enemy_front','enemy_back']) f[zone].forEach((u,i)=>{
     if(u||zone==='enemy_back'&&f.enemy_front.some(x=>!x)) return;
     const front=zone==='enemy_front', foe=f.player_front[i]||f.player_back[i];
+    const wings=printedFlight(c), airborne=[f.player_front[i],f.player_back[i]].some(flight);
     let v=front?1:0;
     if(front&&match(c,['蛇夫座','傲慢','觀光阿姨','賢者','米兒','指揮家'])&&!foe)v+=32;
     if(shield) v+=front?18+(f.enemy_back[i]?6:0):0;
@@ -305,6 +315,9 @@ function slot(p,c,f) {
       const neighbor=f[zone][j]?.card;
       if(neighbor) v+=neighbor.art_subtype==='電廠'?10:-20;
     }
+    if(wings && front && foe && !flight(foe))v+=18;
+    if(wings && airborne)v+=12;
+    if(!wings && flight(foe) && !f.player_back[i])v-=14;
     if(v>best){best=v;result=[zone,i];}
   });
   return result;
@@ -357,7 +370,9 @@ function pressure(p,c,d,s){
   if(!aggregateLanes.has(p.race))return laneThreshold(p,c,d,s,gain);
   let value=0;
   for(let i=0;i<5;i++){
-    const a=f.enemy_front[i]||f.enemy_back[i],b=f.player_front[i]||f.player_back[i];
+    const a=f.enemy_front[i]||f.enemy_back[i];
+    if(!a)continue;
+    const b=[f.player_front[i],f.player_back[i]].find(u=>u&&(!flight(u)||flight(a)));
     if(!a||!b||a.tapped||a.card.attack==='盾')continue;
     const az=f.enemy_front[i]?'enemy_front':'enemy_back',bz=f.player_front[i]?'player_front':'player_back';
     if(a.card!==c){
@@ -373,12 +388,16 @@ function pressure(p,c,d,s){
   return value>=Math.min(3,gain)-caution || engine(p,d) || (p.style==='A'&&/偷襲/.test(c.effect_text));
 }
 function attack(p,c,d,s) {
+  const f=s.field||{};
+  const a=[...(f.enemy_front||[]),...(f.enemy_back||[])].find(u=>u?.card===c);
+  const b=[...(f.player_front||[]),...(f.player_back||[])].find(u=>u?.card===d);
+  if((b?flight(b):printedFlight(d))&&!(a?flight(a):printedFlight(c)))return false;
   if(!s.stopCall&&s.remaining>2&&/牆壁上的香蕉/.test(d.name)&&!c.effect_text?.includes('除外'))return false;
   if(!s.stopCall&&s.remaining>2&&d.keywords?.includes('劇毒')&&priority(p,c)>priority(p,d)+4)return false;
   if(s.remaining===1||c.attack==='盾')return false;
   return pressure(p,c,d,s);
 }
-window.XLWExpert={priority,faction,adopt,get generation(){return model.generation},meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
+window.XLWExpert={printedFlight,flight,priority,faction,adopt,get generation(){return model.generation},meta,engine,bomb,respond,discard,profiles,races,build,redraw,loss,rank,slot,attack};
 if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',()=>{
   const select=document.getElementById('expertRace');
   for(const race of races) select.add(new Option(race+(profiles.some(p=>p.race===race&&p.id.startsWith('G'))?'（通用策略）':''),race));

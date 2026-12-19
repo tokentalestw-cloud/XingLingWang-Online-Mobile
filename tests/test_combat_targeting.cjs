@@ -46,6 +46,7 @@ test("conditional summons require the summoning side's specific prerequisites", 
   const g = game();
   g.playerExileZone = [];
   g.enemyExileZone = [];
+  load("function xlwIsTengu(", "function xlwTenguRestriction(", g);
   load("function xlwBlueStarRequirement(", "function canSummonCard(", g);
   const bear = {id: "ELE-0019"}, mazu = {id: "SR-FMS-0036"}, engineer = {id: "SSR-RBT-0026"};
   for (const card of [bear, mazu, engineer]) assert.ok(g.xlwBlueStarRequirement(card, true));
@@ -82,7 +83,7 @@ test("only two chosen traveler placements are mirrored from either owner", async
 });
 
 test("ranged target is a board choice and the selected row is sent", async () => {
-  for (const chosenRow of ["enemy_front", "enemy_back", null]) {
+  for (const chosenRow of ["enemy_back", null]) {
     const g = game();
     const unit = {card: {id: "bow", name: "弓兵"}, ranged: true};
     g.field.player_front[1] = unit;
@@ -91,7 +92,7 @@ test("ranged target is a board choice and the selected row is sent", async () =>
     await g.xlwAutoDeclarePlayerAttacks();
     assert.equal(unit.attacking, undefined);
     g.showXLWChoiceModal = async (_title, _message, choices) => {
-      assert.deepEqual(Array.from(choices, c => c.boardTarget.zone), ["enemy_front", "enemy_back"]);
+      assert.deepEqual(Array.from(choices, c => c.boardTarget.zone), ["enemy_back"]);
       return chosenRow;
     };
     await g.xlwTogglePlayerAttack("player_front", 1);
@@ -116,3 +117,14 @@ test("Flying Goat can choose to attack after tactical movement, ordinary units c
   assert.equal(g.messages[0].attZone, "player_back");
 });
 
+
+test("Flight protection applies in both directions to all attackers including ranged", () => {
+  const g=game();
+  for(const [from,to] of [["player_front","enemy_front"],["enemy_front","player_front"]])
+    for(const a of [false,true])for(const b of [false,true])for(const ranged of [false,true]){
+      const attacker={card:{id:"att",name:"att"},flying:a,ranged};
+      g.field[from][0]=attacker;
+      g.field[to][0]={card:{id:"def",name:"def"},flying:b};
+      assert.equal(!g.xlwAttackTargetBlock(attacker,from,0,to,0),!b||a);
+    }
+});
