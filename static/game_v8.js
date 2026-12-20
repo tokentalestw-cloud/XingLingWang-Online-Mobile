@@ -1388,6 +1388,26 @@ async function init() {
 }
 
 
+// Clear match-scoped end state before creating a new game, regardless of mode.
+function xlwResetEndGameState() {
+  isGameOverFlag = false;
+  countdownActive = window.countdownActive = false;
+  countdownRemaining = window.countdownRemaining = 5;
+  countdownTriggerTurn = window.countdownTriggerTurn = null;
+  countdownTriggerRole = window.countdownTriggerRole = null;
+  window.XLW_callGameDeclared = false;
+  window.XLW_callGameDeclaringPlayer = null;
+  window.XLW_callGameCondition = null;
+  window.XLW_callGameTurn = null;
+  window.XLW_callGameRejectedTurn = null;
+  window.XLW_callGameNegatedThisTurn = false;
+  window.XLW_callGameResolving = false;
+  window.XLW_syncGameOverFromOpponent = false;
+  window.XLW_specialGameWinner = null;
+  window.xlwClearGameOverUI?.();
+  document.body.classList.remove("xlw-game-ended");
+}
+
 // 建立線上雙人新局
 function newGameMultiplayer() {
   const godDeckName=$('deckSelect')?.value||'';
@@ -1404,7 +1424,7 @@ function newGameMultiplayer() {
   delete window.XLW_ewdGuerrillaPlayerTurn;
   delete window.XLW_ewdGuerrillaEnemyTurn;
   window.xlwResetFactionState();
-  window.XLW_callGameRejectedTurn = null;
+  xlwResetEndGameState();
   window.xlwClearAllPendingResolvers?.(true);
   window.XLWBFeedback?.resetScores();
   window.XLWAudio?.resetBattle();
@@ -1462,6 +1482,15 @@ function newGameMultiplayer() {
 
   // 重置標記
   turn = 0;
+  phase = "未開始";
+  mulliganActive = false;
+  selectedMulliganIndexes.clear();
+  opponent_mulligan_done = false;
+  window.XLW_enemyNeedsToDraw = false;
+  window.XLW_isPlayerTurnEnding = false;
+  window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
+  window.XLW_DEFENSE_RULE.enemyNeedsDefense = false;
+  window.XLW_DEFENSE_RULE.resolving = false;
   window.XLW_playerActionsPerformedThisTurn = false;
   window.XLW_opponentSneakRecall = {};
   window.XLW_opponentFoodBallChoice = {};
@@ -1650,6 +1679,7 @@ function strictSourceCards(deckName) {
 // ===== 3. 對戰與回合流程 =====
 function initGameEmptyState() {
   window.XLWTrace?.finish();
+  xlwResetEndGameState();
   window.xlwResetCurseSummon?.();
   window.XLW_deckTopPending?.clear();
   window.XLW_pipiSearchWaiting=false;
@@ -1750,14 +1780,7 @@ function newGame() {
   isMultiplayer = false;
   isMyTurn = true; 
   opponent_mulligan_done = true; 
-  isGameOverFlag = false;
-  if (window.xlwClearGameOverUI) window.xlwClearGameOverUI();
-  countdownActive = false;
-  countdownRemaining = 4;
-  window.XLW_callGameDeclared = false;
-  window.XLW_callGameDeclaringPlayer = null;
-  window.XLW_callGameCondition = null;
-  window.XLW_callGameNegatedThisTurn = false;
+  xlwResetEndGameState();
   window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
   window.XLW_DEFENSE_RULE.enemyNeedsDefense = false;
   window.XLW_DEFENSE_RULE.resolving = false;
@@ -48570,6 +48593,21 @@ function setupWebSocketEvents() {
     } else if (data.action === "sync_game_state") {
       const s = data.state ? structuredClone(data.state) : data.state;
       if (s && Number.isFinite(s.turn) && s.turn < turn) return;
+      // A bare isGameOverFlag can be carried over from a previous match. It is
+      // not itself a rule outcome. Check the sender's terminal evidence before
+      // copying any countdown or Call Game state into this client's state.
+      const recoveredTerminal = !!s?.isGameOverFlag && window.xlwValidOnlineTerminal(
+        s.specialGameWinner ? "special" : s.callGameDeclared ? "call" : "countdown", s, !!window.XLW_reconnectingWaitSync);
+      if (s?.isGameOverFlag && !recoveredTerminal) {
+        console.warn("[XLW] Ignored inconsistent terminal snapshot", s.turn);
+        // Reject its end state, but allow a same-turn live board/handoff to proceed.
+        if (s.turn !== turn && !(data.turnHandoff && s.turn === turn + 1)) return;
+        delete s.countdownActive; delete s.countdownRemaining;
+        delete s.countdownTriggerTurn; delete s.countdownTriggerRole;
+        delete s.callGameDeclared; delete s.callGameCondition;
+        delete s.callGameTurn; delete s.callGameDeclaringPlayer;
+        delete s.specialGameWinner; delete s.isGameOverFlag;
+      }
       window.xlwAcceptSoulReturnReceipt?.(data.soulReturnReceipt);
       // Cards in collections carry holder metadata just like cards on the board.
       if(s&&window.xlwFlipHolderMarkers)for(const key of ["playerHand","playerDeck","graveyard","playerExileZone","playerExtraDeck","enemyHand","enemyDeck","enemyGraveyard","enemyExileZone","enemyExtraDeck"]){
@@ -48777,11 +48815,19 @@ function setupWebSocketEvents() {
         if (s.enemyNeedsDefense !== undefined && window.XLW_DEFENSE_RULE) {
           window.XLW_DEFENSE_RULE.enemyNeedsDefense = s.playerNeedsDefense;
         }
-        if (s.countdownActive !== undefined) { countdownActive = s.countdownActive; window.countdownActive = s.countdownActive; }
-        if (s.countdownRemaining !== undefined) { countdownRemaining = s.countdownRemaining; window.countdownRemaining = s.countdownRemaining; }
-        if (s.countdownTriggerTurn !== undefined) { countdownTriggerTurn = s.countdownTriggerTurn; window.countdownTriggerTurn = s.countdownTriggerTurn; }
-        if (s.countdownTriggerRole !== undefined) { countdownTriggerRole = s.countdownTriggerRole; window.countdownTriggerRole = s.countdownTriggerRole; }
+        // The countdown cannot consume more than one lane per completed turn.
+        const validCountdown = !s.countdownActive || (Number.isSafeInteger(s.countdownRemaining) &&
+          s.countdownRemaining >= Math.max(0, 5 - (s.turn || 0)) && s.countdownRemaining <= 5);
+        if (validCountdown) {
+          if (s.countdownActive !== undefined) { countdownActive = s.countdownActive; window.countdownActive = s.countdownActive; }
+          if (s.countdownRemaining !== undefined) { countdownRemaining = s.countdownRemaining; window.countdownRemaining = s.countdownRemaining; }
+          if (s.countdownTriggerTurn !== undefined) { countdownTriggerTurn = s.countdownTriggerTurn; window.countdownTriggerTurn = s.countdownTriggerTurn; }
+          if (s.countdownTriggerRole !== undefined) { countdownTriggerRole = s.countdownTriggerRole; window.countdownTriggerRole = s.countdownTriggerRole; }
+        }
         if (s.callGameDeclared !== undefined &&
+            (!s.callGameDeclared || (Number.isSafeInteger(s.callGameTurn) && s.callGameTurn >= 1 &&
+              s.callGameTurn <= s.turn && [1, 2, 3].includes(s.callGameCondition) &&
+              ["player", "enemy"].includes(s.callGameDeclaringPlayer))) &&
             !(s.callGameDeclared && Number.isFinite(s.callGameTurn) && s.callGameTurn === window.XLW_callGameRejectedTurn)) {
           window.XLW_callGameDeclared = Boolean(s.callGameDeclared);
           window.XLW_callGameCondition = s.callGameCondition || null;
@@ -48798,9 +48844,12 @@ function setupWebSocketEvents() {
           if (!window.XLW_ENEMY) window.XLW_ENEMY = {};
           window.XLW_ENEMY.deckName = s.playerDeckName;
         }
-        if (s.isGameOverFlag && !isGameOverFlag) {
+        if (recoveredTerminal && !isGameOverFlag) {
           window.XLW_syncGameOverFromOpponent = true;
-          try { executeGameOverCalculations(Boolean(s.callGameDeclared)); } finally { window.XLW_syncGameOverFromOpponent = false; }
+          try {
+            if (s.specialGameWinner) triggerCallGameEnd(s.specialGameWinner === "player" ? "enemy" : "player", "黑洞羊抵達五號星星戰線");
+            else executeGameOverCalculations(Boolean(s.callGameDeclared));
+          } finally { window.XLW_syncGameOverFromOpponent = false; }
         }
         
         if(s.turnClock)xlwEnsureTurnClock()?.receive(s.turnClock,{restore:quietEventRecovery});
@@ -48845,9 +48894,10 @@ function setupWebSocketEvents() {
         triggerCallGameEnd(data.specialWinner === "player" ? "enemy" : "player", "黑洞羊抵達五號星星戰線");
         return;
       }
+      if (!window.xlwValidOnlineTerminal(data.isCallGame ? "call" : "countdown", data)) return;
       window.XLW_syncGameOverFromOpponent = true;
-      executeGameOverCalculations(data.isCallGame || false);
-      window.XLW_syncGameOverFromOpponent = false;
+      try { executeGameOverCalculations(Boolean(data.isCallGame)); }
+      finally { window.XLW_syncGameOverFromOpponent = false; }
     } else if (data.type === "opponent_disconnected") {
       // A temporary network outage must not silently decline pending effects.
       logBattle(data.message);
@@ -49865,6 +49915,8 @@ function setupWebSocketEvents() {
       }
       render();
     } else if (data.action === "call_game_declare") {
+      if (isGameOverFlag || !Number.isSafeInteger(data.turn) || data.turn < 1 ||
+          data.turn !== turn || ![1, 2, 3].includes(data.condition)) return;
       window.XLW_callGameDeclared = true;
       window.XLW_callGameCondition = data.condition;
       window.XLW_callGameDeclaringPlayer = "enemy";
@@ -49933,6 +49985,7 @@ function setupWebSocketEvents() {
         render();
       } else if (data.action === "call_game_end") {
       // Legacy peers may still use this event; the declared player is not necessarily the winner.
+      if (!window.xlwValidOnlineTerminal("call", data)) return;
       window.XLW_syncGameOverFromOpponent = true;
       try { triggerCallGameEnd("enemy"); } finally { window.XLW_syncGameOverFromOpponent = false; }
     } else if (data.action === "call_game_fail") {
@@ -49949,6 +50002,7 @@ function setupWebSocketEvents() {
         // Apply the board and turn transition as one queued operation. The nested
         // snapshot does not render an actionable draw button before initialization.
         await gameMessageHandler({ parsedData: { action: "sync_game_state", state: data.state, turnHandoff: true } });
+        if (isGameOverFlag) return;
       }
       // 結束階段，清理對手回合結束時到期的臨時狀態裝備
       xlwCleanExpiredTempEquips(turn);
@@ -52648,6 +52702,31 @@ function calculateUnitCount(isPlayer) {
   return count;
 }
 
+// Validate online termination independently of the score comparison. The
+// earliest countdown ends after five turn-ends, and a Call Game declaration
+// must survive the other player's complete turn.
+window.xlwValidOnlineTerminal = function(kind, packet, recovering = false) {
+  const snapshot = packet?.isGameOverFlag === true;
+  const eventTurn = packet?.turn ?? turn;
+  if (!Number.isSafeInteger(eventTurn) || eventTurn < 1 ||
+      (!recovering && eventTurn !== turn)) return false;
+  if (kind === "special") {
+    return snapshot && ["player", "enemy"].includes(packet.specialGameWinner) &&
+      (packet.specialGameWinner === "player" ? packet.factionState?.playerBlackHoleLane : packet.factionState?.enemyBlackHoleLane) >= 5;
+  }
+  if (kind === "call") {
+    const declared = snapshot ? packet.callGameDeclared : window.XLW_callGameDeclared;
+    const declaredTurn = snapshot ? packet.callGameTurn : window.XLW_callGameTurn;
+    const condition = snapshot ? packet.callGameCondition : window.XLW_callGameCondition;
+    const declarer = snapshot ? packet.callGameDeclaringPlayer : window.XLW_callGameDeclaringPlayer;
+    return declared === true && Number.isSafeInteger(declaredTurn) && declaredTurn >= 1 &&
+      eventTurn >= declaredTurn + 2 && [1, 2, 3].includes(condition) &&
+      ["player", "enemy"].includes(declarer) && declaredTurn !== window.XLW_callGameRejectedTurn;
+  }
+  return eventTurn >= 5 && (snapshot ? packet.countdownRemaining === 0 :
+    countdownActive && (countdownRemaining === 1 || countdownRemaining === 0));
+};
+
 function triggerCallGameEnd(winner, specialReason = "") {
   if (isGameOverFlag) return;
   // Ordinary Call Game is only a termination condition, not a special victory.
@@ -52656,6 +52735,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
     return executeGameOverCalculations(true);
   }
   // Black Hole Sheep's printed direct victory remains independent of the score rule.
+  window.XLW_specialGameWinner = winner;
   document.body.classList.add('xlw-game-ended');window.XLWTravelerFigure?.clear();window.XLWMusic?.end();
   const stoppedClock=document.getElementById('xlwTurnClock');if(stoppedClock)stoppedClock.hidden=true;
   const isCallGame = true;
@@ -52794,7 +52874,9 @@ async function checkCallGameAtTurnStart(isMyTurnStarting) {
     return;
   }
   if (!window.XLW_callGameDeclared) return;
-  
+  if (isMultiplayer && (!Number.isSafeInteger(window.XLW_callGameTurn) ||
+      window.XLW_callGameTurn < 1 || turn < window.XLW_callGameTurn + 2)) return;
+
   const declaringPlayer = window.XLW_callGameDeclaringPlayer;
   const condition = window.XLW_callGameCondition;
   
@@ -52882,6 +52964,11 @@ async function checkCallGameAtTurnStart(isMyTurnStarting) {
 
 function handleTurnEndCountdownLogic(isPlayerEnding = isMyTurn) {
   if (isGameOverFlag || window.XLW_callGameDeclared || window.XLW_isPuzzleMode) return;
+  if (isMultiplayer && countdownActive && (!Number.isSafeInteger(countdownRemaining) ||
+      countdownRemaining < Math.max(1, 6 - turn) || countdownRemaining > 5)) {
+    countdownActive = window.countdownActive = false;
+    countdownRemaining = window.countdownRemaining = 5;
+  }
 
   if (!countdownActive) {
     const isPlayerDeckEmpty = (deck.length === 0);
@@ -52897,6 +52984,7 @@ function handleTurnEndCountdownLogic(isPlayerEnding = isMyTurn) {
     countdownRemaining--;
     if (countdownRemaining === 0) {
       logBattle("⚠️ 星星戰線卡1已反灰！倒數結束，遊戲結束！");
+      if (isMultiplayer) sendFullGameStateToOpponent(false);
       executeGameOverCalculations();
       return;
     } else {
@@ -52983,6 +53071,7 @@ function executeGameOverCalculations(isCallGame = false) {
   if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN && !window.XLW_syncGameOverFromOpponent) {
     ws.send(JSON.stringify({
       action: "game_over",
+      turn,
       isCallGame: isCallGame
     }));
   }
@@ -55625,6 +55714,7 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   player_id = null;
   player_role = null;
   window.XLW_gameInProgress = false;
+  xlwResetEndGameState();
   opponent_joined = false;
   opponent_mulligan_done = false;
   selectedAttacker = null;
@@ -55771,6 +55861,10 @@ function saveLocalGameState() {
       role: player_role,
       sync_metadata: window.XLW_sync?.metadata() || window.XLW_syncMetadata || null,
       callGameRejectedTurn: window.XLW_callGameRejectedTurn ?? null,
+      callGameDeclared: Boolean(window.XLW_callGameDeclared),
+      callGameDeclaringPlayer: window.XLW_callGameDeclaringPlayer || null,
+      callGameCondition: window.XLW_callGameCondition || null,
+      callGameTurn: window.XLW_callGameTurn ?? null,
       pendingInteraction: Boolean(window.XLW_deckTopPending?.size || window.XLW_pipiSearchWaiting || window.XLW_pendingSummonCounterResolve || window.XLW_pendingSpellResolve ||
         ["summon", "spell_chain_start", "coin_toss_choice"].includes(window.XLW_sync?.sendingAction)),
       field: field,
@@ -55873,6 +55967,13 @@ window.xlwApplySavedStateObject = function(s) {
   if (!s) return false;
   try {
     window.XLW_callGameRejectedTurn = s.callGameRejectedTurn ?? null;
+    window.XLW_callGameDeclared = Boolean(s.callGameDeclared && Number.isSafeInteger(s.callGameTurn) &&
+      s.callGameTurn >= 1 && s.callGameTurn <= s.turn && [1, 2, 3].includes(s.callGameCondition) &&
+      ["player", "enemy"].includes(s.callGameDeclaringPlayer));
+    window.XLW_callGameDeclaringPlayer = window.XLW_callGameDeclared ? s.callGameDeclaringPlayer : null;
+    window.XLW_callGameCondition = window.XLW_callGameDeclared ? s.callGameCondition : null;
+    window.XLW_callGameTurn = window.XLW_callGameDeclared ? s.callGameTurn : null;
+    window.XLW_callGameResolving = false;
     window.XLW_syncMetadata = s.sync_metadata || null;
     window.XLW_syncMetadataKey = "XLW_SYNC_" + s.room_id + "_" + s.player_id;
     window.XLW_savedPendingInteraction = Boolean(s.pendingInteraction);
@@ -56225,7 +56326,8 @@ function sendFullGameStateToOpponent(includeTurnPhase = false, action = "sync_ga
     callGameDeclaringPlayer: window.XLW_callGameDeclaringPlayer || null,
     callGameTurn: window.XLW_callGameTurn || null,
     playerDeckName: $("deckSelect")?.value || window.XLW_selectedDeckName || "",
-    isGameOverFlag: Boolean(isGameOverFlag)
+    isGameOverFlag: Boolean(isGameOverFlag),
+    specialGameWinner: window.XLW_specialGameWinner || null
   };
   const message = {
     ...metadata,
