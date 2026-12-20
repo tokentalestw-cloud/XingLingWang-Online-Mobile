@@ -1475,7 +1475,7 @@ function newGameMultiplayer() {
   window.playerReceptionistTriggeredThisTurn = false;
   window.enemyReceptionistTriggeredThisTurn = false;
   selectedAttacker = null;
-  clearModes();
+  clearModes(false, true);
 
   // 開局先不抽卡，也不進入Mulligan！先開始投擲硬幣流程！
   window.XLW_gameInProgress = true;
@@ -1883,7 +1883,7 @@ function newGame() {
   window.playerReceptionistTriggeredThisTurn = false;
   window.enemyReceptionistTriggeredThisTurn = false;
   selectedAttacker = null;
-  clearModes();
+  clearModes(false, true);
 
   // 開局先不抽卡，也不進入Mulligan！先開始投擲硬幣流程！
   startSinglePlayerCoinToss();
@@ -14532,7 +14532,24 @@ window.xlwResolveExpansionPostDestruction = async function(destroyedUnit, zone, 
 
 
 // ===== 6. 召喚與獻祭召喚系統 =====
-function clearModes(keepTributeWaiting = false) {
+function xlwTributePaymentPending() {
+  return !!(window.XLW_confirmTributeBusy || tributeWaitingPosition);
+}
+function xlwCancelBattleSelection() {
+  if (xlwTributePaymentPending()) {
+    setStatus("祭品已確認，請完成召喚位置選擇。");
+    return false;
+  }
+  const cleared = clearModes();
+  if (cleared === false) return false;
+  setStatus("已取消選擇，未確認的祭品保留在場上。");
+  render();
+  return true;
+}
+function clearModes(keepTributeWaiting = false, resetGame = false) {
+  // Nested effects and background clicks must never erase a paid main summon.
+  if (!resetGame && xlwTributePaymentPending()) return false;
+  if (resetGame) window.XLW_confirmTributeBusy = null;
   if(xlwPendingRequiredSpellTarget()){xlwRequireSpellCompletion();return false;}
   if (selectedHandForSummon === "GRAVEYARD_DOG_POT" && window.XLW_tempGraveCard) {
     graveyard.push(window.XLW_tempGraveCard);
@@ -14569,6 +14586,7 @@ function clearModes(keepTributeWaiting = false) {
 // 小旅人按鈕觸發
 function triggerLittleTraveler(e) {
   if (e) e.stopPropagation();
+  if (xlwTributePaymentPending()) return;
   if (window.XLW_playerNeedsToDraw) {
     setStatus("⚠️ 請先點擊右下角【我方牌庫】完成抽牌！");
     return;
@@ -15051,6 +15069,7 @@ function xlwBuryEnemyPeaceGiant(card) {
 }
 
 async function castSpell(handIndex) {
+  if (window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition)) return;
   if (xlwIsPeaceGiant(hand[handIndex]) && !xlwPeaceGiantAllowed(hand[handIndex], phase === "防守階段" || window.XLW_defenseCounterActive,
       isMyTurn && ["召喚階段", "戰術佈陣", "進攻宣言", "主要階段"].includes(phase))) {
     setStatus("【和平巨人】只能在自己的主要階段使用，不能在防守階段使用。"); return;
@@ -20468,6 +20487,7 @@ async function castSpell(handIndex) {
 // 點手牌的獻祭怪進入獻祭模式
 // 點手牌的獻祭怪進入獻祭模式
 async function startTributeSummon(handIndex) {
+  if ((window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))) return;
   if(xlwRequireSpellCompletion())return;
   const card = hand[handIndex];
   if(!card)return;
@@ -20806,6 +20826,7 @@ async function startTributeSummon(handIndex) {
 }
 
 function toggleTributeSelection(zone, idx) {
+  if ((window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))) return;
   if (selectedHandForTribute === null) return;
   const cardForTrib = hand[selectedHandForTribute];
   const isDaBa = cardForTrib && (cardForTrib.id === "SR-GOT-0050" || cardForTrib.name?.includes("羊頭惡魔") || cardForTrib.name?.includes("大巴"));
@@ -22603,10 +22624,10 @@ async function executeTributeEffects(selectedTributes) {
 }
 
 async function confirmTribute() {
-  if(window.XLW_confirmTributeBusy)return;
+  if(window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))return;
   const token={};window.XLW_confirmTributeBusy=token;
   try{return await xlwConfirmTributeOnce();}
-  finally{if(window.XLW_confirmTributeBusy===token)window.XLW_confirmTributeBusy=null;}
+  finally{if(window.XLW_confirmTributeBusy===token)window.XLW_confirmTributeBusy=null;if(typeof render==="function")render();}
 }
 
 async function xlwConfirmTributeOnce() {
@@ -23050,6 +23071,7 @@ async function performSummonToSlot(zone, idx) {
     idx = arguments[2];
   }
 
+  if (!isSpecialSummon && window.XLW_confirmTributeBusy && !window.XLW_bypassNormalSummonLimit) return;
   let summonMessageSent = false;
   let immediateEffectNegated = false;
   logDebug(`【點選放置】目標格子: ${zone}:${idx + 1}`);
@@ -23120,7 +23142,7 @@ async function performSummonToSlot(zone, idx) {
     return;
   }
 
-  const isTributePlacement = (selectedHandForSummon !== "TRAVELER") && (tributeWaitingPosition || (selectedTributeCard !== null));
+  const isTributePlacement = !isSpecialSummon && (selectedHandForSummon !== "TRAVELER") && (tributeWaitingPosition || (selectedTributeCard !== null));
   const canSum = isSpecialSummon || xlwIsTengu(cardToVerify) ||
                  isTributePlacement ||
                  (window.XLW_Tutorial && window.XLW_Tutorial.active) ||
@@ -23420,7 +23442,7 @@ async function performSummonToSlot(zone, idx) {
                             selectedHandForSummon !== "GRAVEYARD_WELL" &&
                             selectedHandForSummon !== "GRAVEYARD_GHOST_MEOW" &&
                             selectedHandForSummon !== "GRAVEYARD_DOG_POT");
-        const safeTributes = (window.XLW_lastTributes || []).filter(t => !(t.zone === zone && t.idx === idx));
+        const safeTributes = (isSpecialSummon ? [] : (window.XLW_lastTributes || [])).filter(t => !(t.zone === zone && t.idx === idx));
         const summonRequestId = crypto.randomUUID();
         window.XLW_pendingSummonRequestId = summonRequestId;
         const counterReply = new Promise(resolve => { window.XLW_pendingSummonCounterResolve = resolve; });
@@ -26911,100 +26933,8 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
           if (isMultiplayer) sendFullGameStateToOpponent(false);
         }, 500);
       }
-      else if (card.name.includes("水瓶座")) {
-        logBattle("好奇女巫 水瓶座 效果：展示對手所有手牌，嘗試進行同名卡牌除外！");
-        if (!isMultiplayer) {
-          const oppHand = Array.isArray(window.XLW_ENEMY?.hand) ? window.XLW_ENEMY.hand : [];
-          const myHand = hand;
-          setTimeout(async () => {
-            try {
-              const result = await showAquariusModal(oppHand, myHand);
-              if (result && result.success) {
-                const matchingCardInMyHand = hand.find(c => c && c.name === result.cardName);
-                if (matchingCardInMyHand) {
-                  logBattle(`✨ 我方展示了手牌中的 ${matchingCardInMyHand.name}！`);
-                  window.XLW_ENEMY.hand.splice(result.oppIdx, 1);
-                  exileCard(result.oppCard, "enemy");
-                  logBattle(`✨ 對手手牌中的 ${result.oppCard.name} 被成功除外！`);
-                  setStatus(`【水瓶座】成功將對手手牌【${result.cardName}】除外！`);
-                }
-              } else {
-                setStatus("【水瓶座】效果結束，請繼續進行您的回合。");
-              }
-              render();
-              renderStablePanel();
-            } catch (err) {
-              console.error("[Aquarius] Singleplayer modal error:", err);
-              setStatus("水瓶座效果處理異常，已自動恢復對戰流程。");
-              renderStablePanel();
-            }
-          }, 300);
-        } else {
-          setTimeout(async () => {
-            try {
-              setStatus("【水瓶座】正在展示對手手牌...");
-              let oppHand = window.XLW_pendingAquariusHand;
-              if (!oppHand || !Array.isArray(oppHand)) {
-                // 若前期尚未收到對手主動回傳的手牌，立即發送請求索取
-                if (ws && ws.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({
-                    action: "aquarius_request_reveal"
-                  }));
-                }
-                const response = await new Promise(resolve => {
-                  window.XLW_aquariusHandResolve = resolve;
-                  // 安全機制：若對手 6 秒未回覆，使用快照中的敵方手牌，避免卡死
-                  setTimeout(() => {
-                    if (window.XLW_aquariusHandResolve === resolve) {
-                      window.XLW_aquariusHandResolve = null;
-                      resolve({ hand: window.XLW_ENEMY?.hand || [] });
-                    }
-                  }, 6000);
-                });
-                oppHand = response?.hand || window.XLW_ENEMY?.hand || [];
-              }
-              window.XLW_pendingAquariusHand = null;
-              if (!Array.isArray(oppHand)) oppHand = [];
-
-              const result = await showAquariusModal(oppHand, hand);
-              if (result && result.success) {
-                const matchingCardInMyHand = hand.find(c => c && c.name === result.cardName);
-                if (matchingCardInMyHand) {
-                  logBattle(`✨ 我方展示了手牌中的 ${matchingCardInMyHand.name}！`);
-                  if (ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({
-                      action: "aquarius_exile_success",
-                      cardName: result.cardName
-                    }));
-                  }
-                  const oppIdx = window.XLW_ENEMY.hand.findIndex(c => c && c.name === result.cardName);
-                  if (oppIdx >= 0) {
-                    const exiledCard = window.XLW_ENEMY.hand.splice(oppIdx, 1)[0];
-                    exileCard(exiledCard, "enemy");
-                  }
-                  logBattle(`✨ 對手手牌中的 ${result.cardName} 被成功除外！`);
-                  setStatus(`【水瓶座】成功將對手手牌【${result.cardName}】除外！`);
-                  render();
-                  renderStablePanel();
-                  sendFullGameStateToOpponent(false);
-                }
-              } else {
-                if (ws && ws.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({
-                    action: "aquarius_complete"
-                  }));
-                }
-                setStatus("【水瓶座】效果結束，請繼續進行您的回合。");
-                render();
-                renderStablePanel();
-              }
-            } catch (err) {
-              console.error("[Aquarius] Multiplayer modal error:", err);
-              setStatus("水瓶座效果處理異常，已自動恢復對戰流程。");
-              renderStablePanel();
-            }
-          }, 300);
-        }
+      else if (xlwIsCuriousAquarius(card)) {
+        await xlwResolveAquarius(true);
       }
       // 獸人種族立即效果實作
       else if (card.name?.includes("卡煞") || card.id === "ORC-0006" || card.id === "SSR-ORC-0006" || card.id === "SSSR-ORC-0006") {
@@ -27499,7 +27429,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
                           selectedHandForSummon !== "GRAVEYARD_WELL" &&
                           selectedHandForSummon !== "GRAVEYARD_GHOST_MEOW" &&
                           selectedHandForSummon !== "GRAVEYARD_DOG_POT");
-      const safeTributes = (window.XLW_lastTributes || []).filter(t => !(t.zone === zone && t.idx === idx));
+      const safeTributes = (isSpecialSummon ? [] : (window.XLW_lastTributes || [])).filter(t => !(t.zone === zone && t.idx === idx));
       ws.send(JSON.stringify({
         action: "summon",
         card: field[zone][idx] ? field[zone][idx].card : card,
@@ -27508,7 +27438,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         fromHand: isFromHand,
         tributes: safeTributes
       }));
-      window.XLW_lastTributes = null;
+      if (!isSpecialSummon) window.XLW_lastTributes = null;
     }
     sendFullGameStateToOpponent(false);
   }
@@ -27531,7 +27461,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
     if (window.XLW_fairyQueenBackRowAllowed) {
       window.XLW_fairyQueenBackRowAllowed = false;
     }
-    const isSummoningTributeCard = isTributePlacement || (selectedTributeCard !== null && card !== null && card.id === selectedTributeCard.id);
+    const isSummoningTributeCard = isTributePlacement;
     const keepTribute = tributeWaitingPosition && !isSummoningTributeCard;
     if (isTributePlacement) {
       tributeWaitingPosition = false;
@@ -27797,6 +27727,7 @@ async function xlwCancelStrandedTimedTribute() {
       .some(pile=>window.XLWDuelConsistency.findKnownCard(pile,card));
     if(!exists){graveyard.push(card);await window.xlwOnCardEntersGraveyard?.(card,true,true);}
   }
+  tributeWaitingPosition=false;
   clearModes();logBattle('【回合計時】已無合法召喚位置，手牌保留，已支付的合體祭品進入墓地。');render();
 }
 async function xlwExpireTurnClockOnce(reason,startedTurn) {
@@ -27894,6 +27825,7 @@ function xlwEnemyCanDeclareAfterTactical() {
 }
 
 async function changeActionPhase(targetPhase, options = {}) {
+  if ((window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))) { setStatus("請先完成獻祭召喚。"); return; }
   if(window.XLW_mechPhase){setStatus("請先結束機械合體階段。");return;}
   if(xlwRequireSpellCompletion())return;
   if (window.XLW_directBoardPrompt) return;
@@ -32807,6 +32739,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
   }
 
   await window.xlwResolvePG2Summon(card, destZone, destIdx, false);
+  if (xlwIsCuriousAquarius(card)) await xlwResolveAquarius(false);
   if(!isMultiplayer&&window.XLW_ENEMY.expert&&card.name==='喵女'&&field[destZone][destIdx]?.card&&!window.isUnitSilenced(field[destZone][destIdx],destZone,destIdx)){
     const options=window.XLW_ENEMY.hand.filter(c=>c.type==='unit'&&c.name!=='喵女'&&
       getCardTributeCost(c)===0&&c.keywords?.includes('偷襲')&&!xlwBlueStarRequirement(c,false));
@@ -39776,6 +39709,7 @@ async function runEnemyTurn() {
 }
 // 結束我方回合，接管對手回合與我方新回合開始
 async function endPlayerTurnAndRunEnemy() {
+  if ((window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))) { setStatus("請先完成獻祭召喚。"); return; }
   if(window.XLW_mechPhase){setStatus("請先完成機械合體階段。");return;}
   if(xlwRequireSpellCompletion())return;
   if (window.XLW_directBoardPrompt) {
@@ -41413,6 +41347,7 @@ window.xlwSummonFairyValkyrie = async function(card) {
 };
 
 window.xlwExecuteHandUnitSummon = async function(card, idx) {
+  if ((window.XLW_confirmTributeBusy || (typeof tributeWaitingPosition !== "undefined" && tributeWaitingPosition))) return;
   if(window.XLW_mechPhase){setStatus("請先完成機械合體階段。");return;}
   if(xlwRequireSpellCompletion())return;
   if (xlwIsTengu(card)) {
@@ -41849,7 +41784,7 @@ function renderHand() {
         return;
       }
 
-      if (tributeWaitingPosition) {
+      if (xlwTributePaymentPending()) {
         showModal(card);
         setStatus("已完成獻祭，請點擊我方空格放置召喚的單位！");
         return;
@@ -46695,6 +46630,7 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
 
         slot.onclick = (e) => {
           e.stopPropagation();
+          if (window.XLW_confirmTributeBusy && !window.XLW_directBoardPrompt) return;
           
           if (window.XLW_Tutorial && window.XLW_Tutorial.active) {
             void window.XLW_Tutorial.handleInteraction("click_slot", { zone, idx });
@@ -47611,7 +47547,7 @@ function renderStablePanel() {
       <span class="btn-icon">🩸</span>
       <span class="btn-text">確認獻祭</span>
     </button>
-    <button id="stableActionCancel" class="stable-action-btn tribute-cancel" onclick="event.stopPropagation(); clearModes()">
+    <button id="stableActionCancel" class="stable-action-btn tribute-cancel" onclick="event.stopPropagation(); xlwCancelBattleSelection()">
       <span class="btn-icon">✕</span>
       <span class="btn-text">取消選擇</span>
     </button>
@@ -47649,10 +47585,10 @@ function renderStablePanel() {
     attackBtn.classList.toggle("active", phase === "進攻宣言");
   }
   if (confirmBtn) {
-    confirmBtn.disabled = isAiRunning || isEnding || selectedHandForTribute === null || countSelectedTributesValue(selectedTributes, hand[selectedHandForTribute]) < getCardTributeCost(hand[selectedHandForTribute]);
+    confirmBtn.disabled = isAiRunning || isEnding || xlwTributePaymentPending() || selectedHandForTribute === null || countSelectedTributesValue(selectedTributes, hand[selectedHandForTribute]) < getCardTributeCost(hand[selectedHandForTribute]);
   }
   if (cancelBtn) {
-    cancelBtn.disabled = isAiRunning || isEnding || (selectedHandForSummon === null && selectedHandForTribute === null && selectedAttacker === null && !tributeWaitingPosition);
+    cancelBtn.disabled = isAiRunning || isEnding || xlwTributePaymentPending() || (selectedHandForSummon === null && selectedHandForTribute === null && selectedAttacker === null && !tributeWaitingPosition);
   }
   if (endBtn) {
     if (isEnding) {
@@ -47660,7 +47596,7 @@ function renderStablePanel() {
       endBtn.classList.add("btn-processing");
       endBtn.innerHTML = `<span>⏳ 正在結算回合...</span>`;
     } else {
-      endBtn.disabled = isAiRunning || phase === "防守階段";
+      endBtn.disabled = isAiRunning || xlwTributePaymentPending() || phase === "防守階段";
     }
   }
 
@@ -47806,6 +47742,7 @@ function setupGlobalEvents() {
     // 防禦：如果點擊的元素已經被從 DOM 中移除（例如重新渲染銷毀），防禦性地不予重置
     if (e.target && !document.body.contains(e.target)) return;
     if (e.target.closest(".card") || e.target.closest(".slot") || e.target.closest("#stableActionPanel") || e.target.closest("#xlwTutorialOverlay") || e.target.closest("#xlwTutorialSpotlight") || e.target.closest(".xlw-tutorial-spotlight")) return;
+    if (selectedHandForTribute !== null || xlwTributePaymentPending()) return;
     clearModes();
     render();
   });
@@ -49081,7 +49018,7 @@ function setupWebSocketEvents() {
             window.XLW_playerCannotAttackOnNextTurn = true;
             logBattle("座敷童子 效果：我方下個回合將無法進行任何進攻！");
           }
-          else if (card.name.includes("水瓶座")) {
+          else if (xlwIsCuriousAquarius(card)) {
             logBattle("好奇女巫 水瓶座 效果：對手召喚了 水瓶座，展示我方手牌以供檢查。");
             ws.send(JSON.stringify({
               action: "aquarius_hand_reveal",
@@ -49228,13 +49165,13 @@ function setupWebSocketEvents() {
         window.XLW_aquariusHandResolve = null;
         resolve({ hand: oppHand });
       }
-    } else if (data.action === "aquarius_exile_success") {
-      const cardName = data.cardName;
-      const hIdx = hand.findIndex(c => c && c.name === cardName);
-      if (hIdx >= 0) {
-        const exiledCard = hand.splice(hIdx, 1)[0];
-        exileCard(exiledCard, "player");
-        logBattle(`🔮 對手展示了其手牌中的 ${cardName}，我方手牌中的 ${cardName} 被除外！`);
+    } else if (data.action === "aquarius_grave_success" || data.action === "aquarius_exile_success") {
+      // Legacy action name is accepted, but its destination is always the grave.
+      const receipt = data.effectId;
+      const seen = window.XLW_aquariusReceipts ||= new Set();
+      if (!receipt || !seen.has(receipt)) {
+        if (receipt) seen.add(receipt);
+        await xlwAquariusSendToGrave(true, data.cardName, data.instanceId, true);
       }
       render();
       sendFullGameStateToOpponent(false);
@@ -52101,6 +52038,68 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
 // ===== 新增：墓地渲染與對戰倒數機制 =====
 
+function xlwIsCuriousAquarius(card) {
+  return !!card && (card.id === "SSSR-NMS-0045" || card.name?.includes("好奇女巫") && card.name?.includes("水瓶座"));
+}
+
+async function xlwAquariusSendToGrave(victimOwn, name, instanceId, trigger = true) {
+  const pile = victimOwn ? hand : (window.XLW_ENEMY.hand ||= []);
+  const grave = victimOwn ? graveyard : (window.XLW_ENEMY.grave ||= enemyGraveyard);
+  const index = pile.findIndex(c => c?.name === name && (!instanceId || c._xlwInstanceId === instanceId));
+  if (index < 0) return false;
+  const [card] = pile.splice(index, 1);
+  grave.push(card);
+  logBattle(`🔮【水瓶座】${victimOwn ? "我方" : "對手"}手牌【${card.name}】送入墓地！`);
+  if (trigger && grave.includes(card)) await window.xlwOnCardEntersGraveyard?.(card, victimOwn, false);
+  return true;
+}
+
+async function xlwResolveAquarius(own) {
+  if (!own && isMultiplayer) return false;
+  if (!own) {
+    const matching = hand.find(c => c && window.XLW_ENEMY.hand.some(m => m?.name === c.name));
+    return matching ? xlwAquariusSendToGrave(true, matching.name, matching._xlwInstanceId) : false;
+  }
+  try {
+    logBattle("【好奇女巫 水瓶座】展示對手手牌，選擇同名卡送入墓地。");
+    let oppHand = window.XLW_ENEMY.hand || [];
+    if (isMultiplayer) {
+      oppHand = window.XLW_pendingAquariusHand;
+      if (!Array.isArray(oppHand)) {
+        const response = await new Promise(resolve => {
+          window.XLW_aquariusHandResolve = resolve;
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({action:"aquarius_request_reveal"}));
+          setTimeout(() => {
+            if (window.XLW_aquariusHandResolve === resolve) {
+              window.XLW_aquariusHandResolve = null;
+              resolve({hand:window.XLW_ENEMY.hand || []});
+            }
+          }, 6000);
+        });
+        oppHand = response?.hand || [];
+      }
+      window.XLW_pendingAquariusHand = null;
+    }
+    const result = await showAquariusModal(oppHand, hand);
+    if (result?.success && hand.some(c => c?.name === result.cardName)) {
+      const instanceId = result.oppCard?._xlwInstanceId;
+      if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN) {
+        // The receiving client owns its actual hand and resolves grave triggers.
+        ws.send(JSON.stringify({action:"aquarius_grave_success",cardName:result.cardName,instanceId,effectId:crypto.randomUUID()}));
+        await xlwAquariusSendToGrave(false, result.cardName, instanceId, false);
+      } else if (!isMultiplayer) {
+        await xlwAquariusSendToGrave(false, result.cardName, instanceId);
+      }
+    } else if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({action:"aquarius_complete"}));
+    }
+    setStatus("【水瓶座】效果結束，請繼續進行您的回合。");
+  } catch (err) {
+    console.error("[Aquarius] Effect error:", err);
+    setStatus("水瓶座效果處理異常，已自動恢復對戰流程。");
+  } finally { render(); renderStablePanel(); }
+}
+
 async function showAquariusModal(oppHand, myHand) {
   const safeOppHand = Array.isArray(oppHand) ? oppHand.filter(Boolean) : [];
   const safeMyHand = Array.isArray(myHand) ? myHand.filter(Boolean) : [];
@@ -52128,7 +52127,7 @@ async function showAquariusModal(oppHand, myHand) {
     content.appendChild(title);
 
     const desc = document.createElement("p");
-    desc.textContent = "對手已展示所有手牌。點選帶有 MATCH 標記的對手卡牌即可展示同名手牌將其除外。";
+    desc.textContent = "對手已展示所有手牌。點選帶有 MATCH 標記的對手卡牌即可展示同名手牌將其送入墓地。";
     desc.style.cssText = "font-size:11.5px;color:#cbd5e1;text-align:center;margin:0 0 8px 0;line-height:1.35;";
     content.appendChild(desc);
 
@@ -52136,7 +52135,7 @@ async function showAquariusModal(oppHand, myHand) {
     const hint = document.createElement("div");
     hint.style.cssText = `padding:5px 8px;border-radius:6px;font-size:11px;text-align:center;margin-bottom:8px;line-height:1.3;${hasAnyMatch ? "background:rgba(0,255,127,0.15);border:1px solid #00ff7f;color:#a7f3d0;" : "background:rgba(234,179,8,0.15);border:1px solid #eab308;color:#fef08a;"}`;
     hint.innerHTML = hasAnyMatch 
-      ? "✨ 發現可除外的對手手牌！請<b>直接點選該卡牌</b>進行除外。"
+      ? "✨ 發現可送墓的對手手牌！請<b>直接點選該卡牌</b>送入墓地。"
       : "ℹ️ 我方手牌中沒有與對手同名的卡牌，請點選下方按鈕結束水瓶座效果。";
     content.appendChild(hint);
 
@@ -52207,7 +52206,7 @@ async function showAquariusModal(oppHand, myHand) {
     btnContainer.style.cssText = "display:flex;justify-content:center;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);flex-shrink:0;";
 
     const closeBtn = document.createElement("button");
-    closeBtn.textContent = hasAnyMatch ? "關閉 / 不進行除外" : "確定 / 結束效果";
+    closeBtn.textContent = hasAnyMatch ? "關閉 / 不送入墓地" : "確定 / 結束效果";
     closeBtn.style.cssText = "background:linear-gradient(135deg, #ae2a2a, #821c1c);color:#fff;border:1px solid #ef4444;min-height:44px;padding:8px 24px;border-radius:8px;font-weight:bold;font-size:12.5px;cursor:pointer;box-shadow:0 4px 8px rgba(0,0,0,0.4);";
     closeBtn.onclick = () => {
       finish({ success: false });
