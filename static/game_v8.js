@@ -168,6 +168,36 @@ window.XLW_currentFoodBallIdx = -1;
 
 // 魔法反制連鎖變數
 var spellChainStack = [];
+
+// The reliable spell messages, not board snapshots, own the live chain.
+// Use an ID and stack depth so a response to an older summon cannot close a newer chain.
+function xlwBeginSpellChain(card, owner, casterDefensePhase, chainId = null, parentSummonRequestId = null) {
+  window.XLW_spellChainId = chainId || (isMultiplayer && owner === "me" ? crypto.randomUUID() : null);
+  window.XLW_spellChainParentSummonId = parentSummonRequestId || null;
+  spellChainStack = [{card, owner, casterDefensePhase: !!casterDefensePhase}];
+}
+function xlwSpellChainEnvelope() {
+  return {chainId:window.XLW_spellChainId || null, chainLength:spellChainStack.length,
+    parentSummonRequestId:window.XLW_spellChainParentSummonId || null};
+}
+function xlwMatchesSpellChainMessage(action, data) {
+  const top = spellChainStack.at(-1);
+  if (!top || top.owner !== "me") return false; // only the other seat may respond to our last card
+  if (data.chainId && data.chainId !== window.XLW_spellChainId) return false;
+  if (data.parentSummonRequestId && data.parentSummonRequestId !== window.XLW_spellChainParentSummonId) return false;
+  if (Number.isSafeInteger(data.chainLength) &&
+      data.chainLength !== spellChainStack.length + (action === "spell_chain_add" ? 1 : 0)) return false;
+  return true;
+}
+function xlwClearSpellChainState() {
+  if (window.XLW_chainAutoPassTimeout) clearTimeout(window.XLW_chainAutoPassTimeout);
+  window.XLW_chainAutoPassTimeout = null;
+  spellChainStack = [];
+  window.XLW_spellChainId = null;
+  window.XLW_spellChainParentSummonId = null;
+  hideSpellChainUI();
+}
+
 window.XLW_chainAutoPassTimeout = null;
 
 // 交互操作暫存
@@ -262,6 +292,7 @@ window.xlwClearAllPendingResolvers = function(force = false) {
   if(force){window.XLW_tempEquipSpellActive=false;window.XLW_tempEquipSpellCard=null;window.XLW_directBoardPrompt?._xlwCancel?.();}
   if(!force && xlwPendingRequiredSpellTarget()){xlwRequireSpellCompletion();return false;}
   if (force) {
+    xlwClearSpellChainState();
     window.XLWSummonReaction?.end();
     window.XLW_pendingSummonRequestId = null;
     for (const finish of window.XLW_samuraiRecoveryWaiters?.values() || []) finish(null);
@@ -14657,13 +14688,14 @@ async function castSpellChain(spellCard, effectCallback) {
   window.XLWOfficialBattle?.controller?.invalidate();
   window.XLW_battleRuleWindow?.resetPasses();
   // 對手反制判定 (單機 VS AI 模式與 multiplayer 連鎖反制機制統一整合)
-  spellChainStack = [{ card: spellCard, owner: "me", casterDefensePhase: phase === "防守階段" || !!window.XLW_defenseCounterActive }];
+  xlwBeginSpellChain(spellCard, "me", phase === "防守階段" || !!window.XLW_defenseCounterActive,
+    null, window.XLW_activeIncomingSummonId);
   showSpellChainUI(spellChainStack);
 
   if (isMultiplayer) {
     ws.send(JSON.stringify({
       action: "spell_chain_start",
-      parentSummonRequestId:window.XLW_activeIncomingSummonId||null,
+      ...xlwSpellChainEnvelope(),
       casterDefensePhase: spellChainStack[0].casterDefensePhase,
       ownerCollections: window.xlwSpellOwnerCollections?.(),
       card: spellCard
@@ -18268,12 +18300,14 @@ async function castSpell(handIndex) {
 
   // 對手反制判定 (單機 VS AI 模式與 multiplayer 連鎖反制機制統一整合)
   await window.xlwBeforeCardEvent?.(card,true,'magic',window.XLWPG2?.event('magic-use'));
-  spellChainStack = [{ card: card, owner: "me", casterDefensePhase: phase === "防守階段" || !!window.XLW_defenseCounterActive }];
+  xlwBeginSpellChain(card, "me", phase === "防守階段" || !!window.XLW_defenseCounterActive,
+    null, window.XLW_activeIncomingSummonId);
   showSpellChainUI(spellChainStack);
 
   if (isMultiplayer) {
     ws.send(JSON.stringify({
       action: "spell_chain_start",
+      ...xlwSpellChainEnvelope(),
       casterDefensePhase: spellChainStack[0].casterDefensePhase,
       ownerCollections: window.xlwSpellOwnerCollections?.(),
       card: card
@@ -37190,6 +37224,8 @@ async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false
   if(window.XLWPG2&&!window.xlwPG2CanUseMagic(spellCard,false)){window.XLW_ENEMY.hand.push(spellCard);return false;}
   window.xlwPG2RecordMagicUse?.(spellCard,false);
   spellChainStack = [{ card: spellCard, owner: "opponent", casterDefensePhase }];
+  window.XLW_spellChainId = null;
+  window.XLW_spellChainParentSummonId = null;
   if (casterDefensePhase && spellCard.type === "magic") await window.xlwCheckLunaDefenseReaction?.();
   showSpellChainUI(spellChainStack);
   promptNextChainAction();
@@ -48530,7 +48566,7 @@ function setupWebSocketEvents() {
     
     if (data.type === "restore_client_backup") {
       if (data.state) {
-        if (data.state.pendingInteraction) throw new Error("尚未完成的卡牌效果在重新整理時中斷，請雙方重新開局。");
+        if (data.state.pendingInteraction || data.state.spellChainStack?.length) throw new Error("尚未完成的卡牌效果在重新整理時中斷，請雙方重新開局。");
         if (!window.xlwApplySavedStateObject(data.state)) throw new Error("無法完整恢復對局備份。");
         logBattle("已從伺服器備份恢復對戰記錄與戰局！");
       }
@@ -48790,11 +48826,10 @@ function setupWebSocketEvents() {
         window.playerReceptionistTriggeredThisTurn = s.enemyReceptionistTriggeredThisTurn || false;
         window.enemyReceptionistTriggeredThisTurn = s.playerReceptionistTriggeredThisTurn || false;
         
-        // Sync spell stack
-        if (!(window.spellChainStack||[]).length && !window.XLW_pendingSpellResolve) window.spellChainStack = (s.spellChainStack || []).map(item => ({
-          card: item.card,
-          owner: item.owner
-        }));
+        // Do not restore a live spell chain from a general board snapshot.
+        // Its queued spell_chain_start/add/resolve messages are authoritative;
+        // a delayed snapshot could otherwise revive an already-settled chain
+        // with no prompt or resolver, permanently blocking both players.
         
         // This flag describes the sender's opponent, not our opponent.
         if (s.mulliganDone !== undefined) opponent_mulligan_done = Boolean(s.mulliganDone);
@@ -49110,6 +49145,11 @@ function setupWebSocketEvents() {
       if (window.XLW_pendingSummonCounterResolve &&
           (!window.XLW_pendingSummonRequestId || data.summonRequestId === window.XLW_pendingSummonRequestId)) {
         const requestId=window.XLW_pendingSummonRequestId;
+        if (requestId && window.XLW_spellChainParentSummonId === requestId &&
+            spellChainStack[0]?.owner === "opponent" && data.state &&
+            Array.isArray(data.state.spellChainStack) && data.state.spellChainStack.length === 0) {
+          xlwClearSpellChainState();
+        }
         if(data.state)await gameMessageHandler({parsedData:{action:'sync_game_state',summonRequestId:data.summonRequestId,state:data.state}});
         for(const presented of [data.counterCard,...(data.counterCards || [])].filter(Boolean)){
           logBattle(`對手發動【${presented.name}】召喚反制。`);
@@ -49133,14 +49173,15 @@ function setupWebSocketEvents() {
       window.XLWOfficialBattle?.controller?.invalidate();
   window.XLW_battleRuleWindow?.resetPasses();
       if (!data.card?.id) return;
+      if (spellChainStack.length && data.chainId && data.chainId === window.XLW_spellChainId) return;
       void xlwShowSpellActivationOverlay(data.card, "enemy");
-      spellChainStack = [{ card: data.card, owner: "opponent", casterDefensePhase: data.casterDefensePhase === true }];
+      xlwBeginSpellChain(data.card, "opponent", data.casterDefensePhase, data.chainId, data.parentSummonRequestId);
       if(!window.xlwAcceptSpellOwnerCollections?.(data.ownerCollections))window.XLWDuelConsistency?.removeCard(window.XLW_ENEMY.hand,data.card);
       if (data.casterDefensePhase === true && data.card.type === "magic") await window.xlwCheckLunaDefenseReaction?.();
       showSpellChainUI(spellChainStack);
       promptNextChainAction();
     } else if (data.action === "spell_chain_add") {
-      if (!spellChainStack.length || !data.card?.id) return;
+      if (!data.card?.id || !xlwMatchesSpellChainMessage(data.action, data)) return;
       window.xlwAcceptNecromancerUse?.(data.card);
       void xlwShowSpellActivationOverlay(data.card, "enemy");
       spellChainStack.push({ card: data.card, owner: "opponent", casterDefensePhase: data.casterDefensePhase === true });
@@ -49149,6 +49190,7 @@ function setupWebSocketEvents() {
       showSpellChainUI(spellChainStack);
       promptNextChainAction();
     } else if (data.action === "spell_chain_resolve") {
+      if (!xlwMatchesSpellChainMessage(data.action, data)) return;
       resolveLocalSpellChain();
     } else if (data.action === "equip_spell_resolved") {
       const zone = data.zone;
@@ -50322,7 +50364,7 @@ function setupWebSocketEvents() {
       canBypass: (action, data) => Boolean(
         action === "duel_diagnostic_receipt" || action === "faction_choice_request" || action === "faction_choice_result" ||
         action === "battle_rule_pass" || action === "battle_rule_choice" ||
-        (window.XLW_battleRuleWindow && ["spell_chain_start", "spell_chain_add", "spell_chain_resolve", "sync_game_state"].includes(action)) ||
+        (window.XLW_battleRuleWindow && ["spell_chain_start", "sync_game_state"].includes(action)) ||
         action === "artifact_cycle_pick" ||
         (action === "artifact_cycle_choice" && window.XLW_artifactCycleWaiters?.has(data.requestId)) ||
         window.XLWBattleFlow?.canBypass(action, data) ||
@@ -50337,7 +50379,7 @@ function setupWebSocketEvents() {
           data.summonRequestId === window.XLW_pendingSummonRequestId) ||
         (["aquarius_hand_reveal", "aquarius_request_reveal"].includes(action)) ||
         (action === "scarecrow_move_sync" && window.XLW_scarecrowMoveResolve) ||
-        (["spell_chain_add", "spell_chain_resolve"].includes(action) && window.XLW_pendingSpellResolve)
+        (["spell_chain_add", "spell_chain_resolve"].includes(action) && xlwMatchesSpellChainMessage(action, data))
       ),
       process: data => window.xlwProcessDiagnosticMessage(gameMessageHandler,data),
       checkpoint: () => { if (saveLocalGameState() === false) throw new Error("無法儲存對局進度，請檢查瀏覽器儲存空間。"); },
@@ -54465,6 +54507,7 @@ function promptNextChainAction() {
           if (isMultiplayer && ws) {
             ws.send(JSON.stringify({
               action: "spell_chain_add",
+              ...xlwSpellChainEnvelope(),
               casterDefensePhase: addedItem.casterDefensePhase,
               ownerCollections: window.xlwSpellOwnerCollections?.(),
               card: used
@@ -54515,6 +54558,7 @@ function promptNextChainAction() {
           if (isMultiplayer && ws) {
             ws.send(JSON.stringify({
               action: "spell_chain_add",
+              ...xlwSpellChainEnvelope(),
               ownerCollections: window.xlwSpellOwnerCollections?.(),
               card: dummyCard
             }));
@@ -54558,7 +54602,7 @@ function promptNextChainAction() {
             };
             spellChainStack.push({ card: dummyCard, owner: "me" });
             if (isMultiplayer && ws) {
-              ws.send(JSON.stringify({ action: "spell_chain_add", ownerCollections: window.xlwSpellOwnerCollections?.(), card: dummyCard }));
+              ws.send(JSON.stringify({ action: "spell_chain_add", ...xlwSpellChainEnvelope(), ownerCollections: window.xlwSpellOwnerCollections?.(), card: dummyCard }));
             }
             showSpellChainUI(spellChainStack);
             promptNextChainAction();
@@ -54602,7 +54646,7 @@ function promptNextChainAction() {
             };
             spellChainStack.push({ card: dummyCard, owner: "me" });
             if (isMultiplayer && ws) {
-              ws.send(JSON.stringify({ action: "spell_chain_add", ownerCollections: window.xlwSpellOwnerCollections?.(), card: dummyCard }));
+              ws.send(JSON.stringify({ action: "spell_chain_add", ...xlwSpellChainEnvelope(), ownerCollections: window.xlwSpellOwnerCollections?.(), card: dummyCard }));
             }
             showSpellChainUI(spellChainStack);
             promptNextChainAction();
@@ -54625,7 +54669,7 @@ function promptNextChainAction() {
         actionsDiv.innerHTML = "";
         statusText.textContent = "⌛ 正在送出連鎖決議...";
         if (isMultiplayer && ws) {
-          ws.send(JSON.stringify({ action: "spell_chain_resolve" }));
+          ws.send(JSON.stringify({ action: "spell_chain_resolve", ...xlwSpellChainEnvelope() }));
         }
         resolveLocalSpellChain();
       };
@@ -54655,7 +54699,7 @@ function promptNextChainAction() {
         window.XLW_chainAutoPassTimeout = setTimeout(() => {
           if(!takeDecision())return;
           if (isMultiplayer && ws) {
-            ws.send(JSON.stringify({ action: "spell_chain_resolve" }));
+            ws.send(JSON.stringify({ action: "spell_chain_resolve", ...xlwSpellChainEnvelope() }));
           }
           resolveLocalSpellChain();
         }, 350);
@@ -54680,7 +54724,10 @@ function resolveLocalSpellChain() {
   if (!spellChainStack || spellChainStack.length === 0) return;
   
   if(isMultiplayer && spellChainStack[0].owner !== "me") {
-    spellChainStack=[];render();return;
+    spellChainStack = [];
+    window.XLW_spellChainId = null;
+    window.XLW_spellChainParentSummonId = null;
+    render();return;
   }
   // 1. Work backwards from the top of the stack to determine which counter/spell resolves
   const resolved = new Array(spellChainStack.length).fill(true);
@@ -54839,6 +54886,8 @@ function resolveLocalSpellChain() {
   }
 
     spellChainStack = [];
+    window.XLW_spellChainId = null;
+    window.XLW_spellChainParentSummonId = null;
     render();
     if (isMultiplayer && ws && ws.readyState === WebSocket.OPEN && !window.XLW_activeIncomingSummonId && !window.XLW_pendingSummonCounterResolve) {
       sendFullGameStateToOpponent();
@@ -55865,8 +55914,8 @@ function saveLocalGameState() {
       callGameDeclaringPlayer: window.XLW_callGameDeclaringPlayer || null,
       callGameCondition: window.XLW_callGameCondition || null,
       callGameTurn: window.XLW_callGameTurn ?? null,
-      pendingInteraction: Boolean(window.XLW_deckTopPending?.size || window.XLW_pipiSearchWaiting || window.XLW_pendingSummonCounterResolve || window.XLW_pendingSpellResolve ||
-        ["summon", "spell_chain_start", "coin_toss_choice"].includes(window.XLW_sync?.sendingAction)),
+      pendingInteraction: Boolean(window.XLW_deckTopPending?.size || window.XLW_pipiSearchWaiting || window.XLW_pendingSummonCounterResolve || window.XLW_pendingSpellResolve || spellChainStack.length ||
+        ["summon", "spell_chain_start", "spell_chain_add", "spell_chain_resolve", "coin_toss_choice"].includes(window.XLW_sync?.sendingAction)),
       field: field,
       factionState: window.xlwCaptureFactionState(),
     turnClock: window.XLW_turnClock?.snapshot(),
@@ -55976,12 +56025,14 @@ window.xlwApplySavedStateObject = function(s) {
     window.XLW_callGameResolving = false;
     window.XLW_syncMetadata = s.sync_metadata || null;
     window.XLW_syncMetadataKey = "XLW_SYNC_" + s.room_id + "_" + s.player_id;
-    window.XLW_savedPendingInteraction = Boolean(s.pendingInteraction);
+    window.XLW_savedPendingInteraction = Boolean(s.pendingInteraction || s.spellChainStack?.length);
     window.XLW_savedLegacyState = Boolean(s.gameInProgress && !s.sync_metadata?.epoch);
     window.XLW_sync?.restore(s.sync_metadata);
     if (typeof s.mulliganActive === "boolean") mulliganActive = s.mulliganActive;
     if (Array.isArray(s.selectedMulliganIndexes)) selectedMulliganIndexes = new Set(s.selectedMulliganIndexes);
-    if (Array.isArray(s.spellChainStack)) window.spellChainStack = s.spellChainStack;
+    // An unfinished chain cannot be reconstructed from a bare snapshot.
+    // The reconnect guard above stops the match rather than showing an inert lock.
+    xlwClearSpellChainState();
     field = s.field || field;
     hand = Array.isArray(s.hand) ? s.hand : hand;
     deck = Array.isArray(s.deck) ? s.deck : deck;

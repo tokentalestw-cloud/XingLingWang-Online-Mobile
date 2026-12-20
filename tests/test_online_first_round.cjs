@@ -77,3 +77,98 @@ for(const role of ['player1','player2']){
   assert.deepEqual(results,[{call:false,turn:10}]);assert.deepEqual(errors,[]);
  });
 }
+
+// Nested summon reaction regression: real reliable queue, card resolver and receive handler.
+const {randomUUID}=require('node:crypto');
+const transport=fs.readFileSync('static/online_sync.js','utf8');
+const trap={id:'R-NMG-0018',name:'小陷阱',type:'magic',_xlwInstanceId:'trap'};
+const ultimate={id:'SR-NMG-0026',name:'終極無效化',type:'magic',_xlwInstanceId:'ultimate'};
+const second={id:'second-unit',name:'第二個單位',type:'unit',attack:2,score:2,_xlwInstanceId:'second'};
+const unit=()=>({card:structuredClone(second),summonedTurn:8});
+const ticks=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
+function chainFixture(role){
+ const f=fixture(role),g=f.g;
+ Object.assign(g,{turn:8,phase:'戰術佈陣',isMyTurn:role==='player1',spellChainStack:[],
+  crypto:{randomUUID},clearTimeout(){},setTimeout(){},showSpellChainUI(){g.chainVisible=true;},hideSpellChainUI(){g.chainVisible=false;},
+  promptNextChainAction(){},xlwShowSpellActivationOverlay:async()=>{},isUnitMagicImmune:()=>false,
+  xlwOnMagicCardCast:async()=>{},XLW_enemySummonCountThisTurn:2,
+  XLWSummonReaction:{ensure(){},choose:async()=>'0'},destroyUnit:async(z,i)=>{g.field[z][i]=null;}});
+ vm.runInContext(fs.readFileSync('static/duel_consistency.js','utf8'),g);
+ // The clear helper contains the same name inside its body; load its full source.
+ if(src.includes('function xlwBeginSpellChain('))vm.runInContext(part('function xlwBeginSpellChain(','// 交互操作暫存'),g);
+ vm.runInContext(part('function xlwPendingRequiredSpellTarget(){','function xlwRequireSpellCompletion(){'),g);
+ vm.runInContext(part('async function castSpellChain(','function xlwIsOrcCamp('),g);
+ vm.runInContext(part('function resolveLocalSpellChain()','// ===== 🌌 額外牌庫與召喚機制'),g);
+ vm.runInContext(part('window.checkForPlayerSummonCounters =','return { counterCards };\n};')+'return { counterCards };\n};',g);
+ vm.runInContext(part('function xlwMergeSummonBoundaryRow(','function setupWebSocketEvents('),g);
+ vm.runInContext(transport,g);
+ g.xlwAcceptSpellOwnerCollections=()=>false;
+ const bypass=vm.runInContext('('+part('canBypass: (action, data) => Boolean(','\n      process:').replace('canBypass: ','').trim().replace(/,$/,'')+')',g);
+ let seq=0;
+ const handler=g.ws.onmessage;
+ const receive=d=>handler({data:JSON.stringify(d)});
+ const sock=g.ws;
+ const sync=new g.XLWOnlineSync({key:role,storage:{getItem(){return null},setItem(){}},canBypass:bypass,
+  process:async d=>g.onNestedMessage?g.onNestedMessage(d,receive):receive(d),checkpoint(){},fail:e=>f.errors.push(e)});
+ sync.attach(sock);sync.epoch='chain';sync.ready=true;
+ return {...f,receive,g,sync,push:d=>sock.onmessage({data:JSON.stringify({...d,epoch:'chain',server_seq:++seq})})};
+}
+const envelope=g=>g.xlwSpellChainEnvelope?.()||{};
+test('a stale board snapshot cannot revive an already resolved spell chain',async()=>{
+ const {g,receive,errors}=chainFixture('player2');
+ await receive({action:'sync_game_state',state:snapshot(8,{isMyTurn:true,spellChainStack:[{card:trap,owner:'me'}]})});
+ assert.equal(g.xlwSpellActionPending(),false);assert.equal(g.spellChainStack.length,0);assert.deepEqual(errors,[]);
+});
+test('nested summon / Small Trap / Ultimate Nullification completes on both seats without duplicating cards',async()=>{
+ const a=chainFixture('player1'),b=chainFixture('player2');
+ a.g.hand=[structuredClone(ultimate)];b.g.hand=[structuredClone(trap)];
+ a.g.XLW_ENEMY.hand=[structuredClone(trap)];b.g.XLW_ENEMY.hand=[structuredClone(ultimate)];
+ a.g.field.player_front[0]=unit();b.g.field.enemy_front[0]=unit();
+ const req='second-summon';let resumed=false,settled=false;
+ a.g.onNestedMessage=async(d,receive)=>{
+  if(d.action!=='test_nested_summon')return receive(d);
+  a.g.XLW_pendingSummonRequestId=req;
+  await new Promise(resolve=>a.g.XLW_pendingSummonCounterResolve=resolve);
+  resumed=true;
+ };
+ b.g.onNestedMessage=async(d,receive)=>{
+  if(d.action!=='test_summon')return receive(d);
+  b.g.XLW_activeIncomingSummonId=req;
+  const result=await b.g.checkForPlayerSummonCounters(second,'enemy_front',0,true);
+  b.g.XLW_activeIncomingSummonId=null;
+  const state=snapshot(8,{field:b.g.field,phase:'戰術佈陣',isMyTurn:false,includeTurnPhase:false,graveyard:b.g.graveyard,enemyGraveyard:b.g.enemyGraveyard,playerHand:b.g.hand,enemyHand:b.g.XLW_ENEMY.hand,spellChainStack:b.g.spellChainStack});
+  b.g.ws.send(JSON.stringify({action:'counter_summon_response',summonRequestId:req,state,counterCards:result.counterCards,countered:false}));
+  settled=true;
+ };
+ a.push({action:'test_nested_summon'});b.push({action:'test_summon'});await ticks();
+ const start=b.sent.find(d=>d.action==='spell_chain_start');assert.ok(start);
+ a.push(start);await ticks();
+ assert.equal(a.g.spellChainStack[0]?.card.id,trap.id);
+ assert.equal(a.g.XLW_pendingSpellResolve,undefined);
+ // The same card selection/send used by the human counter UI, with its local stack depth.
+ a.g.spellChainStack.push({card:a.g.hand.splice(0,1)[0],owner:'me',casterDefensePhase:false});
+ b.push({action:'spell_chain_add',card:ultimate,...envelope(a.g)});await ticks();
+ assert.equal(b.g.spellChainStack.length,2);
+ // Trap owner passes; it resolves both physical cards and does not destroy the unit.
+ a.push({action:'spell_chain_resolve',...envelope(b.g)});
+ b.g.resolveLocalSpellChain();await ticks();
+ assert.equal(a.g.spellChainStack.length,0,'resolve must bypass the pending summon on the non-initiator');
+ assert.equal(settled,true);assert.equal(b.g.field.enemy_front[0].card.id,second.id);
+ assert.equal(b.g.graveyard.filter(c=>c.id===trap.id).length,1);
+ assert.equal(b.g.enemyGraveyard.filter(c=>c.id===ultimate.id).length,1);
+ const answer=b.sent.find(d=>d.action==='counter_summon_response');assert.ok(answer);
+ a.push(answer);await ticks();
+ assert.equal(resumed,true);assert.equal(a.g.xlwSpellActionPending(),false);
+ assert.equal(a.g.field.player_front[0].card.id,second.id);
+ assert.equal(a.g.graveyard.filter(c=>c.id===ultimate.id).length,1);
+ assert.equal(a.g.enemyGraveyard.filter(c=>c.id===trap.id).length,1);
+ assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+ assert.equal(a.sync.processing,0);assert.equal(b.sync.processing,0);
+});
+test('an old chain reply cannot close a new spell with a different identifier',async()=>{
+ const {g,receive,errors}=chainFixture('player1');
+ if(g.xlwBeginSpellChain)g.xlwBeginSpellChain(trap,'me',false,'new-chain','new-parent');
+ else g.spellChainStack=[{card:trap,owner:'me'}];
+ await receive({action:'spell_chain_resolve',chainId:'old-chain',chainLength:1,parentSummonRequestId:'old-parent'});
+ assert.equal(g.spellChainStack.length,1);assert.deepEqual(errors,[]);
+});
