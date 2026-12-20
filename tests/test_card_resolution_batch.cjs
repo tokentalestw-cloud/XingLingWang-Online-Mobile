@@ -29,6 +29,7 @@ function fixture() {
   });
   ctx.destroyUnit = async (z, i) => { if (!ctx.field[z][i]?.protected) ctx.field[z][i] = null; };
   vm.runInContext(duel, ctx);
+  vm.runInContext(slice("function xlwIsPeaceGiant(", "async function castSpell(handIndex)"), ctx);
   return ctx;
 }
 
@@ -1815,4 +1816,24 @@ test("Main-phase equipment remains playable while its owner is declaring attacks
 
 for(const own of [true,false])test(`Spell Protection can respond to a rival Small Trap exactly during its owner's turn: ${own}`,()=>{
  const {c,item,button}=counterPromptFixture();c.isMyTurn=own;item.card={id:'R-NMG-0018',name:'小陷阱',type:'magic',mana:2};c.hand.push({id:'SSR-NMG-0019',name:'法術保護',type:'magic'});c.promptNextChainAction();assert.equal(!!button('法術保護'),own);
+});
+
+for (const defense of [true,false]) for (const countered of [true,false]) test(`Peace Giant AI phase and single grave movement: ${defense}/${countered}`,async()=>{
+ const {c}=chainFixture(null); c.window.xlwStarLineTrophies=[];c.window.xlwOnMagicCardCast=async()=>{};c.enemyExileZone=[];c.showSpellChainUI=()=>{};c.setTimeout=()=>1;c.isMyTurn=false;
+ vm.runInContext(slice("async function aiCastSpell(", "async function aiPlayMagicCardsSummonPhase"),c);
+ const peace={id:"NMG-0009",name:"和平巨人",type:"magic",_xlwInstanceId:"peace"},other={...peace,_xlwInstanceId:"other"};c.window.XLW_ENEMY.grave.push(other);let effects=0;
+ c.promptNextChainAction=()=>queueMicrotask(()=>{if(countered)c.spellChainStack.push({card:{id:"NMG-0001",name:"魔法反制",type:"magic"},owner:"me"});c.resolveLocalSpellChain();});
+ const result=await c.aiCastSpell(peace,async()=>{effects++;},defense);
+ assert.equal(result,!defense&&!countered);assert.equal(effects,!defense&&!countered?1:0);
+ assert.equal(c.window.XLW_ENEMY.grave.filter(x=>x._xlwInstanceId==="peace").length,defense?0:1);
+ assert.equal(c.window.XLW_ENEMY.grave.filter(x=>x._xlwInstanceId==="other").length,1);
+ assert.equal(c.window.XLW_ENEMY.hand.includes(peace),defense);
+});
+test("Peace Giant cannot enter the defense chain even with old incorrect phase metadata",async()=>{
+ const c=fixture();c.hand.push({id:"R-NMG-0009",name:"和平巨人",type:"magic",usable_phases:["Main Phase","Defense Phase"]});c.phase="防守階段";c.isMyTurn=false;c.xlwIsTengu=()=>false;c.xlwIsBreakfast=()=>false;c.setStatus=()=>{};c.spellChainStack=[];
+ vm.runInContext(slice("window.xlwCanPlayHandCard =", "window.xlwShowHandCardQuickMenu ="),c);
+ vm.runInContext(slice("async function castSpell(handIndex)", "// 點手牌的獻祭怪"),c);
+ assert.equal(c.window.xlwCanPlayHandCard(c.hand[0],0),false);await c.castSpell(0);assert.equal(c.hand.length,1);assert.equal(c.graveyard.length,0);
+ c.phase="召喚階段";c.isMyTurn=true;assert.equal(c.window.xlwCanPlayHandCard(c.hand[0],0),true);
+ c.window.XLW_defenseCounterActive=true;assert.equal(c.window.xlwCanPlayHandCard(c.hand[0],0),false);
 });

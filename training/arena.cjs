@@ -98,7 +98,7 @@ function summon(a,b,t,left,free){
 }
 function cast(a,b,c,t,left,defense=false){
   const i=a.hand.indexOf(c);
-  if(i<0)return false;
+  if(i<0 || (defense && (c.id?.includes("NMG-0009") || c.name==="和平巨人")))return false;
   a.hand.splice(i,1);
   const bomb=b.hand.findIndex(ai.bomb);
   const counter=b.hand.findIndex(x=>defense?/法術解析|法術保護|終極無效化/.test(x.name):/魔法反制|終極無效化/.test(x.name));

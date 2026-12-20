@@ -4856,6 +4856,7 @@ async function promptAndSummonTraveler(side, count, sourceName = "效果") {
   }
 
   const totalToSummon = count + leafBonus;
+  let summoned = 0;
 
   for (let c = 0; c < totalToSummon; c++) {
     const frontEmptySlots = [];
@@ -4910,6 +4911,7 @@ async function promptAndSummonTraveler(side, count, sourceName = "效果") {
       equipments: []
     };
     field[chosenSlot.zone][chosenSlot.idx].card.creator = isPlayerSide ? "player" : "enemy";
+    summoned++;
 
     if (isPlayerSide) {
       window.XLW_playerSummonCountThisTurn = (window.XLW_playerSummonCountThisTurn || 0) + 1;
@@ -4933,6 +4935,7 @@ async function promptAndSummonTraveler(side, count, sourceName = "效果") {
     sendFullGameStateToOpponent();
   }
   render();
+  return summoned;
 }
 window.promptAndSummonTraveler = promptAndSummonTraveler;
 window.xlwRetrieveMagicFromGrave = async function(isPlayer, maxMana = 1) {
@@ -11954,8 +11957,9 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
     for (let idx = 0; idx < rowArr.length; idx++) {
       const au = rowArr[idx];
       if (!au || !au.card || !(au.card.id === "C-VRT-0076" || au.card.name?.includes("亡靈阿姨"))) continue;
-      if (window.isUnitSilenced(au, z, idx)) continue;
+      if (window.isUnitSilenced(au, z, idx) || au.xlwUndeadAuntEndTurn === turn) continue;
       if (!window.xlwCanSoulReturnForPlayer(1, isPlayer)) continue;
+      au.xlwUndeadAuntEndTurn = turn;
       let doSoul = true;
       if (isPlayer) {
         doSoul = await showXLWConfirm("【亡靈阿姨】溫暖招魂", "結束階段：是否發動【亡靈阿姨】效果，進行還魂 1，若成功則召喚 2 個小旅人？");
@@ -11963,9 +11967,8 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
       if (doSoul) {
         const soulOk = await window.xlwExecuteSoulReturn(1, isPlayer);
         if (soulOk) {
-          await window.xlwSpecialSummonTraveler(isPlayer);
-          await window.xlwSpecialSummonTraveler(isPlayer);
-          logBattle(`👵【亡靈阿姨】還魂牽引：${isPlayer ? "我方" : "對手"}還魂 1 成功，召喚了 2 個小旅人！`);
+          const summoned = await promptAndSummonTraveler(isPlayer ? "player" : "enemy", 2, "亡靈阿姨");
+          logBattle(`👵【亡靈阿姨】還魂牽引：${isPlayer ? "我方" : "對手"}還魂 1 成功，召喚了 ${summoned} 個小旅人！`);
         }
       }
     }
@@ -14575,7 +14578,7 @@ async function castSpellChain(spellCard, effectCallback) {
   window.XLWOfficialBattle?.controller?.invalidate();
   window.XLW_battleRuleWindow?.resetPasses();
   // 對手反制判定 (單機 VS AI 模式與 multiplayer 連鎖反制機制統一整合)
-  spellChainStack = [{ card: spellCard, owner: "me", casterDefensePhase: phase === "防守階段" }];
+  spellChainStack = [{ card: spellCard, owner: "me", casterDefensePhase: phase === "防守階段" || !!window.XLW_defenseCounterActive }];
   showSpellChainUI(spellChainStack);
 
   if (isMultiplayer) {
@@ -14996,7 +14999,24 @@ async function xlwResolveEvilRitual(isPlayer=true) {
   render();return true;
 }
 
+// 和平巨人只能在自己的主要階段發動；卡庫舊版資料亦適用。
+function xlwIsPeaceGiant(card) {
+  return card?.id?.includes("NMG-0009") || card?.name === "和平巨人";
+}
+function xlwPeaceGiantAllowed(card, defense, ownMain = true) {
+  return !xlwIsPeaceGiant(card) || (!defense && ownMain);
+}
+function xlwBuryEnemyPeaceGiant(card) {
+  const pile = window.XLW_ENEMY.grave ||= enemyGraveyard;
+  enemyGraveyard = pile;
+  if (!pile.some(c => c === card || (card._xlwInstanceId && c?._xlwInstanceId === card._xlwInstanceId))) pile.push(card);
+}
+
 async function castSpell(handIndex) {
+  if (xlwIsPeaceGiant(hand[handIndex]) && !xlwPeaceGiantAllowed(hand[handIndex], phase === "防守階段" || window.XLW_defenseCounterActive,
+      isMyTurn && ["召喚階段", "戰術佈陣", "進攻宣言", "主要階段"].includes(phase))) {
+    setStatus("【和平巨人】只能在自己的主要階段使用，不能在防守階段使用。"); return;
+  }
   if(window.XLW_mechPhase&&!/合體時|合體階段/.test(hand[handIndex]?.effect_text||"")){setStatus("請先結束機械合體階段。");return;}
   if (window.XLW_playerMagicBannedUntilTurn && turn < window.XLW_playerMagicBannedUntilTurn) {
     setStatus("【磁場干擾】本回合受到磁場搗亂機影響，無法使用魔法卡！");
@@ -18189,7 +18209,7 @@ async function castSpell(handIndex) {
 
   // 對手反制判定 (單機 VS AI 模式與 multiplayer 連鎖反制機制統一整合)
   await window.xlwBeforeCardEvent?.(card,true,'magic',window.XLWPG2?.event('magic-use'));
-  spellChainStack = [{ card: card, owner: "me", casterDefensePhase: phase === "防守階段" }];
+  spellChainStack = [{ card: card, owner: "me", casterDefensePhase: phase === "防守階段" || !!window.XLW_defenseCounterActive }];
   showSpellChainUI(spellChainStack);
 
   if (isMultiplayer) {
@@ -37188,6 +37208,11 @@ function checkAiAttackFavorability(attacker, attZone, attIdx, defender, defZone,
 // 2. AI 主要/召喚階段發動魔法卡
 // Helper to handle AI spell casting with spell chain/counter checks
 async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false) {
+  if (!xlwPeaceGiantAllowed(spellCard, casterDefensePhase)) {
+    const held = window.XLW_ENEMY.hand;
+    if (!held.some(c => c === spellCard || (spellCard._xlwInstanceId && c?._xlwInstanceId === spellCard._xlwInstanceId))) held.push(spellCard);
+    return false;
+  }
   await window.xlwBeforeCardEvent?.(spellCard,false,'magic',window.XLWPG2?.event('magic-use'));
   if(window.XLWPG2&&!window.xlwPG2CanUseMagic(spellCard,false)){window.XLW_ENEMY.hand.push(spellCard);return false;}
   window.xlwPG2RecordMagicUse?.(spellCard,false);
@@ -37233,6 +37258,7 @@ async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false
     enemyExtraDeck.push(spellCard);
     return true;
   }
+  if (xlwIsPeaceGiant(spellCard)) { xlwBuryEnemyPeaceGiant(spellCard); return true; }
   // 送入對手墓地（若未被除外且非場地魔法）
   if (spellCard && !window.xlwStarLineTrophies.some(trophy => trophy?.card === spellCard && trophy.irrigation > 0) &&
       !enemyExileZone.includes(spellCard) && spellCard.art_subtype !== "場地" && spellCard.magic_type !== "場地") {
@@ -40996,6 +41022,8 @@ window.xlwCanPlayHandCard = function(card, idx) {
   const isMagic = (card.type === "magic" || card.type === "魔法");
 
   if (isMagic) {
+    if (!xlwPeaceGiantAllowed(card, phase === "防守階段" || window.XLW_defenseCounterActive,
+        isMyTurn && ["召喚階段", "戰術佈陣", "進攻宣言", "主要階段"].includes(phase))) return false;
     if (card.id === "EVL-0055") return isMyTurn && phase === "進攻宣言" &&
       window.XLW_crystalArrowTurn !== turn && window.XLW_playerCannotUseCardIdThisTurn !== card.id &&
       window.xlwCrystalArrowTargets(card).length > 0;
@@ -51742,6 +51770,13 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       pillsHtml += `</div>`;
 
       promptBar.innerHTML = promptTitleHtml + promptMsgHtml + pillsHtml;
+      if (config.placementCard?.image) {
+        const image = document.createElement("img");
+        image.src = config.placementCard.image;
+        image.alt = config.placementCard.name || "待召喚單位";
+        image.className = "xlw-soul-placement-preview";
+        promptBar.insertBefore(image, promptBar.firstChild);
+      }
       document.body.appendChild(promptBar);
       if(config.mechanicalDock)window.xlwPositionMechanicalDock?.();
       window.XLW_directBoardPrompt = promptBar;
@@ -54664,7 +54699,8 @@ function resolveLocalSpellChain() {
         exileCard(S.card, "enemy");
         logBattle(`對手的魔法卡 ${S.card.name} 被我方【魔法炸彈客】除外了！`);
       } else {
-        enemyGraveyard.push(S.card);
+        if (xlwIsPeaceGiant(S.card)) xlwBuryEnemyPeaceGiant(S.card);
+        else enemyGraveyard.push(S.card);
         logBattle(`對手的魔法卡 ${S.card.name} 被我方連鎖反制無效了！`);
       }
       if (window.XLW_pendingSpellResolve) {
@@ -54683,7 +54719,8 @@ function resolveLocalSpellChain() {
         resolve({ countered: false });
       }
     } else {
-      enemyGraveyard.push(S.card);
+      // 和平巨人由 aiCastSpell 在成功結算後送墓，避免兩個流程各自入墓。
+      if (!xlwIsPeaceGiant(S.card)) enemyGraveyard.push(S.card);
       logBattle(`對手發動了魔法卡 ${S.card.name}：${S.card.effect_text || ""}`);
       if (window.XLW_pendingSpellResolve) {
         const resolve = window.XLW_pendingSpellResolve;
@@ -56807,7 +56844,7 @@ window.xlwResolveSoulSummonCover = async function(unit,zone,idx,own){
 window.xlwSoulSummon = function(card,own,key,options={}){
  return window.xlwSpecialSummonUnit(card,own,{...options,summonOnly:!options.asPlay,requiredPlacement:true,
   ...((own||isMultiplayer)?{choosePlacement:async slots=>{
-   const index=await window.xlwChooseFactionAction(own,key+':slot','還魂：選擇入場位置','點選亮起的合法位置（前排優先）。',slots.map((slot,value)=>({text:'入場',value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true});return slots[index]||null;
+   const index=await window.xlwChooseFactionAction(own,key+':slot',`${options.placementLabel||'還魂召喚'}【${card.name}】`,'點選亮起的合法位置（前排優先）。',slots.map((slot,value)=>({text:card.name+' 入場',value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true,placementCard:card});return slots[index]||null;
   }}:{})});
 };
 window.xlwAcceptSoulReturnReceipt = function(receipt){
@@ -56815,6 +56852,8 @@ window.xlwAcceptSoulReturnReceipt = function(receipt){
  const seen=window.XLW_soulReceipts ||= new Set();if(seen.has(receipt.id))return;seen.add(receipt.id);if(seen.size>4096)seen.delete(seen.values().next().value);
  const own=receipt.owner==='enemy',grave=window.xlwSoulGrave(own),handPile=own?hand:(window.XLW_ENEMY.hand ||= []),ids=new Set(receipt.paid),kept=new Set((receipt.grave||[]).map(c=>c._xlwInstanceId));
  for(let i=grave.length-1;i>=0;i--)if(ids.has(grave[i]?._xlwInstanceId)&&!kept.has(grave[i]._xlwInstanceId))grave.splice(i,1);
+ const keptHand=new Set((receipt.hand||[]).map(c=>c._xlwInstanceId));
+ for(let i=handPile.length-1;i>=0;i--)if(ids.has(handPile[i]?._xlwInstanceId)&&!keptHand.has(handPile[i]._xlwInstanceId))handPile.splice(i,1);
  const normalize=c=>window.xlwFlipHolderMarkers?window.xlwFlipHolderMarkers(c):c;
  for(const c of receipt.hand||[])if(ids.has(c._xlwInstanceId)&&!handPile.some(x=>x?._xlwInstanceId===c._xlwInstanceId))handPile.push(normalize(structuredClone(c)));
  for(const c of receipt.grave||[])if(ids.has(c._xlwInstanceId)&&!grave.some(x=>x?._xlwInstanceId===c._xlwInstanceId))grave.push(normalize(structuredClone(c)));
@@ -56854,9 +56893,10 @@ window.xlwExecuteSoulReturn = async function(targetValue,own,options={}){
   for(const m of medics)m.unit.medicUsedTurn=turn;
   for(const c of live){c._xlwInstanceId ||= crypto.randomUUID();c.originalOwner ||= side;grave.splice(grave.indexOf(c),1);}
   const ancient=live.filter(c=>c.id?.includes('VRT-0060')||c.name==='萬年老骨灰');
+  const ashSummons=ancient.length?live.filter(c=>!ancient.includes(c)):[];
   for(const c of live){
    if(ancient.length&&!ancient.includes(c)){
-    const summoned=await window.xlwSoulSummon(c,own,key+':ash-slot:'+live.indexOf(c));
+    const summoned=await window.xlwSoulSummon(c,own,key+':ash-slot:'+live.indexOf(c),{placementLabel:`萬年老骨灰：召喚 ${ashSummons.indexOf(c)+1}/${ashSummons.length}`});
     if(!summoned&&!['player_front','player_back','enemy_front','enemy_back'].some(z=>(field[z]||[]).some(u=>u?.card?._xlwInstanceId&&u.card._xlwInstanceId===c._xlwInstanceId))&&!grave.some(x=>x===c||x._xlwInstanceId&&x._xlwInstanceId===c._xlwInstanceId))grave.push(c);
     continue;
    }
@@ -56867,9 +56907,15 @@ window.xlwExecuteSoulReturn = async function(targetValue,own,options={}){
     const pool=['player_front','player_back','enemy_front','enemy_back'].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.card&&getUnitAtk(unit,zone,idx)===1&&getUnitStars(unit,zone,idx)===1&&!window.isUnitEffectImmune?.(unit,zone,idx)?[{unit,zone,idx}]:[]));
     if(pool.length){
      const n=await window.xlwChooseFactionAction(own,key+':mengpo:'+live.indexOf(c),'不敢喝孟婆湯的亡靈','可選擇1個攻擊力與星星皆為1的單位變為此卡。',[...pool.map((t,value)=>({text:t.unit.card.name,value,boardTarget:{zone:t.zone,idx:t.idx}})),{text:'不發動',value:'skip'}],{boardOnly:true});
-     const t=pool[n];if(t&&field[t.zone]?.[t.idx]===t.unit&&getUnitAtk(t.unit,t.zone,t.idx)===1&&getUnitStars(t.unit,t.zone,t.idx)===1){
-      // Transform identity stays with the target; never clone the returned physical hand card.
-      const old=t.unit.card;t.unit.card={...structuredClone(c),_xlwInstanceId:old._xlwInstanceId,originalOwner:old.originalOwner||(t.zone.startsWith('player_')?'player':'enemy')};
+     const t=pool[n];if(t&&field[t.zone]?.[t.idx]===t.unit&&getUnitAtk(t.unit,t.zone,t.idx)===1&&getUnitStars(t.unit,t.zone,t.idx)===1&&!window.isUnitEffectImmune?.(t.unit,t.zone,t.idx)){
+      // The returned physical card replaces the target; never leave a second copy in hand.
+      const replacement=window.XLWDuelConsistency.takeKnownCard(own?hand:window.XLW_ENEMY.hand,c);
+      if(replacement){
+       const old=t.unit.card;t.unit.card=replacement;
+       // As with other transformations, the replaced non-token card goes to its owner's grave, not via destruction.
+       if(!old.id?.startsWith('TOKEN'))window.xlwSoulGrave(old.originalOwner?old.originalOwner==='player':t.zone.startsWith('player_')).push(old);
+       logBattle(`【不敢喝孟婆湯的亡靈】將【${old.name}】變為此卡，已從手牌移至場上。`);
+      }
      }
     }
    }

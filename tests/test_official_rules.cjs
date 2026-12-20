@@ -4,7 +4,7 @@ const section=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)))
 const scope={require,__dirname,console};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'test_unit_destruction.cjs'),'utf8').split('let tests = 0;')[0],scope);
 const unit=(id,attack=3)=>({card:{id,name:id,type:'unit',attack,score:1},equipments:[],attacking:true,tapped:false});
-const fresh=()=>{const g=scope.fixture();g.isMultiplayer=false;g.structuredClone=structuredClone;return g;};
+const fresh=()=>{const g=scope.fixture();g.isMultiplayer=false;g.structuredClone=structuredClone;vm.runInContext(section("function xlwIsPeaceGiant(", "async function castSpell(handIndex)"),g);return g;};
 
 test('official tie: only the attacker receives success, from either seat',async()=>{
  for(const side of ['player','enemy']){

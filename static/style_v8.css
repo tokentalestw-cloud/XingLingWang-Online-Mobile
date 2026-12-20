@@ -9288,3 +9288,6 @@ body #phaseDisplayPanelHard #phaseTextHard,
 .xlw-board-only .xlw-direct-prompt-message {font-size:11px!important;}
 .xlw-board-only button {pointer-events:auto!important;}
 .xlw-board-only .xlw-direct-prompt-cancel-btn {position:absolute;top:3px;right:3px;padding:3px 6px;}
+
+/* 還魂入場：卡圖與名稱留在既有提示欄，避免擋住選格。 */
+.xlw-soul-placement-preview { display:block; width:auto; height:clamp(38px,9vh,84px); max-width:100%; object-fit:contain; border-radius:4px; pointer-events:none; }
