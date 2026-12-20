@@ -666,7 +666,7 @@ test("sleep counterpunch targets the defending unit, not another tapped ally", (
   assert.equal(c.window.xlwCanTargetDefenseBuff(spell, "enemy_front", 0), false);
 });
 
-test("immune units do not count as eligible enemy targets for a potion", () => {
+test("only magic-immune units are ineligible enemy targets for a potion", () => {
   const c = fixture();
   c.isUnitEffectImmune = unit => Boolean(unit.immune);
   c.field.enemy_front[0] = unit("magic-immune", {magicImmune: true});
@@ -675,7 +675,7 @@ test("immune units do not count as eligible enemy targets for a potion", () => {
   vm.runInContext(slice("window.xlwCanTargetDefenseBuff =", "async function castSpell(handIndex)"), c);
   const spell = {name: "削弱藥水"};
   assert.equal(c.window.xlwCanTargetDefenseBuff(spell, "enemy_front", 0), false);
-  assert.equal(c.window.xlwCanTargetDefenseBuff(spell, "enemy_front", 1), false);
+  assert.equal(c.window.xlwCanTargetDefenseBuff(spell, "enemy_front", 1), true);
   assert.equal(c.window.xlwCanTargetDefenseBuff(spell, "player_front", 0), true);
 });
 
@@ -934,7 +934,7 @@ test("Crystal Arrow target choices exclude tributes and all applicable protectio
   c.field.enemy_front.splice(0, 5, paid, unit("magic", {magicImmune: true}), unit("effect", {immune: true}),
     unit("indestructible", {indestructible: true}), unit("legal"));
   vm.runInContext(slice("window.xlwCrystalArrowTargets =", "async function castSpell(handIndex)"), c);
-  assert.deepEqual(Array.from(c.window.xlwCrystalArrowTargets({id: "EVL-0055"}), entry => entry.idx), [4]);
+  assert.deepEqual(Array.from(c.window.xlwCrystalArrowTargets({id: "EVL-0055"}), entry => entry.idx), [2, 4]);
 });
 
 test("fairy crossbow cannot attack on entry and only reaches other lanes with a unit directly behind it", () => {
@@ -1695,7 +1695,7 @@ test("A relayed Prajna evolution affects only the opponent and ignores a repeat"
   const old = unit("old");
   old.card.name = "智慧的般若";
   old.card._xlwInstanceId = "old-prajna";
-  const upgrade = {id: "SR-VLG-0049", _xlwInstanceId: "first"};
+  const upgrade = {id: "SR-VLG-0049", _xlwInstanceId: "first", originalOwner: "player"};
   const other = {...upgrade, _xlwInstanceId: "second"};
   c.structuredClone = structuredClone;
   c.field.player_front[1] = own;
@@ -1705,6 +1705,7 @@ test("A relayed Prajna evolution affects only the opponent and ignores a repeat"
   c.exileCard = card => exiled.push(card);
   c.triggerUpgradeBonus = () => {};
   vm.runInContext(slice("function xlwRemoveMirroredExtraCard(", "function renderExtraDecks("), c);
+  vm.runInContext(slice("window.xlwFlipHolderMarkers =", "window.xlwCaptureFactionState ="), c);
   c.receivePrajna = vm.runInContext("(async data => { if (false) {} " +
     slice('} else if (data.action === "hannya_evolve_sync") {', '} else if (data.action === "extra_summon_resolved") {')
       .replace(/^}/, "") + "} })", c);
@@ -1712,7 +1713,7 @@ test("A relayed Prajna evolution affects only the opponent and ignores a repeat"
   await c.receivePrajna(message);
   await c.receivePrajna(message);
   assert.equal(c.field.player_front[1], own);
-  assert.deepEqual(c.field.enemy_front[1].card, upgrade);
+  assert.deepEqual({...c.field.enemy_front[1].card}, {...upgrade, originalOwner: "enemy"});
   assert.deepEqual(c.enemyExtraDeck, [other]);
   assert.deepEqual(exiled, [old.card]);
 });

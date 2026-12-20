@@ -2302,6 +2302,7 @@ async function performPlayerTurnStartDraw() {
   
   if (oppHasAngryPrajna) {
     // 憤怒的般若：我方選擇1張除外
+    window.XLWDuelConsistency?.identify(drawn);
     let exiledCard = null;
     let keepCards = [];
     if (drawn.length === 1) {
@@ -2322,7 +2323,8 @@ async function performPlayerTurnStartDraw() {
       ws.send(JSON.stringify({
         action: "hannya_exile_drawn_card",
         exiledCard: exiledCard,
-        drawnCount: drawn.length
+        drawnCount: drawn.length,
+        ownerCollections: xlwSpellOwnerCollections()
       }));
     }
   } else if (oppHasSmartPrajna) {
@@ -2367,7 +2369,7 @@ async function performPlayerTurnStartDraw() {
           exileCard(unit.card, "enemy");
           extraList.splice(extraList.indexOf(angryCard), 1);
           field[zone][idx] = {
-            card: structuredClone(angryCard),
+            card: {...structuredClone(angryCard), originalOwner: angryCard.originalOwner || "enemy"},
             tapped: false,
             attacking: false,
             target: null,
@@ -3402,7 +3404,7 @@ window.checkForPlayerSummonCounters = async function(summonedCard, zone, idx, is
   const eligibleTrapTarget = (u, z, i) => {
     const original = Number(u?.card?.attack ?? u?.card?.atk);
     return !!u?.card && u.summonedTurn === turn && Number.isFinite(original) && original <= 3 &&
-      !window.isUnitEffectImmune?.(u,z,i) && !isUnitMagicImmune(u,z,i,trap);
+      !isUnitMagicImmune(u,z,i,trap);
   };
   if (trap && window.XLW_enemySummonCountThisTurn >= 2) {
     const targets = [];
@@ -3446,7 +3448,7 @@ window.checkForPlayerSummonCounters = async function(summonedCard, zone, idx, is
     return (z === "enemy_front" || z === "enemy_back") && !!u?.card &&
       Number.isFinite(originalAtk) && originalAtk <= 1 &&
       Number.isFinite(originalScore) && originalScore <= 1 &&
-      !window.isUnitEffectImmune?.(u,z,i) && !isUnitMagicImmune(u,z,i,stone);
+      !isUnitMagicImmune(u,z,i,stone);
   };
   if (stone && window.XLW_playerCannotUseCardIdThisTurn !== stone.id &&
       eligibleStoneTarget(field[zone]?.[idx], zone, idx)) {
@@ -7400,7 +7402,7 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
     if (targetZone.endsWith("front") && field[oppFront] && field[oppFront][targetIdx]) {
       logBattle(`🚜【星兔坦克號-TK1】機甲合體重裝衝撞：向後推擠正前方的【${field[oppFront][targetIdx].card.name}】！`);
       if (typeof xlwPushUnit === "function") {
-        await xlwPushUnit(oppFront, targetIdx, "back", { offBoardAction: "graveyard", sourceName: "星兔坦克號-TK1" });
+        await xlwPushUnit(oppFront, targetIdx, "back", { offBoardAction: "graveyard", sourceName: "星兔坦克號-TK1", unitEffectOwner: isPlayer ? "player" : "enemy" });
       }
     }
   }
@@ -9838,6 +9840,8 @@ window.xlwTransformUnitToGoat = async function(unit, zone, idx, goatCard, isPlay
   }
   transformedCard.type = "unit";
   transformedCard.creator = byPlayer ? "player" : "enemy";
+  transformedCard.originalOwner ||= transformedCard.creator;
+  old.card.originalOwner ||= targetOwner;
 
   // Preserve placement and declared attacks; the replaced card's modifiers leave with it.
   const placement = Object.fromEntries(["tapped", "attacking", "attackTapped", "target", "secondTarget",
@@ -10001,7 +10005,7 @@ window.xlwInitiateGoatPolymorphFromHand = async function(card, handIdx) {
   for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
     (field[z] || []).forEach((u, i) => {
       if (u && !tributes.some(choice => choice.unit === u) && (z.startsWith("player_") ||
-          (!window.isUnitEffectImmune(u, z, i) && !window.isUnitMagicImmune(u, z, i, card)))) {
+          !window.isUnitMagicImmune(u, z, i, card))) {
         allFieldUnits.push({ zone: z, idx: i, name: u.card.name, isPlayer: z.startsWith("player_"), unit: u });
       }
     });
@@ -10017,8 +10021,7 @@ window.xlwInitiateGoatPolymorphFromHand = async function(card, handIdx) {
 
   const target = allFieldUnits[pick];
   const validTarget = () => target && field[target.zone]?.[target.idx] === target.unit &&
-    (target.isPlayer || (!window.isUnitEffectImmune(target.unit, target.zone, target.idx) &&
-       !window.isUnitMagicImmune(target.unit, target.zone, target.idx, card)));
+    (target.isPlayer || !window.isUnitMagicImmune(target.unit, target.zone, target.idx, card));
   if ((target && !validTarget()) || !hand.includes(card) || tributes.some(({zone, idx, unit}) =>
       field[zone]?.[idx] !== unit || window.xlwIsUnitUnsacrificable?.(unit, zone, idx))) return false;
   for (const {zone, idx, unit} of tributes) {
@@ -10299,7 +10302,7 @@ window.xlwTriggerElectrify = async function(isPlayer=true,sourceUnit=null,path=n
       }
       if(effect.value==="nilo"){
         const move=await choose(":nilo","妮洛可通電","選擇移動轉正、向後推擠或不發動。",[{text:"移動並轉正",value:"move"},{text:"向後推擠",value:"push"},{text:"不發動",value:"skip"}],{actionChoices:true});
-        if(move==="push")await xlwPushUnit((local?"enemy_":"player_")+"front",idx,"back",{offBoardAction:"exile",sourceName:card.name});
+        if(move==="push")await xlwPushUnit((local?"enemy_":"player_")+"front",idx,"back",{offBoardAction:"exile",sourceName:card.name,unitEffectOwner:local?"player":"enemy"});
         if(move==="move"){
           const rows=local?["player_front","player_back"]:["enemy_front","enemy_back"];
           const slots=rows.flatMap(row=>(field[row]||[]).flatMap((u,i)=>u?[]:[{zone:row,idx:i}]));
@@ -10885,7 +10888,7 @@ window.xlwCheckSisterRevealPush = async function(isPlayerRevealer = true) {
         const oppUnit = field[oppSide + "front"]?.[col];
         if (oppUnit) {
           logBattle(`🥋💥【西門紅城派師姐】展藝推擠：正前方【${oppUnit.card.name}】被強力向後推擠！`);
-          await xlwPushUnit(oppSide + "front", col, "back", { offBoardAction: "graveyard", sourceName: "西門紅城派師姐" });
+          await xlwPushUnit(oppSide + "front", col, "back", { offBoardAction: "graveyard", sourceName: "西門紅城派師姐", unitEffectOwner: isPlayerRevealer ? "player" : "enemy" });
           if (typeof render === "function") render();
         }
       }
@@ -11114,7 +11117,7 @@ window.xlwCheckElectricFanPush = async function(unit, zone, idx, isPlayer) {
   if (!target || (targetZone.startsWith(other + "_") && window.isUnitEffectImmune(target, targetZone, idx))) return false;
   if (isPlayer && !await showXLWConfirm(unit.card.name, `是否向後推擠【${target.card.name}】？`)) return false;
   if (field[targetZone][idx] !== target) return false;
-  return xlwPushUnit(targetZone, idx, "back", { offBoardAction: "hand", sourceName: unit.card.name });
+  return xlwPushUnit(targetZone, idx, "back", { offBoardAction: "hand", sourceName: unit.card.name, unitEffectOwner: side });
 };
 
 // 7. C-VLG-0063 笑面鬼武士: 被獻祭時使本回合佈陣階段仍可進攻
@@ -11397,7 +11400,7 @@ window.xlwPushSeaMonkWave = async function(isPlayer,isCurrent=()=>true){
   try{
     for(const target of targets){
       if(!current())return false;
-      if(field[zone]?.[target.idx]===target.unit)await xlwPushUnit(zone,target.idx,'back',{offBoardAction:'graveyard',sourceName:'海坊主'});
+      if(field[zone]?.[target.idx]===target.unit)await xlwPushUnit(zone,target.idx,'back',{offBoardAction:'graveyard',sourceName:'海坊主',unitEffectOwner:isPlayer?'player':'enemy'});
     }
     if(!current())return false;
     logBattle('【海坊主】敵方前排向後推擠，破圖單位進入墓地。');
@@ -12981,7 +12984,7 @@ window.xlwResolveFairyFreyaPush = async function(zone, idx, summonIsPlayer) {
   )) return false;
   if (field[zone][idx] !== target || !sources().length ||
       window.isUnitEffectImmune(target, zone, idx)) return false;
-  const moved = await xlwPushUnit(zone, idx, "back", {offBoardAction: "hand", sourceName: "妖精女祭司芙蕾雅"});
+  const moved = await xlwPushUnit(zone, idx, "back", {offBoardAction: "hand", sourceName: "妖精女祭司芙蕾雅", unitEffectOwner: summonIsPlayer ? "enemy" : "player"});
   if (moved) logBattle("🧚‍♀️🌊【妖精女祭司芙蕾雅】使敵方前排登場單位向後推擠。");
   return moved;
 };
@@ -13336,7 +13339,7 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
       if (doShock) {
         if (isPlayer) playerEnergy -= 3; else window.XLW_ENEMY.energy -= 3;
         logBattle("🎭💨【面具蒸汽戰士】蒸汽噴射推擠正前方單位！");
-        await xlwPushUnit(oppSide + "front", idx, "back", { offBoardAction: "graveyard", sourceName: "面具蒸汽戰士" });
+        await xlwPushUnit(oppSide + "front", idx, "back", { offBoardAction: "graveyard", sourceName: "面具蒸汽戰士", unitEffectOwner: isPlayer ? "player" : "enemy" });
         if (typeof render === "function") render();
       }
     }
@@ -14243,7 +14246,7 @@ window.xlwResolveVillageArtEnd = async function(isPlayer=true) {
       const targetZone=source.zone.endsWith('back')&&field[side+'front']?.[source.idx]?side+'front':field[opp+'front']?.[source.idx]?opp+'front':opp+'back';
       const target=field[targetZone]?.[source.idx];
       if(!target)continue;
-      const moved=await xlwPushUnit(targetZone,source.idx,'back',{offBoardAction:'hand',sourceName:'掃把精'});
+      const moved=await xlwPushUnit(targetZone,source.idx,'back',{offBoardAction:'hand',sourceName:'掃把精',unitEffectOwner:isPlayer?'player':'enemy'});
       if(!current())return;
       if(moved)xlwLogSharedCardEffect('掃把精',`將【${target.card.name}】向後推擠，破圖單位回手。`,isPlayer);
     }
@@ -14949,13 +14952,13 @@ window.xlwCanTargetDefenseBuff = function(card, zone, idx) {
     return own && ["enemy_front", "enemy_back"].some(row =>
       field[row].some(attack => attack?.attacking && attack.target?.zone === zone && attack.target.idx === idx));
   }
-  return own || (!isUnitEffectImmune(unit, zone, idx) && !isUnitMagicImmune(unit, zone, idx, card));
+  return own || !isUnitMagicImmune(unit, zone, idx, card);
 };
 
 window.xlwCrystalArrowTargets = function(card) {
   return ["enemy_front", "enemy_back"].flatMap(zone => field[zone].flatMap((unit, idx) =>
     unit?.card && getCardTributeCost(unit.card) === 0 && !isUnitIndestructible(unit, zone, idx) &&
-      !window.isUnitMagicImmune(unit, zone, idx, card) && !window.isUnitEffectImmune(unit, zone, idx) ?
+      !window.isUnitMagicImmune(unit, zone, idx, card) ?
       [{unit, zone, idx}] : []));
 };
 
@@ -15032,7 +15035,7 @@ window.xlwApplyAccidentProperty = async function(spell){
   if(pending.has(spell))return false;
   const token={};pending.set(spell,token);
   const current=()=>pending.get(spell)===token;
-  const legal=(unit,zone,idx)=>unit?.card&&!window.isUnitEffectImmune(unit,zone,idx)&&!window.isUnitMagicImmune(unit,zone,idx,spell);
+  const legal=(unit,zone,idx)=>unit?.card&&!window.isUnitMagicImmune(unit,zone,idx,spell);
   try{
     const targets=['enemy_front','enemy_back'].flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>legal(unit,zone,idx)?[{unit,zone,idx}]:[]));
     if(!targets.length)return false;
@@ -15082,7 +15085,7 @@ async function xlwResolveEvilRitual(isPlayer=true) {
     return [{zone,idx,unit,instance:unit.card._xlwInstanceId}];
   }));
   const live=t=>{const unit=t&&field[t.zone]?.[t.idx];return unit?.card?._xlwInstanceId===t?.instance?unit:null;};
-  const enemyLegal=t=>{const u=live(t);return u&&!window.isUnitEffectImmune(u,t.zone,t.idx)&&!isUnitMagicImmune(u,t.zone,t.idx);};
+  const enemyLegal=t=>{const u=live(t);return u&&!isUnitMagicImmune(u,t.zone,t.idx);};
   const same=(a,b)=>Number(getUnitStars(a.unit,a.zone,a.idx))===Number(getUnitStars(b.unit,b.zone,b.idx));
   const ownTargets=units(own).filter(a=>units(opponent).some(b=>enemyLegal(b)&&same(a,b)));
   if(!ownTargets.length)return false;
@@ -15204,7 +15207,7 @@ async function castSpell(handIndex) {
   if ((card.id?.includes("NMG-0012") || card.name === "山羊術") &&
       (window.xlwIsGoatBlocked(true) || !["player_front", "player_back", "enemy_front", "enemy_back"].some(zone =>
         field[zone].some((unit, idx) => unit?.card && (zone.startsWith("player_") ||
-          (!isUnitEffectImmune(unit, zone, idx) && !isUnitMagicImmune(unit, zone, idx, card))))))) {
+          !isUnitMagicImmune(unit, zone, idx, card)))))) {
     if (window.xlwIsGoatBlocked(true)) setStatus("受到山羊勇者限制，不能使用山羊術。");
     else await finishWithoutTarget();
     return;
@@ -15378,7 +15381,7 @@ async function castSpell(handIndex) {
           logBattle(`💸【碳稅】對手棄掉了 1 張手牌【${dumped.name || "手牌"}】支付碳稅！`);
         } else {
           for (const oz of ["enemy_front", "enemy_back"]) {
-            const idx = (field[oz] || []).findIndex(u => u && !window.isUnitEffectImmune(u, oz));
+            const idx = (field[oz] || []).findIndex((u,i) => u && !window.isUnitMagicImmune(u, oz, i, spellCard));
             if (idx >= 0) {
               await destroyUnit(oz, idx, "enemy", false);
               break;
@@ -15443,7 +15446,7 @@ async function castSpell(handIndex) {
             }
           }
           for (const oz of ["enemy_front", "enemy_back"]) {
-            const eIdx = (field[oz] || []).findIndex(u => u && !window.isUnitEffectImmune(u, oz));
+            const eIdx = (field[oz] || []).findIndex((u,i) => u && !window.isUnitMagicImmune(u, oz, i, spellCard));
             if (eIdx >= 0) {
               await destroyUnit(oz, eIdx, "enemy", false);
               break;
@@ -15918,8 +15921,7 @@ async function castSpell(handIndex) {
   } else if (card.id === "R-EVL-0037") {
     const legal = (unit, zone, idx) => zone === "enemy_front" &&
       !window.XLW_isShieldUnit(unit, zone, idx) && !window.isUnitMagicImmune(unit, zone, idx, card);
-    if (!field.enemy_front.some((unit, idx) => unit?.card && legal(unit, "enemy_front", idx) &&
-        !window.isUnitEffectImmune(unit, "enemy_front", idx))) {
+    if (!field.enemy_front.some((unit, idx) => unit?.card && legal(unit, "enemy_front", idx))) {
       await finishWithoutTarget();
       return;
     }
@@ -16328,7 +16330,7 @@ async function castSpell(handIndex) {
   } else if (card.id === "R-VRT-0067" || card.name?.includes("精釀啤酒")) {
     const oppUnits = [];
     for (const z of ["enemy_front", "enemy_back"]) {
-      (field[z] || []).forEach((u, i) => { if (u && !window.isUnitEffectImmune(u, z, i) && !window.isUnitMagicImmune(u, z, i)) oppUnits.push({ unit: u, zone: z, idx: i, name: u.card.name }); });
+      (field[z] || []).forEach((u, i) => { if (u && !window.isUnitMagicImmune(u, z, i)) oppUnits.push({ unit: u, zone: z, idx: i, name: u.card.name }); });
     }
     if (oppUnits.length === 0) {
       setStatus("敵方場上沒有可指定的單位！");
@@ -16362,7 +16364,7 @@ async function castSpell(handIndex) {
     for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
         if (!u || !window.isVirtualUnit(u)) return;
-        if (z.startsWith("enemy_") && (window.isUnitEffectImmune(u, z, i) || window.isUnitMagicImmune(u, z, i))) return;
+        if (z.startsWith("enemy_") && window.isUnitMagicImmune(u, z, i)) return;
         virtUnits.push({ unit: u, zone: z, idx: i, name: u.card.name });
       });
     }
@@ -16398,7 +16400,7 @@ async function castSpell(handIndex) {
   } else if (card.id === "R-FMS-0038" || card.name?.includes("奇妙的配方")) {
     const allUnits = [];
     for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
-      (field[z] || []).forEach((u, i) => { if (u && !window.isUnitEffectImmune(u, z, i)) allUnits.push({ unit: u, zone: z, idx: i, name: u.card.name }); });
+      (field[z] || []).forEach((u, i) => { if (u && (z.startsWith("player_") || !window.isUnitMagicImmune(u, z, i, card))) allUnits.push({ unit: u, zone: z, idx: i, name: u.card.name }); });
     }
     if (allUnits.length === 0) {
       setStatus("場上沒有單位可供指定！");
@@ -16477,7 +16479,7 @@ async function castSpell(handIndex) {
     const oppGoats = [];
     for (const z of ["enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && window.xlwIsGoatUnit(u, z, i) && !window.isUnitEffectImmune(u, z, i)) {
+        if (u && window.xlwIsGoatUnit(u, z, i) && !window.isUnitMagicImmune(u, z, i, card)) {
           oppGoats.push({ zone: z, idx: i, name: u.card.name });
         }
       });
@@ -16526,7 +16528,7 @@ async function castSpell(handIndex) {
     const allFieldUnits = [];
     for (const z of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && !window.isUnitEffectImmune(u, z, i) && !window.isUnitMagicImmune(u, z, i, card)) {
+        if (u && !window.isUnitMagicImmune(u, z, i, card)) {
           allFieldUnits.push({ zone: z, idx: i, name: u.card.name, isPlayer: z.startsWith("player_"), unit: u });
         }
       });
@@ -16543,7 +16545,6 @@ async function castSpell(handIndex) {
       const pick = await showXLWChoiceModal("【魔王山羊術】選擇變形目標", "請選擇要變為【魔王山羊術】(5攻3星) 的單位：", choices, {boardOnly: true});
       const target = pick == null ? null : allFieldUnits[pick];
       if (target && field[target.zone]?.[target.idx] === target.unit &&
-          !window.isUnitEffectImmune(target.unit, target.zone, target.idx) &&
           !window.isUnitMagicImmune(target.unit, target.zone, target.idx, spellCard)) {
         const demonGoatUnit = structuredClone(spellCard);
         demonGoatUnit.type = "unit";
@@ -16616,7 +16617,7 @@ async function castSpell(handIndex) {
     const oppUnits = [];
     for (const z of ["enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && !window.isUnitEffectImmune(u, z, i) && !window.isUnitMagicImmune(u, z, i)) {
+        if (u && !window.isUnitMagicImmune(u, z, i)) {
           oppUnits.push({ zone: z, idx: i, name: u.card.name, unit: u });
         }
       });
@@ -17081,7 +17082,7 @@ async function castSpell(handIndex) {
     const oppMechs = [];
     for (const z of ["enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
-        if (u && window.xlwIsUnitMech(u, z, i) && !window.isUnitEffectImmune(u, z, i)) oppMechs.push({ zone: z, idx: i, name: u.card.name });
+        if (u && window.xlwIsUnitMech(u, z, i) && !window.isUnitMagicImmune(u, z, i, card)) oppMechs.push({ zone: z, idx: i, name: u.card.name });
       });
     }
     if (myMechs.length === 0 || oppMechs.length === 0) {
@@ -18177,7 +18178,7 @@ async function castSpell(handIndex) {
         if (u && u.card) {
           const cost = getCardTributeCost(u.card);
           if (cost === 0 || tavernActive) {
-            if (!isUnitMagicImmune(u, z, i) && !isUnitEffectImmune(u, z, i)) {
+            if (!isUnitMagicImmune(u, z, i)) {
               eligibleUnits.push({ zone: z, idx: i });
             }
           }
@@ -18214,7 +18215,7 @@ async function castSpell(handIndex) {
     for (const z of ["enemy_front", "enemy_back"]) {
       field[z].forEach((u, idx) => {
         if (u && u.card) {
-          if (!isUnitMagicImmune(u, z, idx) && !isUnitEffectImmune(u, z, idx)) {
+          if (!isUnitMagicImmune(u, z, idx)) {
             enemyUnits.push({ zone: z, idx });
           }
         }
@@ -18273,7 +18274,7 @@ async function castSpell(handIndex) {
     });
     const enemyUnits = [];
     ["enemy_front", "enemy_back"].forEach(z => {
-      field[z]?.forEach((u, i) => { if (u && u.card && !window.isUnitEffectImmune(u, z, i) && !isUnitMagicImmune(u,z,i)) enemyUnits.push({ zone: z, idx: i, unit: u }); });
+      field[z]?.forEach((u, i) => { if (u && u.card && !isUnitMagicImmune(u,z,i)) enemyUnits.push({ zone: z, idx: i, unit: u }); });
     });
     const canMatch = myUnits.some(m => {
       const ms = getUnitStars(m.unit, m.zone, m.idx);
@@ -18931,7 +18932,7 @@ async function castSpell(handIndex) {
         if (u && u.card) {
           const cost = getCardTributeCost(u.card);
           if (cost === 0 || tavernActive) {
-            if (!isUnitMagicImmune(u, z, i) && !isUnitEffectImmune(u, z, i)) {
+            if (!isUnitMagicImmune(u, z, i)) {
               eligibleUnits.push({ zone: z, idx: i, name: u.card.name });
             }
           }
@@ -18992,7 +18993,7 @@ async function castSpell(handIndex) {
     for (const z of ["enemy_front", "enemy_back"]) {
       field[z].forEach((u, idx) => {
         if (u && u.card) {
-          if (!isUnitMagicImmune(u, z, idx) && !isUnitEffectImmune(u, z, idx)) {
+          if (!isUnitMagicImmune(u, z, idx)) {
             enemyUnits.push({ zone: z, idx, name: u.card.name });
           }
         }
@@ -19175,9 +19176,7 @@ async function castSpell(handIndex) {
     for (let i = 0; i < 5; i++) {
       const u = field.enemy_front[i];
       if (u) {
-        if (isUnitEffectImmune(u)) {
-          logBattle(`✨ ${u.card.name} 具有效果抗性，免於被大雷擊破壞！`);
-        } else if (isUnitMagicImmune(u)) {
+        if (isUnitMagicImmune(u, "enemy_front", i, card)) {
           logBattle(`✨ ${u.card.name} 具有魔法抗性，免於被大雷擊破壞！`);
         } else {
           promises.push(destroyUnit("enemy_front", i, "enemy", false));
@@ -19294,7 +19293,7 @@ async function castSpell(handIndex) {
     let hasAnyUnit = false;
     for (const zone of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
       if (field[zone].some((unit, idx) => unit?.card && (zone.startsWith("player_") ||
-          (!isUnitEffectImmune(unit, zone, idx) && !isUnitMagicImmune(unit, zone, idx, card))))) hasAnyUnit = true;
+          !isUnitMagicImmune(unit, zone, idx, card)))) hasAnyUnit = true;
     }
     if (hasAnyUnit) {
       window.XLW_goatSpellActive = true;
@@ -20492,6 +20491,7 @@ async function castSpell(handIndex) {
       const oppHasAngry = ["enemy_front", "enemy_back"].some(z => field[z].some((u, i) => u && u.card && u.card.name?.includes("憤怒的般若") && !window.isUnitSilenced(u, z, i)));
       if (oppHasAngry && deck.length >= 2) {
         const drawnCards = [deck.pop(), deck.pop()];
+        window.XLWDuelConsistency?.identify(drawnCards);
         const choices = drawnCards.map((c, idx) => ({ text: `${c.name} (${c.type === "unit" ? "單位" : "魔法"})`, value: idx }));
         const chosenIdxVal = await showXLWChoiceModal("憤怒的般若：選擇除外的卡牌", "對手場上有【憤怒的般若】，請選擇一張抽到的卡牌進行除外：", choices);
         const chosenIdx = (chosenIdxVal !== null && chosenIdxVal !== undefined) ? parseInt(chosenIdxVal, 10) : 0;
@@ -20504,7 +20504,8 @@ async function castSpell(handIndex) {
           ws.send(JSON.stringify({
             action: "hannya_exile_drawn_card",
             exiledCard: exiled,
-            drawnCount: 2
+            drawnCount: 2,
+            ownerCollections: xlwSpellOwnerCollections()
           }));
         }
         render();
@@ -20988,6 +20989,14 @@ async function xlwPushUnit(startZone, startIdx, direction, options = {}) {
   const offBoardAction = options.offBoardAction || "graveyard";
   const sourceName = options.sourceName || "推擠效果";
   const side = startZone.startsWith("player_") ? "player" : "enemy";
+  // Unit-effect resistance is source-sensitive; friendly pushes and spell pushes are unchanged.
+  const immuneToPush = (unit, zone, idx) =>
+    Boolean(options.unitEffectOwner && !zone.startsWith(options.unitEffectOwner + "_") &&
+      window.isUnitEffectImmune?.(unit, zone, idx));
+  if (immuneToPush(movingUnit, startZone, startIdx)) {
+    logBattle(`🛡️ 【${movingUnit.card.name}】具有敵方效果抗性，無法被【${sourceName}】推擠！`);
+    return false;
+  }
 
   if (typeof xlwIsUnitUnmovable === "function" && xlwIsUnitUnmovable(movingUnit, startZone, startIdx)) {
     logBattle(`🛡️ 【${movingUnit.card.name}】完全不能被移動！`);
@@ -21052,6 +21061,10 @@ async function xlwPushUnit(startZone, startIdx, direction, options = {}) {
     if (!occupant) {
       emptySlotReached = target;
       break;
+    }
+    if (immuneToPush(occupant, target.zone, target.idx)) {
+      logBattle(`🛡️ 【${occupant.card.name}】具有敵方效果抗性，阻擋了【${sourceName}】的推擠！`);
+      return false;
     }
     // 檢查目標格子的單位是否處於禁錮狀態
     const confined = isUnitConfined(target.zone, target.idx);
@@ -22172,13 +22185,13 @@ async function executeTributeEffects(selectedTributes) {
                 const dirChoices = [{ text: "向左推擠", value: -1 }, { text: "向右推擠", value: 1 }];
                 const chosenDir = await showXLWChoiceModal("製風龜龜 推擠方向", "請選擇推擠的方向：", dirChoices);
                 if (chosenDir !== null && chosenDir !== undefined) {
-                  await xlwPushUnit(oppFrontZone, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "製風龜龜" });
+                  await xlwPushUnit(oppFrontZone, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "製風龜龜", unitEffectOwner: isPlayer ? "player" : "enemy" });
                 }
               }
             } else {
               const item = oppUnits[Math.floor(Math.random() * oppUnits.length)];
               const pushDir = Math.random() < 0.5 ? -1 : 1;
-              await xlwPushUnit(oppFrontZone, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "製風龜龜" });
+              await xlwPushUnit(oppFrontZone, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "製風龜龜", unitEffectOwner: isPlayer ? "player" : "enemy" });
             }
           }
         }
@@ -22191,7 +22204,7 @@ async function executeTributeEffects(selectedTributes) {
           logBattle(`✨ 魔神仔 效果：推擠對手後排所有單位向前排！`);
           for (let i = 0; i < 5; i++) {
             if (field[oppBackZone][i]) {
-              await xlwPushUnit(oppBackZone, i, "front", { offBoardAction: "graveyard", sourceName: "魔神仔" });
+              await xlwPushUnit(oppBackZone, i, "front", { offBoardAction: "graveyard", sourceName: "魔神仔", unitEffectOwner: isPlayer ? "player" : "enemy" });
             }
           }
         }
@@ -25404,9 +25417,9 @@ async function performSummonToSlot(zone, idx) {
         const oppFront = isPlayer ? "enemy_front" : "player_front";
         const oppBack = isPlayer ? "enemy_back" : "player_back";
         if (field[oppFront][idx]) {
-          await xlwPushUnit(oppFront, idx, "back", { offBoardAction: "hand", sourceName: "西南季風" });
+          await xlwPushUnit(oppFront, idx, "back", { offBoardAction: "hand", sourceName: "西南季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
         } else if (field[oppBack][idx]) {
-          await xlwPushUnit(oppBack, idx, "back", { offBoardAction: "hand", sourceName: "西南季風" });
+          await xlwPushUnit(oppBack, idx, "back", { offBoardAction: "hand", sourceName: "西南季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
         }
       }
 
@@ -25427,14 +25440,14 @@ async function performSummonToSlot(zone, idx) {
               const dirChoices = [{ text: "向左推擠", value: -1 }, { text: "向右推擠", value: 1 }];
               const chosenDir = await showXLWChoiceModal("東北季風 推擠方向", "請選擇推擠方向：", dirChoices);
               if (chosenDir !== null && chosenDir !== undefined) {
-                await xlwPushUnit(oppFront, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "東北季風" });
+                await xlwPushUnit(oppFront, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "東北季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
               }
             }
           } else {
             // AI northeast push
             const item = oppUnits[Math.floor(Math.random() * oppUnits.length)];
             const pushDir = Math.random() < 0.5 ? -1 : 1;
-            await xlwPushUnit(oppFront, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "東北季風" });
+            await xlwPushUnit(oppFront, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "東北季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
           }
         }
       }
@@ -28400,7 +28413,7 @@ window.xlwResolveSavageAttack = async function(unit, zone, idx, options = {}) {
     const firstOppZone = field[other+'front'][idx] ? other+'front' : (field[other+'back'][idx] ? other+'back' : null);
     if (firstOppZone) {
       changed = await xlwPushUnit(firstOppZone, idx, "back", {
-        offBoardAction: "hand", sourceName: unit.card.name
+        offBoardAction: "hand", sourceName: unit.card.name, unitEffectOwner: own ? "player" : "enemy"
       }) || changed;
     }
   }
@@ -33878,9 +33891,9 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
     const oppFront = isPlayer ? "enemy_front" : "player_front";
     const oppBack = isPlayer ? "enemy_back" : "player_back";
     if (field[oppFront][destIdx]) {
-      await xlwPushUnit(oppFront, destIdx, "back", { offBoardAction: "hand", sourceName: "西南季風" });
+      await xlwPushUnit(oppFront, destIdx, "back", { offBoardAction: "hand", sourceName: "西南季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
     } else if (field[oppBack][destIdx]) {
-      await xlwPushUnit(oppBack, destIdx, "back", { offBoardAction: "hand", sourceName: "西南季風" });
+      await xlwPushUnit(oppBack, destIdx, "back", { offBoardAction: "hand", sourceName: "西南季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
     }
   }
   // SR-FMS-0020 東北季風
@@ -33899,13 +33912,13 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
           const dirChoices = [{ text: "向左推擠", value: -1 }, { text: "向右推擠", value: 1 }];
           const chosenDir = await showXLWChoiceModal("東北季風 推擠方向", "請選擇推擠方向：", dirChoices);
           if (chosenDir !== null && chosenDir !== undefined) {
-            await xlwPushUnit(oppFront, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "東北季風" });
+            await xlwPushUnit(oppFront, item.idx, chosenDir, { offBoardAction: "graveyard", sourceName: "東北季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
           }
         }
       } else {
         const item = oppUnits[Math.floor(Math.random() * oppUnits.length)];
         const pushDir = Math.random() < 0.5 ? -1 : 1;
-        await xlwPushUnit(oppFront, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "東北季風" });
+        await xlwPushUnit(oppFront, item.idx, pushDir, { offBoardAction: "graveyard", sourceName: "東北季風", unitEffectOwner: isPlayer ? "player" : "enemy" });
       }
     }
   }
@@ -37006,6 +37019,10 @@ async function runNeutralEndPhaseEffects(isPlayerSide) {
 
         const targetUnit = field[targetZone]?.[targetIdx];
         if (targetUnit) {
+          if (targetZone.startsWith(oppSidePrefix) && window.isUnitEffectImmune?.(targetUnit, targetZone, targetIdx)) {
+            logBattle(`🛡️ 【${targetUnit.card.name}】具有敵方效果抗性，無法被【河神】推擠！`);
+            continue;
+          }
           if (typeof xlwIsUnitUnmovable === "function" && xlwIsUnitUnmovable(targetUnit, targetZone, targetIdx)) {
             logBattle(`🛡️ 【${targetUnit.card.name}】完全不能被移動，無法被【河神】推擠！`);
             continue;
@@ -37036,8 +37053,8 @@ async function runNeutralEndPhaseEffects(isPlayerSide) {
             }
           }
 
-          if (pushDir) {
-            await xlwPushUnit(targetZone, targetIdx, pushDir, { offBoardAction: "graveyard", sourceName: "河神" });
+          if (pushDir && field[targetZone]?.[targetIdx] === targetUnit && field[rZone]?.[i] === rUnit) {
+            await xlwPushUnit(targetZone, targetIdx, pushDir, { offBoardAction: "graveyard", sourceName: "河神", unitEffectOwner: isPlayerSide ? "player" : "enemy" });
           }
         }
       }
@@ -37317,7 +37334,7 @@ async function expertSpells(afterSummon) {
     if(i>=0&&!window.xlwIsGoatBlocked(false)){
       const targets=[];
       for(const z of ['player_front','player_back'])field[z].forEach((u,j)=>{
-        if(!u||u.isTransformedToGoat||isUnitMagicImmune(u,z,j,ai.hand[i])||window.isUnitEffectImmune?.(u,z,j))return;
+        if(!u||u.isTransformedToGoat||isUnitMagicImmune(u,z,j,ai.hand[i]))return;
         const pts=getUnitStars(u,z,j);
         const key=XLWExpert.engine(ai.expert,u.card)&&!window.isUnitSilenced(u,z,j);
         const stop=expertState().stopCall&&pts>1;
@@ -37518,7 +37535,7 @@ async function aiPlayMagicCardsSummonPhase() {
       await aiCastSpell(spellCard, async () => {
         logBattle(`✨ 對手 AI 從手牌發動了【大雷擊】！使我方前排所有單位被破壞！`);
         for (let i = 0; i < 5; i++) {
-          if (field.player_front[i]) {
+          if (field.player_front[i] && !isUnitMagicImmune(field.player_front[i], "player_front", i, spellCard)) {
             await destroyUnit("player_front", i, "player", false);
           }
         }
@@ -37749,7 +37766,7 @@ async function aiPlayMagicCardsSummonPhase() {
         if (u && u.card) {
           const cost = getCardTributeCost(u.card);
           if (cost === 0 || tavernActive) {
-            if (!isUnitMagicImmune(u, z, i) && !isUnitEffectImmune(u, z, i)) {
+            if (!isUnitMagicImmune(u, z, i)) {
               eligiblePlayerUnits.push({ zone: z, idx: i, unit: u });
             }
           }
@@ -37800,7 +37817,7 @@ async function aiPlayMagicCardsSummonPhase() {
     for (const z of ["player_front", "player_back"]) {
       field[z].forEach((u, i) => {
         if (u && u.card) {
-          if (!isUnitMagicImmune(u, z, i) && !isUnitEffectImmune(u, z, i)) {
+          if (!isUnitMagicImmune(u, z, i)) {
             eligiblePlayerUnits.push({ zone: z, idx: i, unit: u });
           }
         }
@@ -37976,7 +37993,7 @@ async function aiPlayMagicCardsSummonPhase() {
     });
     const playerUnits = [];
     ["player_front", "player_back"].forEach(z => {
-      field[z]?.forEach((u, i) => { if (u && u.card && !window.isUnitEffectImmune(u, z, i)) playerUnits.push({ zone: z, idx: i, unit: u }); });
+      field[z]?.forEach((u, i) => { if (u && u.card && !isUnitMagicImmune(u, z, i)) playerUnits.push({ zone: z, idx: i, unit: u }); });
     });
     let bestAi = null;
     let bestPlayer = null;
@@ -38208,7 +38225,7 @@ async function aiPlayMagicCardsDefensePhase(lane, defender, defZone, defIdx, att
   
   // (3) 山羊術：若玩家單位極強（攻擊力 >= 4），將其變為 3 攻 1 星的中立山羊
   const goatIdx = hand.findIndex(c => c && (c.id === "SSR-NMG-0012" || c.name?.includes("山羊術")));
-  if (goatIdx >= 0 && attacker && !isUnitMagicImmune(attacker, attZone, lane) && !window.xlwIsGoatBlocked(false)) {
+  if (goatIdx >= 0 && attacker && !isUnitMagicImmune(attacker, attZone, lane, hand[goatIdx]) && !window.xlwIsGoatBlocked(false)) {
     const attAtk = getUnitAtk(attacker, attZone, lane);
     if (attAtk >= 4 && (!conserve||gap>=0||getUnitStars(attacker,attZone,lane)>=4)) {
       const spellCard = hand.splice(goatIdx, 1)[0];
@@ -38717,7 +38734,7 @@ async function runEnemyTurn() {
                 exileCard(unit.card, "player");
                 playerExtraDeck.splice(playerExtraDeck.indexOf(angryCard), 1);
                 field[zone][idx] = {
-                  card: structuredClone(angryCard),
+                  card: {...structuredClone(angryCard), originalOwner: angryCard.originalOwner || "player"},
                   tapped: false,
                   attacking: false,
                   target: null,
@@ -43302,10 +43319,6 @@ function renderField() {
 
           if (window.XLW_beerSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被施加魔法！");
                 return;
@@ -43337,10 +43350,6 @@ function renderField() {
 
           if (window.XLW_muscleSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被施加魔法！");
                 return;
@@ -43400,10 +43409,6 @@ function renderField() {
 
           if (window.XLW_restoreSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被施加魔法！");
                 return;
@@ -43534,10 +43539,6 @@ function renderField() {
 
           if (window.XLW_confiningSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果或魔法目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被魔法指定！");
                 return;
@@ -43559,10 +43560,6 @@ function renderField() {
 
           if (window.XLW_lightningSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被雷擊指定！");
                 return;
@@ -43587,11 +43584,7 @@ function renderField() {
 
           if (window.XLW_goatSpellActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
-              if (isUnitMagicImmune(obj, zone, idx)) {
+              if (isUnitMagicImmune(obj, zone, idx, window.XLW_goatSpellCard)) {
                 if (obj.card && (obj.card.id === "R-ORC-0029" || obj.card.name?.includes("符咒獸人"))) {
                   setStatus("【符咒獸人】不會被對手的魔法卡指定，無法被變為山羊！");
                 } else {
@@ -43624,10 +43617,6 @@ function renderField() {
 
           if (window.XLW_resistIronFistActive) {
             if (zone.startsWith("enemy_")) {
-              if (isUnitEffectImmune(obj, zone, idx)) {
-                setStatus(`${obj.card.name} 具有效果免疫保護，無法被選為效果目標！`);
-                return;
-              }
               if (isUnitMagicImmune(obj, zone, idx)) {
                 setStatus("該單位具有魔法免疫，無法被施加效果！");
                 return;
@@ -48949,10 +48938,10 @@ function setupWebSocketEvents() {
     } else if (data.action === "mulligan_confirm") {
       opponent_mulligan_done = true;
       if (Array.isArray(data.hand)) {
-        window.XLW_ENEMY.hand = data.hand;
+        window.XLW_ENEMY.hand = window.xlwFlipHolderMarkers(data.hand);
       }
       if (Array.isArray(data.deck)) {
-        window.XLW_ENEMY.deck = data.deck;
+        window.XLW_ENEMY.deck = window.xlwFlipHolderMarkers(data.deck);
       }
       logBattle("對手已確認起手換牌，等待我方確認。");
       await checkMulliganCompletion();
@@ -49237,7 +49226,7 @@ function setupWebSocketEvents() {
       if (obj?.card && goatSpellCard?.id &&
           !(obj.goatPolymorphed && obj.card.id === goatSpellCard.id && obj.card.creator === "enemy")) {
         await window.xlwTransformUnitToGoat(obj, zone, idx, {
-          ...goatSpellCard, attack: 3, score: 1, tribute: 0, faction: "中立"
+          ...window.xlwFlipHolderMarkers(goatSpellCard), attack: 3, score: 1, tribute: 0, faction: "中立"
         }, zone.startsWith("player_"), false, {replay: true});
       }
     } else if (data.action === "aquarius_request_reveal") {
@@ -50097,13 +50086,13 @@ function setupWebSocketEvents() {
       sendFullGameStateToOpponent(true);
     } else if (data.action === "sync_deck") {
       window.XLW_ENEMY.deckName = data.deck_name;
-      enemyExtraDeck = data.extra_deck || xlwInitExtraDeck(data.deck_name);
+      enemyExtraDeck = Array.isArray(data.extra_deck) ? window.xlwFlipHolderMarkers(data.extra_deck) : xlwInitExtraDeck(data.deck_name);
       window.XLW_enemyExtraDeck = enemyExtraDeck;
       if (Array.isArray(data.hand)) {
-        window.XLW_ENEMY.hand = data.hand;
+        window.XLW_ENEMY.hand = window.xlwFlipHolderMarkers(data.hand);
       }
       if (Array.isArray(data.deck)) {
-        window.XLW_ENEMY.deck = data.deck;
+        window.XLW_ENEMY.deck = window.xlwFlipHolderMarkers(data.deck);
       }
       logBattle(`對手選擇了牌組種族：${data.deck_name}`);
       render();
@@ -50164,12 +50153,21 @@ function setupWebSocketEvents() {
       render();
 
     } else if (data.action === "hannya_exile_drawn_card") {
-      const exiledCard = data.exiledCard;
-      const drawnCount = data.drawnCount;
-      if (window.XLW_ENEMY.hand && window.XLW_ENEMY.hand.length > 0) {
-        window.XLW_ENEMY.hand.pop();
+      if (!data.exiledCard?.id) return;
+      // Card holders on direct peer messages are in the sender's coordinates.
+      const exiledCard = window.xlwFlipHolderMarkers(data.exiledCard);
+      exiledCard.originalOwner ||= "enemy";
+      if (!xlwAcceptSpellOwnerCollections(data.ownerCollections)) {
+        // Compatibility for older clients. Only remove the exact known physical card.
+        if (exiledCard._xlwInstanceId) {
+          for (const pile of [window.XLW_ENEMY.hand, window.XLW_ENEMY.deck]) {
+            if (!Array.isArray(pile)) continue;
+            const index = pile.findIndex(c => c?._xlwInstanceId === exiledCard._xlwInstanceId);
+            if (index >= 0) pile.splice(index, 1);
+          }
+        }
+        if (!window.XLWDuelConsistency.findKnownCard(enemyExileZone, exiledCard)) enemyExileZone.push(exiledCard);
       }
-      enemyExileZone.push(exiledCard);
       logBattle(`憤怒的般若 效果：對手選擇將抽出的卡片 ${exiledCard.name} 除外！`);
       render();
     } else if (data.action === "hannya_reveal_drawn_card") {
@@ -50209,7 +50207,7 @@ function setupWebSocketEvents() {
                   !window.XLWDuelConsistency.takeKnownCard(playerExtraDeck, angryCard)) return;
               exileCard(unit.card, "player");
               field[zone][idx] = {
-                card: structuredClone(angryCard),
+                card: {...structuredClone(angryCard), originalOwner: angryCard.originalOwner || "player"},
                 tapped: false,
                 attacking: false,
                 target: null,
@@ -50242,7 +50240,7 @@ function setupWebSocketEvents() {
       if (!xlwRemoveMirroredExtraCard(enemyExtraDeck, angryHannya)) return;
       exileCard(oldUnit.card, "enemy");
       field[zone][idx] = {
-        card: structuredClone(angryHannya),
+        card: {...window.xlwFlipHolderMarkers(angryHannya), originalOwner: "enemy"},
         tapped: false,
         attacking: false,
         target: null,
@@ -50265,7 +50263,7 @@ function setupWebSocketEvents() {
       logBattle(`[額外召喚] 對手將場上的【般若】作為素材除外。`);
       xlwRemoveMirroredExtraCard(enemyExtraDeck, angryHannya);
       field[oppZone][oppIdx] = {
-        card: structuredClone(angryHannya),
+        card: {...window.xlwFlipHolderMarkers(angryHannya), originalOwner: "enemy"},
         tapped: false,
         attacking: false,
         target: null,
@@ -55601,7 +55599,7 @@ function showExtraDeckDetailModal(title, extraList, owner) {
         
         
         field[targetZone][targetIdx] = {
-          card: structuredClone(card),
+          card: {...structuredClone(card), originalOwner: card.originalOwner || "player"},
           tapped: false,
           attacking: false,
           target: null,
