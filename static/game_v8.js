@@ -37064,7 +37064,7 @@ async function expertDeclare() {
   const lead=calculateUnitCount(false)-calculateUnitCount(true);
   const spy=['enemy_front','enemy_back'].some(z=>field[z].some((u,i)=>u?.card?.name?.includes('間諜助手')&&!window.isUnitSilenced(u,z,i)));
   const condition=score>=0?1:lead>=(oph?3:4)?2:spy&&lead<=-3?3:null;
-  if(!condition)return;
+  if(!condition || calculateTotalStars(false)<=calculateTotalStars(true))return;
   const reason=condition===1?'星數達標':condition===2?'單位數領先':'間諜助手';
   logBattle('高強度 AI 宣告 Call Game（'+reason+'），下次主要階段開始時再次確認。');
   window.xlwShowPhaseBanner('對手宣告 Call Game ‧ '+reason,'#ffd76a');
@@ -40239,7 +40239,7 @@ async function endPlayerTurnAndRunEnemy() {
 
     const choiceVal = await showXLWChoiceModal(
       "Call Game",
-      "滿足提早結束宣告條件，是否宣告 Call Game？",
+      "滿足提早結束宣告條件，是否宣告 Call Game？成功後遊戲結束，雙方按星數決定勝負。",
       choices,
       { preventOverlayClose: true, preventExternalCancel: true }
     );
@@ -40272,7 +40272,7 @@ async function endPlayerTurnAndRunEnemy() {
         : chosen === 2
         ? `場上單位數比敵方多至少${diffReq}個`
         : "敵方場上單位數比我方多至少3個(黑暗甜點界間諜助手)";
-      logBattle(`\u6211\u65b9\u5ba3\u544a\u63d0\u65e9\u7d50\u675f (Call Game)\uff01\u689d\u4ef6\uff1a${conditionStr}\uff0c\u82e5\u4e0b\u56de\u5408\u4e3b\u8981\u968e\u6bb5\u958b\u59cb\u524d\u4ecd\u7b26\u5408\u689d\u4ef6\uff0c\u6211\u65b9\u7372\u52dd\uff01`);
+      logBattle(`\u6211\u65b9\u5ba3\u544a\u63d0\u65e9\u7d50\u675f (Call Game)\uff01\u689d\u4ef6\uff1a${conditionStr}\uff0c\u82e5\u4e0b\u56de\u5408\u4e3b\u8981\u968e\u6bb5\u958b\u59cb\u524d\u4ecd\u7b26\u5408\u689d\u4ef6\uff0c\u904a\u6232\u7d50\u675f\u4e26\u7d50\u7b97\u661f\u6578\uff01`);
 
       if (isMultiplayer) {
         ws.send(JSON.stringify({
@@ -47246,8 +47246,8 @@ function renderScore() {
     entry.stars += stars; entry.count++;
     feedbackLanes[side][lane] += stars;
   };
-  let playerStars = playerBonusScore;
-  let enemyStars = enemyBonusScore;
+  let playerStars = playerBonusScore + xlwSecondPlayerBonus(true);
+  let enemyStars = enemyBonusScore + xlwSecondPlayerBonus(false);
 
   let playerFieldStars = 0;
   for (const zone of ["player_front", "player_back"]) {
@@ -47311,7 +47311,7 @@ function renderScore() {
             <span class="call-game-pulse-tag red">警戒</span>
           </div>
           <div style="color: #ffccc7; font-size: 10.5px; margin-top: 2px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-            目標：<span style="color: #ffd76a; font-weight: bold;">${condShort}</span>（下回前須瓦解）
+            目標：<span style="color: #ffd76a; font-weight: bold;">${condShort}</span>（下回維持即結束）
           </div>
         </div>
       `;
@@ -47323,7 +47323,7 @@ function renderScore() {
             <span class="call-game-pulse-tag gold">生效</span>
           </div>
           <div style="color: #fef08a; font-size: 10.5px; margin-top: 2px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-            條件：<span style="color: #fff; font-weight: bold;">${condShort}</span>（下回維持即勝）
+            條件：<span style="color: #fff; font-weight: bold;">${condShort}</span>（下回維持即結束）
           </div>
         </div>
       `;
@@ -47343,12 +47343,12 @@ function renderScore() {
     : (isTie ? `<span class="score-lead-badge tie">平局</span>` : `<span class="score-lead-badge enemy-chase">追趕</span>`);
 
   window.XLWBFeedback?.updateScore({
-    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore,units:feedbackUnits.player,lanes:feedbackLanes.player},
-    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore,units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
+    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore+xlwSecondPlayerBonus(true),units:feedbackUnits.player,lanes:feedbackLanes.player},
+    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore+xlwSecondPlayerBonus(false),units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
   }, !window.XLW_gameInProgress || (isMultiplayer && !window.XLW_sync?.ready));
   window.XLWAudio?.observeBattle({
-    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore,units:feedbackUnits.player,lanes:feedbackLanes.player},
-    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore,units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
+    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore+xlwSecondPlayerBonus(true),units:feedbackUnits.player,lanes:feedbackLanes.player},
+    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore+xlwSecondPlayerBonus(false),units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
   }, !window.XLW_gameInProgress || !!window.XLW_reconnectingWaitSync || (isMultiplayer && !window.XLW_sync?.ready));
   scoreBadge.innerHTML = `
     <div class="score-board-header">
@@ -47381,8 +47381,8 @@ function renderScore() {
             <span class="score-gem-val">${enemyStars}</span>
           </div>
           <div class="score-bonus-badge" title="對手額外加分">
-            <span class="bonus-lbl">額外加分</span>
-            <span class="bonus-val">+${enemyBonusScore}★</span>
+            <span class="bonus-lbl">${xlwSecondPlayerBonus(false) ? "額外＋後手" : "額外加分"}</span>
+            <span class="bonus-val" title="卡牌獎勵 ${enemyBonusScore}★${xlwSecondPlayerBonus(false) ? '；後手 +0.5★' : ''}">+${enemyBonusScore+xlwSecondPlayerBonus(false)}★</span>
           </div>
         </div>
       </div>
@@ -47400,8 +47400,8 @@ function renderScore() {
             <span class="score-gem-val">${playerStars}</span>
           </div>
           <div class="score-bonus-badge" title="我方額外加分">
-            <span class="bonus-lbl">額外加分</span>
-            <span class="bonus-val">+${playerBonusScore}★</span>
+            <span class="bonus-lbl">${xlwSecondPlayerBonus(true) ? "額外＋後手" : "額外加分"}</span>
+            <span class="bonus-val" title="卡牌獎勵 ${playerBonusScore}★${xlwSecondPlayerBonus(true) ? '；後手 +0.5★' : ''}">+${playerBonusScore+xlwSecondPlayerBonus(true)}★</span>
           </div>
         </div>
       </div>
@@ -48862,7 +48862,8 @@ function setupWebSocketEvents() {
           window.XLW_ENEMY.deckName = s.playerDeckName;
         }
         if (s.isGameOverFlag && !isGameOverFlag) {
-          executeGameOverCalculations();
+          window.XLW_syncGameOverFromOpponent = true;
+          try { executeGameOverCalculations(Boolean(s.callGameDeclared)); } finally { window.XLW_syncGameOverFromOpponent = false; }
         }
         
         if(s.turnClock)xlwEnsureTurnClock()?.receive(s.turnClock,{restore:quietEventRecovery});
@@ -49994,7 +49995,9 @@ function setupWebSocketEvents() {
         logBattle("✨ 對手發動了手牌中的【駁回!!】，無效化了我方的提早結束宣告！本回合我方不得再次宣告提早結束。");
         render();
       } else if (data.action === "call_game_end") {
-      triggerCallGameEnd("enemy");
+      // Legacy peers may still use this event; the declared player is not necessarily the winner.
+      window.XLW_syncGameOverFromOpponent = true;
+      try { triggerCallGameEnd("enemy"); } finally { window.XLW_syncGameOverFromOpponent = false; }
     } else if (data.action === "call_game_fail") {
       window.XLW_callGameDeclared = false;
       logBattle("\u3010\u5c0d\u624b\u5ba3\u544a\u5931\u6557\u3011\u5c0d\u624b\u5148\u524d\u5ba3\u544a\u7684\u63d0\u65e9\u7d50\u675f\u689d\u4ef6\u5df2\u4e0d\u6eff\u8db3\uff0c\u5c0d\u623d\u7e7c\u7e8c\uff01");
@@ -52616,7 +52619,7 @@ function showGraveyardDetailModal(title, graveList) {
 
 // ===== Call Game (提早結束) 輔助與執行邏輯 =====
 function calculateTotalStars(isPlayer) {
-  let stars = isPlayer ? playerBonusScore : enemyBonusScore;
+  let stars = (isPlayer ? playerBonusScore : enemyBonusScore) + xlwSecondPlayerBonus(isPlayer);
   const zones = isPlayer ? ["player_front", "player_back"] : ["enemy_front", "enemy_back"];
   for (const zone of zones) {
     field[zone].forEach((u, i) => {
@@ -52626,6 +52629,13 @@ function calculateTotalStars(isPlayer) {
     });
   }
   return stars;
+}
+
+// Derive the permanent half-star from the fixed turn order, never from the current turn or mutable rewards.
+// Scripted puzzles/tutorials retain their authored scores; normal games and self-play use the handicap.
+function xlwSecondPlayerBonus(isPlayer) {
+  if (window.XLW_isPuzzleMode || window.XLW_Tutorial?.active || typeof window.XLW_coinTossFirstGo !== "boolean") return 0;
+  return isPlayer !== window.XLW_coinTossFirstGo ? 0.5 : 0;
 }
 
 function calculateUnitCount(isPlayer) {
@@ -52640,6 +52650,13 @@ function calculateUnitCount(isPlayer) {
 }
 
 function triggerCallGameEnd(winner, specialReason = "") {
+  if (isGameOverFlag) return;
+  // Ordinary Call Game is only a termination condition, not a special victory.
+  if (!specialReason) {
+    countdownActive = false;
+    return executeGameOverCalculations(true);
+  }
+  // Black Hole Sheep's printed direct victory remains independent of the score rule.
   document.body.classList.add('xlw-game-ended');window.XLWTravelerFigure?.clear();window.XLWMusic?.end();
   const stoppedClock=document.getElementById('xlwTurnClock');if(stoppedClock)stoppedClock.hidden=true;
   const isCallGame = true;
@@ -52649,7 +52666,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
     cell.classList.remove("greyed-battle-cell", "countdown-threat-cell");
   });
   
-  let playerStars = playerBonusScore;
+  let playerStars = playerBonusScore + xlwSecondPlayerBonus(true);
   let playerFieldStars = 0;
   for (const zone of ["player_front", "player_back"]) {
     field[zone].forEach((u, i) => {
@@ -52661,7 +52678,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
     });
   }
   
-  let enemyStars = enemyBonusScore;
+  let enemyStars = enemyBonusScore + xlwSecondPlayerBonus(false);
   let enemyFieldStars = 0;
   for (const zone of ["enemy_front", "enemy_back"]) {
     field[zone].forEach((u, i) => {
@@ -52673,14 +52690,8 @@ function triggerCallGameEnd(winner, specialReason = "") {
     });
   }
   
-  let result = "DEFEAT";
-  let msg = "對手提早結束宣告達成，對手勝利！";
-  if (winner === "player") {
-    result = "VICTORY";
-    msg = "我方提早結束宣告達成，我方勝利！";
-  }
-
-  if (specialReason) msg = `${specialReason}，${winner === "player" ? "我方勝利" : "對手勝利"}！`;
+  const result = winner === "player" ? "VICTORY" : "DEFEAT";
+  const msg = `${specialReason}，${winner === "player" ? "我方勝利" : "對手勝利"}！`;
 
   window.XLWTrace?.finish({result,playerScore:playerStars,enemyScore:enemyStars,call:true});
   window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:specialReason || "提早結束宣告"});
@@ -52689,13 +52700,13 @@ function triggerCallGameEnd(winner, specialReason = "") {
     if (typeof window.xlwShowPhaseBanner === 'function') {
       window.xlwShowPhaseBanner("🏆 戰鬥結束 — 獲得勝利！", "#ffd76a");
     }
-    setStatus(specialReason ? `🎉 ${msg}` : "🎉 恭喜獲勝！提早結束宣告達成。點擊下方可檢視戰局或返回首頁。");
+    setStatus(`🎉 ${msg}`);
   } else {
     try { if (window.xlwPlaySFX) window.xlwPlaySFX('defeat'); } catch (e) {}
     if (typeof window.xlwShowPhaseBanner === 'function') {
       window.xlwShowPhaseBanner("💀 戰鬥結束 — 遺憾戰敗", "#ff4d4f");
     }
-    setStatus(specialReason ? `💀 ${msg}` : "💀 本局遺憾落敗。對手提早結束宣告達成。點擊下方可檢視戰局或返回首頁。");
+    setStatus(`💀 ${msg}`);
   }
   
   let panel = document.getElementById("xlwResultPanel");
@@ -52739,13 +52750,13 @@ function triggerCallGameEnd(winner, specialReason = "") {
         <div style="flex: 1; text-align: center;">
           <div style="font-size: 12px; color: #4ade80; margin-bottom: 2px;">我方</div>
           <div style="font-size: 22px; font-weight: bold; color: #ffd76a; text-shadow: 0 0 8px rgba(255,215,106,0.4); line-height: 1;">${playerStars} <span style="font-size: 12px;">★</span></div>
-          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${playerFieldStars} | 額外:${playerBonusScore}</div>
+          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${playerFieldStars} | 額外:${playerBonusScore}${xlwSecondPlayerBonus(true) ? " | 後手:+0.5" : ""}</div>
         </div>
         <div style="width: 1px; height: 36px; background: rgba(255,255,255,0.2);"></div>
         <div style="flex: 1; text-align: center;">
           <div style="font-size: 12px; color: #ff4d4f; margin-bottom: 2px;">對方</div>
           <div style="font-size: 22px; font-weight: bold; color: #ffd76a; text-shadow: 0 0 8px rgba(255,215,106,0.4); line-height: 1;">${enemyStars} <span style="font-size: 12px;">★</span></div>
-          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${enemyFieldStars} | 額外:${enemyBonusScore}</div>
+          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${enemyFieldStars} | 額外:${enemyBonusScore}${xlwSecondPlayerBonus(false) ? " | 後手:+0.5" : ""}</div>
         </div>
       </div>
       
@@ -52760,7 +52771,25 @@ function triggerCallGameEnd(winner, specialReason = "") {
   logBattle(`遊戲提早結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
 
+// Resolve successful-call card effects before comparing the final scores on either local seat.
+async function xlwApplyCallGameRewards(isPlayer) {
+  const zones = isPlayer ? ["player_front", "player_back"] : ["enemy_front", "enemy_back"];
+  const travelers = () => zones.flatMap(zone => (field[zone] || []).filter((u, i) => u && window.xlwIsLittleTraveler(u, zone, i)));
+  const hasRedGreen = zones.some(zone => (field[zone] || []).some((u, i) =>
+    u?.card && (u.card.id?.includes("SPT-0011") || u.card.name?.includes("紅配綠旅人")) && !window.isUnitSilenced(u, zone, i)));
+  if (hasRedGreen) {
+    for (const u of travelers()) u.redGreenBonusStars = (u.redGreenBonusStars || 0) + 2;
+    logBattle(`🌿【紅配綠旅人】提早結束成功：${isPlayer ? "我方" : "對手"}所有小旅人 +2★！`);
+  }
+  const pile = () => isPlayer ? hand : window.XLW_ENEMY.hand;
+  const miracle = pile().find(c => c && (c.id === "R-SPT-0038" || c.name?.includes("奇蹟旅人")));
+  if (travelers().length >= 5 && miracle && await window.xlwSpecialSummonUnit(miracle, isPlayer, {sourcePile: pile})) {
+    logBattle("✨【奇蹟旅人】提早結束宣告成功，從手牌特殊召喚登場！");
+  }
+}
+
 async function checkCallGameAtTurnStart(isMyTurnStarting) {
+  if ((typeof isGameOverFlag !== "undefined" && isGameOverFlag) || window.XLW_callGameResolving) return;
   if (window.xlwIsShenaOnField()) {
     window.XLW_callGameDeclared = false;
     return;
@@ -52782,43 +52811,13 @@ async function checkCallGameAtTurnStart(isMyTurnStarting) {
     }
     
     if (met) {
-      // 🌿 紅配綠旅人 (SPT-0011 / C-SPT-0011 / SPT-0011-ALT): 提早結束成功時，使你場上所有小旅人+2★
-      const hasRedGreen = ["player_front", "player_back"].some(pz => 
-        (field[pz] || []).some((u, i) => u && u.card && (u.card.id === "SPT-0011" || u.card.id === "C-SPT-0011" || u.card.id === "SPT-0011-ALT" || u.card.name?.includes("紅配綠旅人")) && !window.isUnitSilenced(u, pz, i))
-      );
-      if (hasRedGreen) {
-        logBattle("🌿【紅配綠旅人】提早結束成功：我方場上所有小旅人獲得 +2★ 榮譽加成！");
-        for (const pz of ["player_front", "player_back"]) {
-          (field[pz] || []).forEach((u, i) => {
-            if (u && window.xlwIsLittleTraveler(u, pz, i)) {
-              u.redGreenBonusStars = (u.redGreenBonusStars || 0) + 2;
-            }
-          });
-        }
-      }
-
-      // ✨ 奇蹟旅人 (R-SPT-0038): 提早結束成功時，若場上有 5 個或以上小旅人，從手牌額外打出
-      let myTravelerTotal = 0;
-      for (const pz of ["player_front", "player_back"]) {
-        (field[pz] || []).forEach((u, i) => {
-          if (u && window.xlwIsLittleTraveler(u, pz, i)) myTravelerTotal++;
-        });
-      }
-      const miracleIdx = hand.findIndex(c => c && (c.id === "R-SPT-0038" || c.name?.includes("奇蹟旅人")));
-      if (myTravelerTotal >= 5 && miracleIdx >= 0) {
-        const miracleCard = hand[miracleIdx];
-        if (miracleCard && await window.xlwSpecialSummonUnit(miracleCard, true, {sourcePile: () => hand})) {
-          logBattle("✨【奇蹟旅人】奇蹟降臨：提早結束宣告成功且場上有 5 個小旅人，從手牌特殊召喚登場！");
-        }
-      }
-
-      triggerCallGameEnd("player");
-      if (isMultiplayer) {
-        ws.send(JSON.stringify({
-          action: "call_game_end",
-          winner: player_role
-        }));
-      }
+      window.XLW_callGameResolving = true;
+      try {
+        await xlwApplyCallGameRewards(true);
+        // Publish the final board before the terminal event.
+        if (isMultiplayer) sendFullGameStateToOpponent(false);
+        triggerCallGameEnd("player");
+      } finally { window.XLW_callGameResolving = false; }
     } else {
       window.XLW_callGameDeclared = false;
       logBattle("\u3010\u5ba3\u544a\u5931\u6557\u3011\u6211\u65b9\u5148\u524d\u5ba3\u544a\u7684\u63d0\u65e9\u7d50\u675f\u689d\u4ef6\u5df2\u4e0d\u6eff\u8db3\uff0c\u5c0d\u623d\u7e7c\u7e8c\uff01");
@@ -52867,7 +52866,13 @@ async function checkCallGameAtTurnStart(isMyTurnStarting) {
     }
     
     if (met) {
-      triggerCallGameEnd("enemy");
+      // Online players resolve their own declarations; never play an opponent's hidden hand.
+      if (isMultiplayer) return;
+      window.XLW_callGameResolving = true;
+      try {
+        await xlwApplyCallGameRewards(false);
+        triggerCallGameEnd("enemy");
+      } finally { window.XLW_callGameResolving = false; }
     } else {
       window.XLW_callGameDeclared = false;
       logBattle("\u3010\u5ba3\u544a\u5931\u6557\u3011\u5c0d\u624b\u5148\u524d\u5ba3\u544a\u7684\u63d0\u65e9\u7d50\u675f\u689d\u4ef6\u5df2\u4e0d\u6eff\u8db3\uff0c\u5c0d\u623d\u7e7c\u7e8c\uff01");
@@ -52903,11 +52908,14 @@ function handleTurnEndCountdownLogic(isPlayerEnding = isMyTurn) {
 }
 
 function executeGameOverCalculations(isCallGame = false) {
+  if (isGameOverFlag) return;
+  countdownActive = false;
+  document.querySelectorAll(".battle-cell").forEach(cell => cell.classList.remove("greyed-battle-cell", "countdown-threat-cell"));
   document.body.classList.add('xlw-game-ended');window.XLWTravelerFigure?.clear();window.XLWMusic?.end();
   const stoppedClock=document.getElementById('xlwTurnClock');if(stoppedClock)stoppedClock.hidden=true;
   isGameOverFlag = true;
   
-  let playerStars = playerBonusScore;
+  let playerStars = playerBonusScore + xlwSecondPlayerBonus(true);
   let playerFieldStars = 0;
   for (const zone of ["player_front", "player_back"]) {
     field[zone].forEach((u, i) => {
@@ -52919,7 +52927,7 @@ function executeGameOverCalculations(isCallGame = false) {
     });
   }
   
-  let enemyStars = enemyBonusScore;
+  let enemyStars = enemyBonusScore + xlwSecondPlayerBonus(false);
   let enemyFieldStars = 0;
   for (const zone of ["enemy_front", "enemy_back"]) {
     field[zone].forEach((u, i) => {
@@ -52949,6 +52957,7 @@ function executeGameOverCalculations(isCallGame = false) {
       msg = "平手 (對手為後手，對手獲勝！)";
     }
   }
+  if (isCallGame) msg = "Call Game 成功，遊戲提早結束；依星數結算：" + msg;
   window.XLWTrace?.finish({result,playerScore:playerStars,enemyScore:enemyStars,call:isCallGame});
   window.XLWMatchHistory?.finish({online:isMultiplayer,role:player_role,result,playerScore:playerStars,enemyScore:enemyStars,turns:turn,reason:isCallGame ? "提早結束結算" : "比分結算"});
   if (result === "VICTORY") {
@@ -53025,13 +53034,13 @@ function executeGameOverCalculations(isCallGame = false) {
         <div style="flex: 1; text-align: center;">
           <div style="font-size: 12px; color: #4ade80; margin-bottom: 2px;">我方</div>
           <div style="font-size: 22px; font-weight: bold; color: #ffd76a; text-shadow: 0 0 8px rgba(255,215,106,0.4); line-height: 1;">${playerStars} <span style="font-size: 12px;">★</span></div>
-          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${playerFieldStars} | 額外:${playerBonusScore}</div>
+          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${playerFieldStars} | 額外:${playerBonusScore}${xlwSecondPlayerBonus(true) ? " | 後手:+0.5" : ""}</div>
         </div>
         <div style="width: 1px; height: 36px; background: rgba(255,255,255,0.2);"></div>
         <div style="flex: 1; text-align: center;">
           <div style="font-size: 12px; color: #ff4d4f; margin-bottom: 2px;">對方</div>
           <div style="font-size: 22px; font-weight: bold; color: #ffd76a; text-shadow: 0 0 8px rgba(255,215,106,0.4); line-height: 1;">${enemyStars} <span style="font-size: 12px;">★</span></div>
-          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${enemyFieldStars} | 額外:${enemyBonusScore}</div>
+          <div style="font-size: 10px; color: #ccc; margin-top: 2px; line-height: 1.2;">單位:${enemyFieldStars} | 額外:${enemyBonusScore}${xlwSecondPlayerBonus(false) ? " | 後手:+0.5" : ""}</div>
         </div>
       </div>
       
@@ -54932,6 +54941,7 @@ function xlwTurnOrderOptions(multi) {
     }};
 }
 function startSinglePlayerCoinToss() {
+  window.XLW_coinTossFirstGo = undefined;
   try {
     if (window.XLWTurnOrder && typeof window.XLWTurnOrder.start === "function") {
       window.XLWTurnOrder.start(xlwTurnOrderOptions(false));
@@ -54972,6 +54982,7 @@ function startSinglePlayerGameActual(playerGoesFirst) {
 }
 
 function startMultiplayerCoinToss() {
+  window.XLW_coinTossFirstGo = undefined;
   try {
     if (window.XLWTurnOrder && typeof window.XLWTurnOrder.start === "function") {
       window.XLWTurnOrder.start(xlwTurnOrderOptions(true));
@@ -59537,7 +59548,7 @@ window.XLW_Tutorial = {
     },
     {
       title: "勝利條件說明",
-      content: "①【星星倒數結束】總星數高者勝！②【Call Game】星數領先≥20★或單位多4隻可宣告勝出！",
+      content: "①【星星倒數結束】總星數高者勝！②【Call Game】總星數≥20★或單位多4隻可宣告提早結束，結算星數較高者勝；後手+0.5★！",
       spotlightSelector: "#scoreBtn",
       anatomyModal: false,
       interactive: null
@@ -59728,7 +59739,7 @@ window.XLW_Tutorial = {
     },
     {
       title: "實戰總結：勝利條件快速複習",
-      content: "防守佈陣大功告成！實戰中只要在【星星倒數結束】時總星數領先，或達成【總星數 ≥ 20★】或【單位數領先 ≥ 4 隻】即可發動 Call Game 提前獲勝！",
+      content: "防守佈陣大功告成！實戰中只要在【星星倒數結束】時總星數領先，或達成【總星數 ≥ 20★】或【單位數領先 ≥ 4 隻】即可宣告 Call Game 提早結束；成功後比較雙方總星數，後手+0.5★！",
       spotlightSelector: "",
       anatomyModal: false,
       interactive: null

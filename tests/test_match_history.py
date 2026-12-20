@@ -50,3 +50,9 @@ class MatchHistoryTests(unittest.TestCase):
         with patch('deck_accounts.require_account',return_value='SF'):
             with self.assertRaises(HTTPException) as error:h.history(Request({'type':'http','headers':[]}),'broken')
             self.assertEqual(error.exception.status_code,400)
+
+    def test_half_star_scores_keep_decimal_precision(self):
+        r=h.Result(context='test',role='player2',winner='player2',player1_score=20,player2_score=20.5,turns=8,reason='Call Game')
+        self.assertEqual(r.player1_score,20)
+        self.assertEqual(r.player2_score,20.5)
+        self.assertEqual(h.result_status({'player1':r.model_dump(),'player2':r.model_dump()},self.room()['history_owners']),'confirmed')

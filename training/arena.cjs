@@ -161,11 +161,12 @@ function canCall(a,b){
 }
 function game(i,j,w,z,seed,first,A,B){
   const teams=[player(i,j,w,seed,A),player(j,i,z,seed^0x5f32ac91,B)];
+  teams[1-first].bonus+=0.5;
   let left=Infinity;
   for(let t=1;t<=32;t++){
     const side=(first+t-1)%2,a=teams[side],b=teams[1-side];
     a.hand.push(...a.deck.splice(-2));
-    if(a.call&&canCall(a,b)[a.call])return side===0?1:0;
+    if(a.call&&canCall(a,b)[a.call])break;
     a.call=0;
     spells(a,b,t,left);
     playTengu(a,b);
@@ -178,7 +179,7 @@ function game(i,j,w,z,seed,first,A,B){
     }
     while(a.hand.length>10)a.hand.splice(a.agent.discard(a.expert,a.hand,state(a,b,t,left)),1);
     if(!b.call&&left===Infinity&&![...units(a),...units(b)].some(u=>u.card.name.includes('星娜'))){
-      const check=canCall(a,b);a.call=check[1]?1:check[2]?2:0;
+      const check=canCall(a,b);a.call=stars(a)>stars(b)?(check[1]?1:check[2]?2:0):0;
       const reject=b.hand.findIndex(c=>c.name.includes('駁回'));
       if(a.call&&reject>=0){b.hand.splice(reject,1);a.call=0;}
     }

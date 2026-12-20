@@ -84,8 +84,8 @@ class Result(BaseModel):
     context: str = Field(max_length=4096)
     role: str = Field(pattern="^player[12]$")
     winner: str = Field(pattern="^(player[12]|draw)$")
-    player1_score: int = Field(ge=-100000, le=100000)
-    player2_score: int = Field(ge=-100000, le=100000)
+    player1_score: float = Field(ge=-100000, le=100000, multiple_of=0.5)
+    player2_score: float = Field(ge=-100000, le=100000, multiple_of=0.5)
     turns: int = Field(ge=0, le=100000)
     reason: str = Field(max_length=160)
 

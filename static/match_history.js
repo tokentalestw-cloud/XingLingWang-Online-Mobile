@@ -40,7 +40,7 @@
   completed.add(event);
   const role=state.role,other=role==='player1'?'player2':'player1';
   const data={context:session.context,role,winner:state.result==='DRAW'?'draw':state.result==='VICTORY'?role:other,
-   player1_score:Math.round(role==='player1'?state.playerScore:state.enemyScore),player2_score:Math.round(role==='player2'?state.playerScore:state.enemyScore),turns:state.turns,reason:state.reason};
+   player1_score:(role==='player1'?state.playerScore:state.enemyScore),player2_score:(role==='player2'?state.playerScore:state.enemyScore),turns:state.turns,reason:state.reason};
   if(!Number.isFinite(data.player1_score)||!Number.isFinite(data.player2_score))return;
   const pending=read();if(!pending.some(p=>p.id===session.id&&p.owner===session.owner)){pending.push({id:session.id,owner:session.owner,data});write(pending);}
   notice('正在保存雲端戰績…');void flush();
