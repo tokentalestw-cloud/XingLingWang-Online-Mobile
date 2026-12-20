@@ -5063,7 +5063,45 @@ window.xlwTriggerSageEffect = async function(isPlayerSide, sageUnit) {
   }
 };
 
+// 葉靈訓練師米兒：每次實際使用魔法卡，每個有效的米兒可從自己的額外區召喚一張葉靈。
+window.xlwResolveMierMagicUse = async function(isPlayer, castedCard) {
+  if (!["magic", "魔法"].includes(castedCard?.type) || (!isPlayer && isMultiplayer)) return 0;
+  const side = isPlayer ? "player_" : "enemy_";
+  const extra = () => isPlayer ? playerExtraDeck : enemyExtraDeck;
+  const empty = () => isPlayer ? window.xlwGetEmptyPlayerSlots() : window.xlwGetEmptyEnemySlots();
+  const isMier = card => card?.id?.includes("NMS-0078") || card?.name === "葉靈訓練師 米兒";
+  const isLeaf = card => card?.id?.includes("NMS-0079") || card?.name === "葉靈";
+  const roster = ["front", "back"].flatMap(row => (field[side + row] || []).flatMap((unit, idx) =>
+    isMier(unit?.card) && !window.isUnitSilenced(unit, side + row, idx) ? [{unit, zone: side + row, idx}] : []));
+  let summoned = 0;
+  for (const {unit, zone, idx} of roster) {
+    const active = () => field[zone]?.[idx] === unit && isMier(unit.card) && !window.isUnitSilenced(unit, zone, idx);
+    if (!active() || !empty().length) continue;
+    const leaf = extra().find(isLeaf);
+    if (!leaf) break;
+    if (isPlayer && !await showXLWConfirm("【葉靈訓練師 米兒】效果發動",
+        `你使用了【${castedCard.name}】！是否從額外區召喚 1 張【葉靈】？`)) continue;
+    if (!active() || !empty().length || !window.XLWDuelConsistency.findKnownCard(extra(), leaf)) continue;
+    const placed = await window.xlwSpecialSummonUnit(leaf, isPlayer, {
+      sourcePile: extra, summonOnly: true,
+      validatePlacement: slot => {
+        if (!slot || !active()) return false;
+        const slots = empty(), front = slots.filter(s => s.zone.endsWith("front"));
+        return (front.length ? front : slots).some(s => s.zone === slot.zone && s.idx === slot.idx);
+      }
+    });
+    if (placed) {
+      summoned++;
+      logBattle(`🍃【葉靈訓練師 米兒】${isPlayer ? "我方" : "對手"}發動效果，從額外區召喚【葉靈】。`);
+      if (typeof renderExtraDecks === "function") renderExtraDecks();
+      render();
+    }
+  }
+  return summoned;
+};
+
 window.xlwOnMagicCardCast = async function(isPlayer, castedCard) {
+  await window.xlwResolveMierMagicUse?.(isPlayer, castedCard);
   const friendlyPrefix = isPlayer ? "player_" : "enemy_";
   const enemyPrefix = isPlayer ? "enemy_" : "player_";
   if (castedCard?.id === "C-VRT-0065" || castedCard?.name?.includes("渣釀酒")) {
@@ -17069,27 +17107,6 @@ async function castSpell(handIndex) {
     }
     const spellCard = hand.splice(handIndex, 1)[0];
     await xlwShowSpellActivationOverlay(spellCard, "player");
-    // 🍃 葉靈訓練師 米兒 (SSR-NMS-0078): 你使用魔法卡時,可使你額外區1張「葉靈」被召喚
-  const hasMier = ["player_front", "player_back"].some(pz => 
-    (field[pz] || []).some(u => u && u.card && (u.card.id === "SSR-NMS-0078" || u.card.name?.includes("米兒")) && !window.isUnitSilenced(u, pz, -1))
-  );
-  if (hasMier) {
-    const extraDeck = window.XLW_playerExtraDeck || playerExtraDeck || [];
-    const leafIndex = extraDeck.findIndex(c => c && (c.id === "SR-NMS-0079" || c.name?.includes("葉靈")) && !c.name?.includes("訓練師"));
-    const emptySlots = window.xlwGetEmptyPlayerSlots();
-    if (leafIndex >= 0 && emptySlots.length > 0) {
-      const confirmLeaf = await showXLWConfirm("【葉靈訓練師 米兒】效果發動", "你使用了魔法卡！是否從額外區召喚 1 張【葉靈】？");
-      if (confirmLeaf) {
-        const leafCard = extraDeck[leafIndex];
-        if (leafCard && await window.xlwSpecialSummonUnit(leafCard, true, {sourcePile: () => extraDeck})) {
-          logBattle("🍃【葉靈訓練師 米兒】效果發動：從額外區特殊召喚了【葉靈】！");
-        }
-        if (typeof renderExtraDecks === "function") renderExtraDecks();
-        render();
-      }
-    }
-  }
-
   // 🔮 中星城法巫隊 (R-NMS-0097 / SSSR-NMS-0097): 你在你的防守階段使用魔法卡時限一次,可從你牌庫尋找1張可在防守階段使用的魔法卡並加入手牌
   if (phase === "防守階段" || window.XLW_defenseCounterActive) {
     const hasWitchSquad = ["player_front", "player_back"].some(pz => 
@@ -37243,12 +37260,6 @@ async function aiCastSpell(spellCard, effectCallback, casterDefensePhase = false
   }
   
   await window.xlwOnMagicCardCast(false, spellCard);
-  if(!isMultiplayer&&window.XLW_ENEMY.expert&&['enemy_front','enemy_back'].some(z=>
-    field[z].some((u,i)=>u?.card?.name?.includes('米兒')&&!window.isUnitSilenced(u,z,i)))){
-    const leaf=enemyExtraDeck.find(c=>c.id==='SR-NMS-0079');
-    if(leaf&&window.xlwGetEmptyEnemySlots().length)
-      await window.xlwSpecialSummonUnit(leaf,false,{sourcePile:()=>enemyExtraDeck});
-  }
   const previous=window.XLW_effectSourceOwner;window.XLW_effectSourceOwner=spellCard.originalOwner||'enemy';
   let outcome;try{outcome=await effectCallback();}finally{window.XLW_effectSourceOwner=previous;}
   await window.xlwCheckMalwareBorgDestruction?.();
