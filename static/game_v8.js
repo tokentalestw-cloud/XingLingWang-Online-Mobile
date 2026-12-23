@@ -738,10 +738,10 @@ window.xlwRevealCard = async function(card, isPlayer) {
     });
     for (const q of queenStoneSlots) {
       if (isPlayer) {
-        playerBonusScore += 1;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("女王石", true, 1) ?? 1);
         logBattle("✨ 女王石 效果發動：我方有卡牌因被展示而觸發效果，我方額外分數 +1★！");
       } else {
-        enemyBonusScore += 1;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("女王石", false, 1) ?? 1);
         logBattle("✨ 對手 女王石 效果發動：對手有卡牌因被展示而觸發效果，對手額外分數 +1★！");
       }
       renderScore();
@@ -805,10 +805,10 @@ window.xlwRevealTopCards = async function(count, isPlayer) {
     const allMagic = cards.every(c => c && (c.type === "magic" || c.type === "spell"));
     if (allMagic) {
       if (isPlayer) {
-        playerBonusScore += 5;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("日月湖女神", true, 5) ?? 5);
         logBattle("🌊✨【日月湖女神】湖中靈光降臨：展示的 2 張卡皆為魔法卡！我方額外獎勵 +5★！");
       } else {
-        enemyBonusScore += 5;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("日月湖女神", false, 5) ?? 5);
         logBattle("🌊✨【日月湖女神】湖中靈光降臨：展示的 2 張卡皆為魔法卡！對手額外獎勵 +5★！");
       }
       renderScore();
@@ -1964,7 +1964,7 @@ window.xlwResolveFairyDrawReward = function(isPlayer, emptyDraw, missing = 1) {
       source.fairyElderDrawTurn = turn;
     }
     const points = emptyDraw ? Math.max(0, Number(missing)||0) : 2;
-    gained += points;
+    gained += (window.xlwRewardWithDebbie?.(source, isPlayer, points) ?? points);
     logBattle(`✨【${source.card.name}】獎勵 +${points}★。`);
   }
   if (gained && isPlayer) playerBonusScore += gained;
@@ -3031,7 +3031,7 @@ window.xlwCheckGreenConsumerReward = function(isPlayer) {
   const hasConsumer = zones.some(z => field[z].some(u => u && u.card && (u.card.id === "CRB-0011" || u.card.name?.includes("綠色消費人"))));
   if (hasConsumer) {
     window[key] = true;
-    if (isPlayer) playerBonusScore += 1; else enemyBonusScore += 1;
+    if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.("綠色消費人", true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.("綠色消費人", false, 1) ?? 1);
     logBattle(`✨ 綠色消費人 效果：小旅人返回森林，獎勵 +1 分！`);
   }
 };
@@ -5035,10 +5035,10 @@ window.xlwApplySageBuff = function(unit, amount, expiryTurn) {
 window.xlwTriggerSageEffect = async function(isPlayerSide, sageUnit) {
   // 1. Give 2★ score
   if (isPlayerSide) {
-    playerBonusScore += 2;
+    playerBonusScore += (window.xlwRewardWithDebbie?.(sageUnit, true, 2) ?? 2);
     logBattle("✨ 賢者 效果發動：我方獲得 +2★ 額外積分！");
   } else {
-    enemyBonusScore += 2;
+    enemyBonusScore += (window.xlwRewardWithDebbie?.(sageUnit, false, 2) ?? 2);
     logBattle("✨ 對手 賢者 效果發動：對手獲得 +2★ 額外積分！");
   }
   renderScore();
@@ -5732,12 +5732,12 @@ window.xlwCheckLostAxeOrcTrigger = async function(unit, zone, idx, spellCard, is
   graveCard.type = "magic";
   if (isPlayer) {
     graveyard.push(graveCard);
-    playerBonusScore += 1;
+    playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1) ?? 1);
     await (window.xlwDrawFairyAware?.(1) ?? draw(1));
     logBattle(`🪓✨【找不到飛斧的飛斧獸人】效果發動：將裝備【${spellCard.name}】送入墓地，我方獲得 +1★ 獎勵並抽 1 張牌！`);
   } else {
     window.XLW_ENEMY.grave.push(graveCard);
-    enemyBonusScore += 1;
+    enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1) ?? 1);
     if (window.XLW_ENEMY.deck && window.XLW_ENEMY.deck.length > 0) {
       window.XLW_ENEMY.hand.push(window.XLW_ENEMY.deck.pop());
     }
@@ -6158,7 +6158,7 @@ window.xlwSpinWheel = async function(isPlayer, times = 1, sourceCard = null, opt
         (field[pz] || []).forEach((u, i) => {
           if (u && u.card && (u.card.id === "CCS-0013" || u.card.name?.includes("興奮噁心的觀眾")) && !window.isUnitSilenced(u, pz, i)) {
             if (revealedAtk >= getUnitAtk(u, pz, i)) {
-              playerBonusScore += 1;
+              playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
               renderScore();
               logBattle(`👏【興奮噁心的觀眾】狂喜鼓掌：開盤攻擊力達標，獲得獎勵 +1★！`);
             }
@@ -6442,11 +6442,11 @@ window.xlwHasRevolutionTravelerOnField = function(isPlayerSide) {
   if (myUnitCount === 1 && onlyUnit) {
     const oc = onlyUnit.card;
     if ((oc.id === "RBT-0033" || oc.id === "R-RBT-0033" || oc.name === "自嗨機器人" || oc.name?.includes("自嗨機器人")) && onlyUnit.devourCards && onlyUnit.devourCards.length > 0) {
-      if (isPlayerSide) playerBonusScore += 2; else enemyBonusScore += 2;
+      if (isPlayerSide) playerBonusScore += (window.xlwRewardWithDebbie?.(onlyUnit, true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.(onlyUnit, false, 2) ?? 2);
       renderScore();
       logBattle("🤖【自嗨機器人】結束階段效果：獨自狂歡！獎勵 +2★！");
     } else if (oc.id === "RBT-0056" || oc.id === "R-RBT-0056" || oc.id === "SSR-RBT-0056" || oc.name?.includes("潑水節的自嗨機器人")) {
-      if (isPlayerSide) playerBonusScore += 2; else enemyBonusScore += 2;
+      if (isPlayerSide) playerBonusScore += (window.xlwRewardWithDebbie?.(onlyUnit, true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.(onlyUnit, false, 2) ?? 2);
       renderScore();
       logBattle("💦【潑水節的自嗨機器人】結束階段效果：自嗨狂歡！獎勵 +2★！");
     }
@@ -6479,10 +6479,10 @@ window.xlwOnOpponentUnitMoved = function(unit, fromZone, toZone) {
     if (hasSwamp) {
       window.XLW_swampTravelerUsedThisTurn = true;
       if (isPlayerTarget) {
-        playerBonusScore += 1;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("沼澤旅人", true, 1) ?? 1);
         logBattle("🌾【沼澤旅人】效果發動：敵方移動小旅人，我方獲得獎勵 +1★！");
       } else {
-        enemyBonusScore += 1;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("沼澤旅人", false, 1) ?? 1);
         logBattle("🌾 對手【沼澤旅人】效果發動：我方移動小旅人，對手獲得獎勵 +1★！");
       }
       renderScore();
@@ -7262,10 +7262,10 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
     (field[z] || []).forEach(u => {
       if (u && u.card && (u.card.id === "SR-RBT-0024" || u.card.id === "SSR-RBT-0024" || u.card.name?.includes("機械女孩蔓蒂")) && !window.isUnitSilenced(u)) {
         if (isPlayer) {
-          playerBonusScore += 1;
+          playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
           renderScore();
         } else {
-          enemyBonusScore += 1;
+          enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
           renderScore();
         }
         logBattle(`✨【機械女孩蔓蒂】效果觸發：合體成功，獎勵 +1★！`);
@@ -9923,10 +9923,10 @@ window.xlwTriggerGoatPolymorphReactions = async function(zone, idx, targetOwner,
       if (u && (u.card.id === "GOT-0044" || u.card.name?.includes("羊主任")) && !window.isUnitSilenced(u, z, i)) {
         if (targetOwner === (isCasterPlayer ? "player" : "enemy")) {
           if (isCasterPlayer) {
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
             logBattle(`👔【羊主任】效果：我方單位變為山羊，獲得 +1★ 獎勵！`);
           } else {
-            enemyBonusScore += 1;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
             logBattle(`👔【羊主任】效果：對手獲得 +1★ 獎勵！`);
           }
         }
@@ -10148,10 +10148,10 @@ window.xlwChargeEnergy = async function(amount, isPlayer = true, sourceUnit = nu
   const hasReturnedSailor = zones.some(z => (field[z] || []).some((u, i) => u && (u.card.id === "SR-STP-0055" || u.card.name?.includes("回歸老水手")) && !window.isUnitSilenced(u, z, i)));
   if (hasReturnedSailor) {
     if (isPlayer) {
-      playerBonusScore += amount;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("回歸老水手", true, amount) ?? amount);
       logBattle(`⚓【回歸老水手】充能轉換！充能 +${amount} 改為獎勵 +${amount}★！`);
     } else {
-      enemyBonusScore += amount;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.("回歸老水手", false, amount) ?? amount);
       logBattle(`⚓【回歸老水手】對手充能轉換為獎勵 +${amount}★！`);
     }
     render();
@@ -10284,7 +10284,7 @@ window.xlwTriggerElectrify = async function(isPlayer=true,sourceUnit=null,path=n
       const at=effects.findIndex(e=>e.value===order);if(at<0)break;
       const effect=effects.splice(at,1)[0];step++;
       logBattle(`【通電】${idx+1}號戰線：【${card.name}】${effect.text}`);
-      if(effect.value==="cube"){if(local)playerBonusScore+=2;else enemyBonusScore+=2;renderScore();}
+      if(effect.value==="cube"){if(local)playerBonusScore+=(window.xlwRewardWithDebbie?.(unit,true,2)??2);else enemyBonusScore+=(window.xlwRewardWithDebbie?.(unit,false,2)??2);renderScore();}
       if(effect.value==="turret"){unit.tapped=false;unit.attacking=false;unit.target=null;window.XLWBattleFlow?.forget(zone,idx);}
       if(effect.value==="tower"||effect.value==="suit")await window.xlwChargeEnergy(2,local,unit);
       if(effect.value==="guard"){
@@ -10560,7 +10560,7 @@ window.xlwExecutePlantGrowth = async function(boardUnit, targetExtraCard, zone, 
   logBattle(`🌳【${oldName}】成功成長為【${targetExtraCard.name}】（灌溉值: ${boardUnit.irrigation}）！`);
 
   if (targetExtraCard.id === "C-PLT-0018" || targetExtraCard.name?.includes("花苞子")) {
-    if (isPlayer) playerBonusScore += 1; else enemyBonusScore += 1;
+    if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(boardUnit, true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.(boardUnit, false, 1) ?? 1);
     logBattle(`🌸【花苞子】成長效果：獎勵 +1★！`);
     renderScore();
   }
@@ -10987,7 +10987,7 @@ window.xlwCheckCircusSpinReaction = async function(revealed, isPlayer) {
     const exZone = isPlayer ? playerExileZone : enemyExileZone;
     exZone.push(revealed);
     const revStars = parseInt(revealed.score) || 0;
-    if (isPlayer) playerBonusScore += revStars; else enemyBonusScore += revStars;
+    if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.("R-CCS-0046",true,revStars)??revStars); else enemyBonusScore += (window.xlwRewardWithDebbie?.("R-CCS-0046",false,revStars)??revStars);
     logBattle(`🔪【鈴鐺飛刀小丑 凱勒】飛刀奪命：敵方卡牌【${revealed.name}】被除外，獲得獎勵 +${revStars}★！`);
     if (typeof renderScore === "function") renderScore();
   }
@@ -11440,7 +11440,7 @@ window.xlwVillageMainStart = async function(kind,unit,zone,idx,isPlayer){
     if(!valid()||!target||field[target.zone]?.[target.idx]!==target.unit||!yokai(target.unit))return false;
     const destroyed=await destroyUnit(target.zone,target.idx,isPlayer?'player':'enemy',false);
     if(!current()||!destroyed)return false;
-    if(isPlayer)playerBonusScore+=1;else enemyBonusScore+=1;
+    if(isPlayer)playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1) ?? 1);else enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1) ?? 1);
     logBattle('【靈異驅魔師】破壞成功，獎勵 +1。');
     renderScore();render();return true;
   }finally{if(pending.get(token)===token)pending.delete(token);}
@@ -11474,7 +11474,7 @@ function xlwQueuePG2MainStart(isPlayer, enqueue) {
         }
         const scoreGain = transportCount * 2;
         if (scoreGain > 0) {
-          if (isPlayer) playerBonusScore += scoreGain; else enemyBonusScore += scoreGain;
+          if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.("惡氧花旦", true, scoreGain) ?? scoreGain); else enemyBonusScore += (window.xlwRewardWithDebbie?.("惡氧花旦", false, scoreGain) ?? scoreGain);
           logBattle(`🎭【惡氧花旦】巡迴演出（運輸單位 ${transportCount} 個）：獲得獎勵 +${scoreGain}★！`);
           if (typeof renderScore === "function") renderScore();
         }
@@ -11925,7 +11925,7 @@ window.xlwRunMainStart = async function(isPlayerSide) {
               field[z][idxOnBoard] = null;
               hand.push(th.card);
               for (const kc of savedKidnapped) hand.push(kc);
-              playerBonusScore += kidnappedTotalStars;
+              playerBonusScore += (window.xlwRewardWithDebbie?.(th,true,kidnappedTotalStars,true)??kidnappedTotalStars);
               logBattle(`🕷️【蜘蛛魔盜團偷天】得手撤退：偷天與被綁架卡牌回手牌，獲得獎勵 +${kidnappedTotalStars}★！`);
               if (typeof renderScore === "function") renderScore();
               if (typeof render === "function") render();
@@ -12091,7 +12091,7 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
 
       // ELE-0002 太陽能發電獸
       if ((cid.includes("ELE-0002") || cname.includes("太陽能發電獸")) && window.xlwGetFactionFieldCard(!isPlayer)) {
-        if (isPlayer) playerBonusScore += 1; else enemyBonusScore += 1;
+        if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
         logBattle("☀️【太陽能發電獸】結束階段：偵測到敵方場地卡，獎勵 +1★！");
       }
       // ELE-0003 天然氣發電獸: 此卡橫放時，使此卡被破壞
@@ -12118,13 +12118,13 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
       if (cid.includes("ELE-0023") || cname.includes("生質能發電獸")) {
         const myGrave = isPlayer ? graveyard : (window.XLW_ENEMY?.grave || []);
         if (myGrave.length >= 2) {
-          if (isPlayer) playerBonusScore += 1; else enemyBonusScore += 1;
+          if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
           logBattle("🌱【生質能發電獸】生質轉換：獎勵 +1★！");
         }
       }
       // ELE-0024 地熱發電獸: 結束階段時，若此卡處於橫放，則獎勵+X。X=你場上「地熱發電獸」的數量
       if ((cid.includes("ELE-0024") || cname.includes("地熱發電獸")) && u.tapped && geoCount > 0) {
-        if (isPlayer) playerBonusScore += geoCount; else enemyBonusScore += geoCount;
+        if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, geoCount) ?? geoCount); else enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, geoCount) ?? geoCount);
         logBattle(`🌋【地熱發電獸】地熱湧動：處於橫置狀態，獲得獎勵 +${geoCount}★！`);
       }
       // SR-EWD-0027 女教皇野人: 你的結束階段時限一次，可使此單位左右邊的野人單位橫放，若成功橫放2個單位，獎勵+1
@@ -12135,7 +12135,7 @@ window.xlwResolvePG2TurnEnd = async function(isPlayer = true) {
           u.priestessUsedTurn = turn;
           leftU.tapped = true;
           rightU.tapped = true;
-          if (isPlayer) playerBonusScore += 1; else enemyBonusScore += 1;
+          if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
           logBattle("👑【女教皇野人】祈禱儀式：橫放左右兩側野人單位，獎勵 +1★！");
         }
       }
@@ -12405,7 +12405,7 @@ window.xlwResolvePG2Destruction = async function(destroyedUnit, zone, idx, owner
   if (!isCombat && destroyedUnit._xlwDestroyEffectOwner===(isPlayerUnit?'player':'enemy') && window.xlwIsUnitBarbarian(destroyedUnit)) {
     const hasCatcher = [side + "front", side + "back"].some(z => (field[z] || []).some((u, i) => u && u !== destroyedUnit && (u.card?.id?.includes("EWD-0043") || u.card?.name?.includes("捕手野人")) && !window.isUnitSilenced(u, z, i)));
     if (hasCatcher) {
-      if (isPlayerUnit) playerBonusScore += 1; else enemyBonusScore += 1;
+      if (isPlayerUnit) playerBonusScore += (window.xlwRewardWithDebbie?.("捕手野人", true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.("捕手野人", false, 1) ?? 1);
       logBattle("🥎【捕手野人】精準接殺：我方野人因效果被破壞，獲得獎勵 +1★！");
       if (typeof renderScore === "function") renderScore();
     }
@@ -12418,7 +12418,7 @@ window.xlwResolvePG2Destruction = async function(destroyedUnit, zone, idx, owner
       patronCount += (field[z] || []).filter(u => u && window.xlwIsUnitPatron(u)).length;
     }
     if (patronCount > 0) {
-      if (isPlayerUnit) playerBonusScore += patronCount; else enemyBonusScore += patronCount;
+      if (isPlayerUnit) playerBonusScore += (window.xlwRewardWithDebbie?.(destroyedUnit, true, patronCount) ?? patronCount); else enemyBonusScore += (window.xlwRewardWithDebbie?.(destroyedUnit, false, patronCount) ?? patronCount);
       logBattle(`💰【酒醉的富豪】散財離場（${patronCount} 位酒客在場）：獲得獎勵 +${patronCount}★！`);
       if (typeof renderScore === "function") renderScore();
     }
@@ -13039,13 +13039,16 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   if(cardId==='RBT-0016'||cardName.includes('夾娃娃機'))await window.xlwResolveClawMachine?.(card,zone,idx,isPlayer);
   if((cardId==='R-SPT-0039'||cardName.includes('複製旅人'))&&(!isMultiplayer||isPlayer))await window.xlwResolveCopyTraveler?.(card);
 
+  // Shared positive reward, for normal summons and AI.
+  window.xlwResolveBabyReward?.(card,zone,idx,isPlayer);
+
   // 🍖💰 好野人 (EWD-0023 / EWD-0023-ALT / EWD-0023-泳裝): 立即：獎勵+3
   if (cardId.includes("EWD-0023") || cardName.includes("好野人")) {
     if (isPlayer) {
-      playerBonusScore += 3;
+      playerBonusScore += (window.xlwRewardWithDebbie?.(field[zone]?.[idx], true, 3) ?? 3);
       logBattle("🍖💰【好野人】財大氣粗：我方獲得額外獎勵 +3★！");
     } else {
-      enemyBonusScore += 3;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.(field[zone]?.[idx], false, 3) ?? 3);
       logBattle("🍖💰 對手【好野人】獲得額外獎勵 +3★！");
     }
     renderScore();
@@ -13570,7 +13573,7 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
         (field[oz] || []).forEach((u, i) => {
           if (u && u.card && (u.card.id?.includes("ELE-0004") || u.card.name?.includes("水力發電獸")) && !window.isUnitSilenced(u, oz, i)) {
             if (getUnitAtk(u, oz, i) >= summonedAtk) {
-              if (isPlayer) enemyBonusScore += 1; else playerBonusScore += 1;
+              if (isPlayer) enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1); else playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
               logBattle(`💧【水力發電獸】位能發電：敵方登場單位攻擊力不超過水力發電獸，獲得獎勵 +1★！`);
               renderScore();
             }
@@ -14303,7 +14306,7 @@ window.xlwResolveYarnEndReward = function(isPlayer = true) {
     (field[zone]||[]).forEach((unit,i)=>{
       if(!unit?.card || !(unit.card.id?.includes('VLG-0013')||unit.card.name==='毛線怪') || unit.xlwYarnRewardTurn===turn) return;
       unit.xlwYarnRewardTurn=turn;
-      if(confined&&!window.isUnitSilenced(unit,zone,i))reward++;
+      if(confined&&!window.isUnitSilenced(unit,zone,i))reward += (window.xlwRewardWithDebbie?.(unit, isPlayer, 1) ?? 1);
     });
   }
   if(reward) {
@@ -14481,7 +14484,7 @@ window.xlwResolveExpansionPostDestruction = async function(destroyedUnit, zone, 
   if (window.xlwIsUnitSucculent(card) && card.id !== "SSR-PLT-0025" && !card.name?.includes("爆爆仙人掌")) {
     const hasBoom = (field[side + "front"] || []).concat(field[side + "back"] || []).some(u => u && (u.card.id === "SSR-PLT-0025" || u.card.name?.includes("爆爆仙人掌")));
     if (hasBoom) {
-      if (isPlayerUnit) playerBonusScore += 2; else enemyBonusScore += 2;
+      if (isPlayerUnit) playerBonusScore += (window.xlwRewardWithDebbie?.("爆爆仙人掌", true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.("爆爆仙人掌", false, 2) ?? 2);
       logBattle(`💥【爆爆仙人掌】感應到多肉爆炸：獲得獎勵 +2★！`);
       renderScore();
     }
@@ -14514,7 +14517,7 @@ window.xlwResolveExpansionPostDestruction = async function(destroyedUnit, zone, 
   if (card.id === "R-ELE-0029" || card.name?.includes("森林發電獸")) {
     const irrBonus = Math.floor((destroyedUnit.irrigation || 0) / 2);
     if (irrBonus > 0) {
-      if (isPlayerUnit) playerBonusScore += irrBonus; else enemyBonusScore += irrBonus;
+      if (isPlayerUnit) playerBonusScore += (window.xlwRewardWithDebbie?.(destroyedUnit, true, irrBonus) ?? irrBonus); else enemyBonusScore += (window.xlwRewardWithDebbie?.(destroyedUnit, false, irrBonus) ?? irrBonus);
       logBattle(`🌲【森林發電獸】灌溉能源釋放（${destroyedUnit.irrigation || 0} 點灌溉）：獲得獎勵 +${irrBonus}★！`);
       renderScore();
     }
@@ -14524,7 +14527,7 @@ window.xlwResolveExpansionPostDestruction = async function(destroyedUnit, zone, 
   if (window.xlwIsUnitPowerPlant(card)) {
     const hasRabbit = (field[side + "front"] || []).concat(field[side + "back"] || []).some(u => u && (u.card.id === "R-ELE-0030" || u.card.name?.includes("北極兔")));
     if (hasRabbit) {
-      if (isPlayerUnit) playerBonusScore += 2; else enemyBonusScore += 2;
+      if (isPlayerUnit) playerBonusScore += (window.xlwRewardWithDebbie?.("北極兔", true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.("北極兔", false, 2) ?? 2);
       logBattle(`🐇【北極兔】感應電廠爆毀：獲得獎勵 +2★！`);
       renderScore();
     }
@@ -14857,7 +14860,7 @@ async function xlwEquipArmorSword(spellCard) {
     target.unit.equipments = (target.unit.equipments || []).filter(e => !String(e).includes("破甲劍"));
     target.unit.xlwArmorBreakSwords = (target.unit.xlwArmorBreakSwords || []).filter(s => s !== spellCard);
     if (!graveyard.includes(spellCard)) graveyard.push(spellCard);
-    playerBonusScore += 1;
+    playerBonusScore += (window.xlwRewardWithDebbie?.(target.unit, true, 1) ?? 1);
     await (window.xlwDrawFairyAware?.(1) ?? draw(1));
     logBattle("🪓【找不到飛斧的飛斧獸人】效果：裝備魔法卡進入墓地，獲得獎勵 +1★ 並抽 1 張牌！");
     renderScore();
@@ -20416,7 +20419,7 @@ async function castSpell(handIndex) {
           // 檢查找不到飛斧的飛斧獸人 (C-ORC-0067)
           if (target.unit.card.id === "C-ORC-0067" || target.unit.card.name?.includes("找不到飛斧的飛斧獸人")) {
             target.unit.equipments = target.unit.equipments.filter(e => !e.includes("迴旋飛斧"));
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(target.unit, true, 1) ?? 1);
             await (window.xlwDrawFairyAware?.(1) ?? draw(1));
             logBattle("🪓【找不到飛斧的飛斧獸人】效果：裝備魔法卡進入墓地，獲得獎勵 +1★ 並抽 1 張牌！");
             renderScore();
@@ -21434,10 +21437,10 @@ window.xlwReturnUnitToHand = async function(zone, idx) {
   // 寶寶獸人 (C-ORC-0012) 回手牌前得分效果
   if (unit.card && (unit.card.id === "C-ORC-0012" || unit.card.id === "R-ORC-0012" || unit.card.id === "SSR-ORC-0012" || unit.card.name?.includes("寶寶獸人")) && !window.isUnitSilenced(unit, zone, idx)) {
     if (isPlayer) {
-      playerBonusScore += 1;
+      playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1) ?? 1);
       logBattle("✨ 寶寶獸人 離場回手效果：我方額外獎勵 +1★！");
     } else {
-      enemyBonusScore += 1;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1) ?? 1);
       logBattle("✨ 對手 寶寶獸人 離場回手效果：對手額外獎勵 +1★！");
     }
     renderScore();
@@ -22278,11 +22281,11 @@ async function executeTributeEffects(selectedTributes) {
           }
           if (confinedCount > 0) {
             if (isPlayer) {
-              playerBonusScore += confinedCount;
+              playerBonusScore += (window.xlwRewardWithDebbie?.(unit,true,confinedCount,true)??confinedCount);
               logBattle(`✨ 毛線女孩 效果：我方額外獲得 +${confinedCount}★ 獎勵點數！`);
               renderScore();
             } else {
-              enemyBonusScore += confinedCount;
+              enemyBonusScore += (window.xlwRewardWithDebbie?.(unit,false,confinedCount,true)??confinedCount);
               logBattle(`✨ 對手 毛線女孩 效果：對手額外獲得 +${confinedCount}★ 獎勵點數！`);
               renderScore();
             }
@@ -22882,10 +22885,10 @@ async function xlwConfirmTributeOnce() {
         // 🌴 芭蕉精 (SR-VLG-0057 / SSR-VLG-0057): 此單位被獻祭時，獎勵+2
         if (unit.card.name?.includes("芭蕉精") || unit.card.id === "SR-VLG-0057" || unit.card.id === "SSR-VLG-0057") {
           if (t.zone.startsWith("player_")) {
-            playerBonusScore += 2;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 2, true) ?? 2);
             logBattle(`✨【芭蕉精】被獻祭：我方額外獎勵 +2 ★！`);
           } else {
-            enemyBonusScore += 2;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 2, true) ?? 2);
             logBattle(`✨【芭蕉精】被獻祭：對手額外獎勵 +2 ★！`);
           }
           renderScore();
@@ -23286,6 +23289,7 @@ async function performSummonToSlot(zone, idx) {
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
+    window.xlwResolveBabyReward?.(card,zone,idx,summonOwner);
     if (card.id?.includes('VRT-0051') || card.name==='亡靈女孩') await window.xlwResolveGhostGirl(summonOwner);
     if (card.id?.includes('VRT-0017') || card.name==='小骨灰') await window.xlwResolveSmallAsh(summonOwner);
     if(card.id?.includes('VRT-0027')||card.name==='誤診的亡靈醫生')await window.xlwResolveMisdiagnosis(card,zone,idx,summonOwner);
@@ -23440,10 +23444,10 @@ async function performSummonToSlot(zone, idx) {
         });
         if (prOnField) {
           if (isPlayer) {
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.("公關姐姐喵", true, 1) ?? 1);
             logBattle(`✨ 公關姐姐喵 效果：我方進行額外召喚單位，我方額外獎勵 +1 分！`);
           } else {
-            enemyBonusScore += 1;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.("公關姐姐喵", false, 1) ?? 1);
             logBattle(`✨ 公關姐姐喵 效果：對手進行額外召喚單位，對手額外獎勵 +1 分！`);
           }
           renderScore();
@@ -23461,7 +23465,7 @@ async function performSummonToSlot(zone, idx) {
     if (zone.startsWith("enemy_") && hasBlackMerchantOnField("player")) {
       const isArtwork = card && (card.faction === "藝術品" || card.deck === "藝術品" || card.id?.includes("ART"));
       if (isArtwork) {
-        playerBonusScore += 1;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("黑心網路賣家", true, 1) ?? 1);
         logBattle("✨ 黑心網路賣家 效果：我方將藝術品單位召喚至敵方場上，我方得分 +1 ★！");
       }
     }
@@ -23628,7 +23632,7 @@ async function performSummonToSlot(zone, idx) {
       if (card.id === "C-PLT-0019" || card.name?.includes("花仙女")) {
         const buds = (field[sidePrefix + "front"] || []).concat(field[sidePrefix + "back"] || []).filter(u => u && (u.card.id === "C-PLT-0018" || u.card.name?.includes("花苞子")));
         const xAmt = buds.length;
-        if (isPlayer) playerBonusScore += xAmt; else enemyBonusScore += xAmt;
+        if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, xAmt) ?? xAmt); else enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, xAmt) ?? xAmt);
         logBattle(`🧚【花仙女】立即效果：花苞子共有 ${xAmt} 個，獎勵 +${xAmt}★！`);
         renderScore();
       }
@@ -23678,7 +23682,7 @@ async function performSummonToSlot(zone, idx) {
           await destroyUnit(chosen.zone, chosen.idx, isPlayer ? "player" : "enemy", false);
           if (stars < 0) {
             const bonusGain = Math.abs(stars);
-            if (isPlayer) playerBonusScore += bonusGain; else enemyBonusScore += bonusGain;
+            if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, bonusGain) ?? bonusGain); else enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, bonusGain) ?? bonusGain);
             logBattle(`🔋【能源轉換獸】超載轉換：破壞負星電廠【${chosen.name}】（${stars}★），獲得獎勵 +${bonusGain}★！`);
             renderScore();
           }
@@ -23722,7 +23726,7 @@ async function performSummonToSlot(zone, idx) {
       }
 
       if (card.id === "SSR-CRB-0028" || card.name?.includes("白碳子")) {
-        if (isPlayer) playerBonusScore += 2; else enemyBonusScore += 2;
+        if (isPlayer) playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, 2) ?? 2);
         logBattle(`✨【白碳子】淨化登場：獎勵 +2★！`);
         renderScore();
       }
@@ -24137,12 +24141,12 @@ async function performSummonToSlot(zone, idx) {
             const pickVal = await showXLWChoiceModal("【蒸汽能量方塊】能量變現", "請選擇要轉換為分數的能量數量：", numChoices);
             const chosenCost = pickVal !== null && pickVal !== undefined ? Number(pickVal) : 0;
             if (chosenCost > 0 && window.xlwConsumeEnergy(chosenCost, true)) {
-              playerBonusScore += chosenCost;
+              playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, chosenCost) ?? chosenCost);
               logBattle(`💎【蒸汽能量方塊】能量超頻！消耗 ${chosenCost} 點能量，獲得 +${chosenCost}★ 獎勵！`);
               renderScore();
             }
           } else if (window.xlwConsumeEnergy(currentEnergy, false)) {
-            enemyBonusScore += currentEnergy;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, currentEnergy) ?? currentEnergy);
             logBattle(`💎 對手【蒸汽能量方塊】消耗 ${currentEnergy} 點能量，獲得 +${currentEnergy}★ 獎勵！`);
             renderScore();
           }
@@ -24520,9 +24524,9 @@ async function performSummonToSlot(zone, idx) {
         const expCount = exileList.filter(c => c && (c.id === "R-CAT-0059" || c.name?.includes("旅途的經驗"))).length;
         if (expCount > 0) {
           if (isPlayer) {
-            playerBonusScore += expCount;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, expCount) ?? expCount);
           } else {
-            enemyBonusScore += expCount;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, expCount) ?? expCount);
           }
           logBattle(`✨【${card.name}】立即效果發動：除外區有 ${expCount} 張【旅途的經驗】，獲得獎勵 +${expCount}★！`);
           renderScore();
@@ -24744,7 +24748,7 @@ async function performSummonToSlot(zone, idx) {
           (window.XLW_playerMagicForestUnits || []).forEach(uc => {
             totalUnderStars += Number(uc.score || uc.stars || 1);
           });
-          playerBonusScore += totalUnderStars;
+          playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, totalUnderStars) ?? totalUnderStars);
           renderScore();
           logBattle(`🔥【縱火旅人】立即效果：燒毀我方【魔法森林】！下方累積 ${window.XLW_playerMagicForestUnits.length} 張卡牌，獲得獎勵 +${totalUnderStars}★！`);
           window.XLW_playerMagicForestCard = null;
@@ -24763,8 +24767,8 @@ async function performSummonToSlot(zone, idx) {
             : true;
           if (doKill) {
             await destroyUnit(targetOz, idx, zone.startsWith("player_") ? "enemy" : "player", false);
-            if (zone.startsWith("player_")) playerBonusScore += 2;
-            else enemyBonusScore += 2;
+            if (zone.startsWith("player_")) playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, 2) ?? 2);
+            else enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, 2) ?? 2);
             renderScore();
             logBattle(`🤠【當牛仔的小旅人】效果發動：擊倒前方小旅人，獲得獎勵 +2★！`);
           }
@@ -25751,17 +25755,6 @@ async function performSummonToSlot(zone, idx) {
         }
       }
 
-      // C-ORC-0012 寶寶獸人
-      if (card.id === "C-ORC-0012" || card.id === "R-ORC-0012" || card.id === "SSR-ORC-0012" || card.name?.includes("寶寶獸人")) {
-        if (zone.startsWith("player_")) {
-          playerBonusScore += 1;
-          logBattle("✨ 寶寶獸人 立即效果：我方額外獎勵 +1★！");
-        } else {
-          enemyBonusScore += 1;
-          logBattle("✨ 對手 寶寶獸人 立即效果：對手額外獎勵 +1★！");
-        }
-        renderScore();
-      }
       // C-ORC-0016 駭獸人
       if (card.id === "C-ORC-0016" || card.id === "ORC-0016" || card.name?.includes("駭獸人")) {
         const isPlayer = zone.startsWith("player_");
@@ -26119,10 +26112,10 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         const stars = Math.floor(tappedCount / 2);
         if (stars > 0) {
           if (zone.startsWith("player_")) {
-            playerBonusScore += stars;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, stars) ?? stars);
             logBattle(`✨ 打卡的酒醉鄉民 立即效果：獲得場上橫置單位數量的一半（${tappedCount}/2 = ${stars}★）的額外獎勵！`);
           } else {
-            enemyBonusScore += stars;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, stars) ?? stars);
             logBattle(`✨ 對手 打卡的酒醉鄉民 立即效果：獲得場上橫置單位數量的一半（${tappedCount}/2 = ${stars}★）的對手額外獎勵！`);
           }
           renderScore();
@@ -26247,7 +26240,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
       else if (card.id === "R-VRT-0062" || card.name?.includes("不明人口")) {
         logBattle(`✨ 不明人口 立即效果發動：自爆！`);
         await destroyUnit(zone, idx, "player", false);
-        playerBonusScore += 2;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, 2, true) ?? 2);
         logBattle(`✨ 不明人口 效果：我方額外獲得 +2★ 獎勵！`);
         renderScore();
         render();
@@ -27046,14 +27039,14 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         }
         const bonusToPlayer = Math.floor(enemyTotalStars / 2);
         const bonusToEnemy = Math.floor(playerTotalStars / 2);
-        playerBonusScore += bonusToPlayer;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(card,true,bonusToPlayer)??bonusToPlayer);
         enemyBonusScore += bonusToEnemy;
         logBattle(`✨ 星靈判官 天秤座 效果：我方場上星星加總 ${playerTotalStars}，對手場上星星加總 ${enemyTotalStars}。我方獲得 +${bonusToPlayer}★ 獎勵，對手獲得 +${bonusToEnemy}★ 獎勵！`);
         renderScore();
       }
       else if (card.name?.includes("戴比") || card.id === "SSR-ORC-0010") {
         window.XLW_debbieActive = true;
-        logBattle("✨ 委託者 戴比 效果：準備在對手場上召喚小旅人，且我方場上所有獎勵單位的戰鬥成功額外獎勵 +1！");
+        logBattle("✨ 委託者 戴比 效果：準備在對手場上召喚小旅人，且我方場上所有獎勵單位的獎勵額外 +1！");
         await runDebbiePlacementFlow();
       }
       else if (card.name?.includes("獸人奶奶") || card.id === "R-ORC-0048") {
@@ -27087,7 +27080,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
                 const cleanup = cleanUnitLeavingField(fieldUnit, chosenField.zone);
                 field[chosenField.zone][chosenField.idx] = null;
                 hand.push(fieldUnit.card);
-                playerBonusScore += 3;
+                playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, 3) ?? 3);
                 await cleanup;
                 logBattle(`✨ 獸人奶奶 效果：將場上 ${chosenField.card.name} 與墓地 ${chosenGrave.name} 收回手牌，我方額外獲得 +3★ 獎勵！`);
                 if (isMultiplayer) sendFullGameStateToOpponent(false);
@@ -27186,7 +27179,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
               if (window.XLW_ENEMY.hand) {
                 window.XLW_ENEMY.hand.push(opt.card);
               }
-              playerBonusScore += 2;
+              playerBonusScore += (window.xlwRewardWithDebbie?.(card, true, 2) ?? 2);
               logBattle(`✨ 鈴鐺幫談判者 庫洛姆 效果：將被綁架的【${opt.card.name}】歸還給對手，我方獲得 +2★ 獎勵！`);
               renderScore();
               if (isMultiplayer) {
@@ -30983,10 +30976,10 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
     // 🐐 藍山羊 (GOT-0011): 此卡將山羊單位戰鬥破壞時，獎勵+3
     if (attackerCard && (attackerCard.id === "GOT-0011" || attackerCard.id === "R-GOT-0011" || attackerCard.name?.includes("藍山羊")) && defender && window.xlwIsGoatUnit(defender, defZone, defIdx)) {
       if (successOwner === "player") {
-        playerBonusScore += 3;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(attacker, true, 3) ?? 3);
         logBattle("🐐【藍山羊】狩獵山羊！額外獲得 +3★ 獎勵！");
       } else {
-        enemyBonusScore += 3;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.(attacker, false, 3) ?? 3);
         logBattle("🐐 對手【藍山羊】額外獲得 +3★ 獎勵！");
       }
       renderScore();
@@ -31107,7 +31100,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
   const loserZone = attackerSuccess ? defZone : attZone;
   const loserIdx = attackerSuccess ? defIdx : attIdx;
   if (loser?.card && (loser.card.id === "C-ORC-0060" || loser.card.name?.includes("作弊獸人")) && !window.isUnitSilenced(loser,loserZone,loserIdx)) {
-    if (loserZone.startsWith("player_")) playerBonusScore += 3; else enemyBonusScore += 3;
+    if (loserZone.startsWith("player_")) playerBonusScore += (window.xlwRewardWithDebbie?.(loser, true, 3) ?? 3); else enemyBonusScore += (window.xlwRewardWithDebbie?.(loser, false, 3) ?? 3);
     logBattle("【作弊獸人】戰鬥失敗，獎勵 +3★。");renderScore();
   }
 
@@ -31198,7 +31191,7 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
   // Kill-only rewards are awarded only after actual destruction, never on resistance/replacement.
   const destroyedEnemy = defenderWasBattleDestroyed;
   if (destroyedEnemy && attackerSuccess && /(?:^|-)ORC-0003$/.test(attackerCard.id || "")) {
-    if (defenderOwner === "enemy") playerBonusScore += 1; else enemyBonusScore += 1;
+    if (defenderOwner === "enemy") playerBonusScore += (window.xlwRewardWithDebbie?.(attacker, true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.(attacker, false, 1) ?? 1);
     renderScore();
   }
 
@@ -32242,11 +32235,11 @@ function triggerUpgradeBonus(isPlayer) {
   }
   if (hasKnight) {
     if (isPlayer) {
-      playerBonusScore += 2;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("中星城騎士", true, 2) ?? 2);
       logBattle("✨ 中星城騎士 被動效果：我方卡牌升級進化，我方額外獲得 +2★ 獎勵點數！");
       renderScore();
     } else {
-      enemyBonusScore += 2;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.("中星城騎士", false, 2) ?? 2);
       logBattle("✨ 對手 中星城騎士 被動效果：對手卡牌升級進化，對手額外獲得 +2★ 獎勵點數！");
       renderScore();
     }
@@ -32315,7 +32308,7 @@ function xlwObserveArtworkTaps() {
     const art=u.card.faction==='藝術品'||u.card.deck==='藝術品'||u.card.id?.includes('ART');
     if(art)xlwNotifyUnitTapped(zone,idx);
     if(u.card.id==='C-ART-0060'||u.card.name==='戰士陶俑'){
-      if(zone.startsWith('player_'))playerBonusScore+=1;else enemyBonusScore+=1;
+      if(zone.startsWith('player_'))playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1) ?? 1);else enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1) ?? 1);
       logBattle('【戰士陶俑】被橫放，獎勵+1。');
     }
   });
@@ -32332,10 +32325,11 @@ function xlwNotifyUnitTapped(zone, idx) {
   logBattle(`📸 偵測到場上的藝術品單位【${unitName}】被橫置！`);
   
   // 1. 害羞的斑點南瓜 (R-ART-0062)
-  const pumpkinCount=[side+'_front',side+'_back'].reduce((n,z)=>n+(field[z]||[]).filter((p,i)=>
-    p?.card&&(p.card.id==='R-ART-0062'||p.card.name==='害羞的斑點南瓜')&&!window.isUnitSilenced(p,z,i)).length,0);
+  const pumpkins=[side+'_front',side+'_back'].flatMap(z=>(field[z]||[]).filter((p,i)=>
+    p?.card&&(p.card.id==='R-ART-0062'||p.card.name==='害羞的斑點南瓜')&&!window.isUnitSilenced(p,z,i)));
+  const pumpkinCount=pumpkins.length;
   if (pumpkinCount > 0) {
-    const scoreAdd = pumpkinCount * 1;
+    const scoreAdd = pumpkins.reduce((sum,p)=>sum+(window.xlwRewardWithDebbie?.(p,side==='player',1)??1),0);
     if (side === "player") {
       playerBonusScore += scoreAdd;
       logBattle(`✨ 【害羞的斑點南瓜】被動效果：場上有 ${pumpkinCount} 個南瓜，我方額外獲得 +${scoreAdd}★ 獎勵點數！`);
@@ -32980,7 +32974,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
   else if (card.id === "R-VRT-0062" || card.name?.includes("不明人口")) {
     logBattle(`✨ 對手 不明人口 立即效果發動：自爆！`);
     await destroyUnit(destZone, destIdx, "enemy", false);
-    enemyBonusScore += 2;
+    enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, 2, true) ?? 2);
     logBattle(`✨ 對手 不明人口 效果：對手額外獲得 +2★ 獎勵！`);
     renderScore();
     render();
@@ -33491,7 +33485,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
   }
   else if (card.name?.includes("戴比") || card.id === "SSR-ORC-0010") {
     window.XLW_enemyDebbieActive = true;
-    logBattle("✨ 委託者 戴比 效果：準備在我方場上特殊召喚小旅人，且對手場上所有獎勵單位的戰鬥成功額外獎勵 +1！");
+    logBattle("✨ 委託者 戴比 效果：準備在我方場上特殊召喚小旅人，且對手場上所有獎勵單位的獎勵額外 +1！");
     
     // 1. First Little Traveler on player's side
     let candidatesPlayer = [];
@@ -33694,7 +33688,7 @@ async function triggerAiSummonEffects(card, destZone, destIdx) {
       const kidnapperUnit = field[opt.unitZone][opt.unitIdx];
       kidnapperUnit.kidnappedCards.splice(opt.cardIdx, 1);
       hand.push(opt.card);
-      enemyBonusScore += 2;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.(card, false, 2) ?? 2);
       logBattle(`✨ 對手 鈴鐺幫談判者 庫洛姆 效果：歸還被綁架的我方【${opt.card.name}】至我方手牌，對手獲得 +2★ 獎勵！`);
       renderScore();
       render();
@@ -34621,10 +34615,10 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     });
     if (hasAuntOrc) {
       if (isPlayerTraveler) {
-        enemyBonusScore += 1;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("阿姨獸人", false, 1) ?? 1);
         logBattle("✨ 對手 阿姨獸人 效果發動：我方小旅人被戰鬥破壞，對手額外獎勵 +1★！");
       } else {
-        playerBonusScore += 1;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("阿姨獸人", true, 1) ?? 1);
         logBattle("✨ 我方 阿姨獸人 效果發動：對手小旅人被戰鬥破壞，我方額外獎勵 +1★！");
       }
       renderScore();
@@ -35076,10 +35070,10 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   // 牆壁上的香蕉 (SR-ART-0025 / SSR-ART-0025) 被破壞得分
   if (unit.card.id === "SR-ART-0025" || unit.card.id === "SSR-ART-0025" || unit.card.name?.includes("牆壁上的香蕉")) {
     if (zone.startsWith("player_")) {
-      playerBonusScore += 3;
+      playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 3, true) ?? 3);
       logBattle(`💥 我方 牆壁上的香蕉 被破壞：我方額外獎勵 +3 ★！`);
     } else {
-      enemyBonusScore += 3;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 3, true) ?? 3);
       logBattle(`💥 對手 牆壁上的香蕉 被破壞：對手額外獎勵 +3 ★！`);
     }
   }
@@ -35160,12 +35154,12 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     let playerHasLandlord = ["player_front", "player_back"].some(z => field[z].some(u => u && (u.card?.id === "NEU-0036" || u.card?.name?.includes("恐怖的房東阿伯"))));
     let enemyHasLandlord = ["enemy_front", "enemy_back"].some(z => field[z].some(u => u && (u.card?.id === "NEU-0036" || u.card?.name?.includes("恐怖的房東阿伯"))));
     if (playerHasLandlord) {
-      playerBonusScore += 3;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("恐怖的房東阿伯", true, 3) ?? 3);
       logBattle("✨ 我方的 恐怖的房東阿伯 效果觸發：偵測到小旅人被破壞，我方獲得 +3★ 房租獎勵！");
       renderScore();
     }
     if (enemyHasLandlord) {
-      enemyBonusScore += 3;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.("恐怖的房東阿伯", false, 3) ?? 3);
       logBattle("✨ 對手的 恐怖的房東阿伯 效果觸發：偵測到小旅人被破壞，對手獲得 +3★ 房租獎勵！");
       renderScore();
     }
@@ -35764,11 +35758,11 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         const success = await window.xlwSpecialSummonUnit(token, isPlayerOwner);
         if (success) {
           if (isPlayerOwner) {
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(mageUnit, true, 1) ?? 1);
             logBattle("✨ 菇菇魔法師 效果：召喚小旅人成功，我方獎勵 +1★！");
             renderScore();
           } else {
-            enemyBonusScore += 1;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(mageUnit, false, 1) ?? 1);
             logBattle("✨ 對手 菇菇魔法師 效果：召喚小旅人成功，對手獎勵 +1★！");
             renderScore();
           }
@@ -35846,18 +35840,18 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
     }
     if (hasOtherMushroom) {
       if (isPlayerOwner) {
-        playerBonusScore += 2;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 2, true) ?? 2);
         logBattle("✨ 金幣蘑菇 效果：金幣蘑菇被破壞，我方場上有其他蘑菇，獲得 +2★ 獎勵！");
       } else {
-        enemyBonusScore += 2;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 2, true) ?? 2);
         logBattle("✨ 對手 金幣蘑菇 效果：金幣蘑菇被破壞，對手場上有其他蘑菇，獲得 +2★ 獎勵！");
       }
     } else {
       if (isPlayerOwner) {
-        playerBonusScore += 1;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1, true) ?? 1);
         logBattle("✨ 金幣蘑菇 效果：金幣蘑菇被破壞，我方獲得 +1★ 獎勵！");
       } else {
-        enemyBonusScore += 1;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1, true) ?? 1);
         logBattle("✨ 對手 金幣蘑菇 效果：金幣蘑菇被破壞，對手獲得 +1★ 獎勵！");
       }
     }
@@ -36318,10 +36312,10 @@ async function xlwOnUnitReturnedToDeck(card, ownerSide) {
           (u.card.id === "VRT-0008" || u.card.id === "SSSR-VRT-0008" || u.card.name?.includes("酒館女商人")) &&
           !window.isUnitSilenced(u, checkZone, i)) {
         if (ownerSide === "player") {
-          playerBonusScore += 1;
+          playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
           logBattle(`酒館女商人 效果發動：我方單位【${card.name}】被洗回牌庫，獎勵額外 +1★！`);
         } else {
-          enemyBonusScore += 1;
+          enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
           logBattle(`對手 酒館女商人 效果發動：對手單位【${card.name}】被洗回牌庫，對手獎勵額外 +1★！`);
         }
         renderScore();
@@ -36431,7 +36425,7 @@ async function triggerTeddyBearEffect() {
         });
       }
       if (count > 0) {
-        playerBonusScore += count;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("泰多貝亞", true, count) ?? count);
         logBattle(`✨ 熊頭幫老大 泰多貝亞 效果發動：我方綁架了 ${count} 張卡牌，我方額外獲得 +${count}★ 獎勵！`);
         renderScore();
       }
@@ -36448,7 +36442,7 @@ async function triggerTeddyBearEffect() {
         });
       }
       if (count > 0) {
-        enemyBonusScore += count;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("泰多貝亞", false, count) ?? count);
         logBattle(`✨ 對手 熊頭幫老大 泰多貝亞 效果發動：對手綁架了 ${count} 張卡牌，對手額外獲得 +${count}★ 獎勵！`);
         renderScore();
       }
@@ -39071,7 +39065,7 @@ async function runEnemyTurn() {
 
           // 🌴 芭蕉精 (SR-VLG-0057 / SSR-VLG-0057): 此單位被獻祭時，獎勵+2
           if (sac.unit && sac.unit.card && (sac.unit.card.name?.includes("芭蕉精") || sac.unit.card.id === "SR-VLG-0057" || sac.unit.card.id === "SSR-VLG-0057")) {
-            enemyBonusScore += 2;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(sac.unit, false, 2, true) ?? 2);
             logBattle(`✨【芭蕉精】被獻祭：對手額外獎勵 +2 ★！`);
             renderScore();
           }
@@ -39749,7 +39743,7 @@ async function runEnemyTurn() {
       if(window.XLW_ENEMY.expert&&['enemy_front','enemy_back'].some(z=>
         field[z].some((u,i)=>u?.card?.name?.includes('傲慢')&&!window.isUnitSilenced(u,z,i)))){
         const behind=calculateTotalStars(false)<calculateTotalStars(true);
-        if(behind)playerBonusScore+=2;else enemyBonusScore+=2;
+        if(behind)playerBonusScore+=2;else enemyBonusScore+=(window.xlwRewardWithDebbie?.("SSSR-NMS-0076",false,2)??2);
         logBattle('【傲慢】'+(behind?'我方':'對手')+'獎勵 +2★');
       }
       if (typeof window.runYokaiEndPhaseEffects === "function") await window.runYokaiEndPhaseEffects(false);
@@ -39957,7 +39951,7 @@ async function endPlayerTurnAndRunEnemy() {
   const endGoatCount = window.xlwCountGoats("player");
   const hasTiti = ["player_front", "player_back"].some(z => (field[z] || []).some((u, i) => u && (u.card.id === "GOT-0033" || u.card.name?.includes("羊妹蒂蒂")) && !window.isUnitSilenced(u, z, i)));
   if (hasTiti && endGoatCount >= 4) {
-    playerBonusScore += 2;
+    playerBonusScore += (window.xlwRewardWithDebbie?.("羊妹蒂蒂", true, 2) ?? 2);
     logBattle(`🎀【羊妹蒂蒂】羊群歡聚！場上山羊達 ${endGoatCount} 隻，獲得 +2★ 獎勵！`);
     renderScore();
   }
@@ -40040,7 +40034,7 @@ async function endPlayerTurnAndRunEnemy() {
   // ⚓ 退休老水手 (R-STP-0035): 結束階段時若本回合發動充能且能量電池已達上限，獎勵+1
   const hasOldSailor = ["player_front", "player_back"].some(z => (field[z] || []).some((u, i) => u && (u.card.id === "R-STP-0035" || u.card.name?.includes("退休老水手")) && !window.isUnitSilenced(u, z, i)));
   if (hasOldSailor && window.xlwGetSteamEnergy(true) >= window.xlwGetMaxSteamEnergy(true)) {
-    playerBonusScore += 1;
+    playerBonusScore += (window.xlwRewardWithDebbie?.("退休老水手", true, 1) ?? 1);
     logBattle("⚓【退休老水手】悠哉品茶：能量滿載，獲得獎勵 +1★！");
     renderScore();
   }
@@ -40103,7 +40097,7 @@ async function endPlayerTurnAndRunEnemy() {
       enemyBonusScore += 2;
       logBattle("👑【神罰七宗罪 傲慢】效果：我方總分低於對手，改為使對手 獎勵 +2★！");
     } else {
-      playerBonusScore += 2;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("SSSR-NMS-0076",true,2)??2);
       logBattle("👑【神罰七宗罪 傲慢】效果：我方總分未落後，我方獲得 獎勵 +2★！");
     }
     renderScore();
@@ -42526,7 +42520,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
             const bIdx = extraList.findIndex(c => c && (c.id === "C-PLT-0018" || c.name?.includes("花苞子")));
             const budCard = bIdx >= 0 ? extraList.splice(bIdx, 1)[0] : { name: "花苞子", id: "C-PLT-0018", attack: 0, score: 1, type: "unit" };
             targetSeed.unit.card = structuredClone(budCard);
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(targetSeed.unit, true, 1) ?? 1);
             logBattle(`🌸【花公主】效果：使【魔法種子】成長為【花苞子】，獎勵 +1★！`);
           }
           renderScore();
@@ -42773,7 +42767,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
       const doPeace = await showXLWConfirm("【和平巨星 約翰】共存充能", `主要階段限一次！場上有 ${mechC} 機械與 ${humanC} 人型（共 ${pairs} 組）！是否發動效果獲得獎勵 +${pairs}★ 及充能 +${pairs}？`);
       if (doPeace) {
         obj.peaceJohnUsedThisTurn = turn;
-        playerBonusScore += pairs;
+        playerBonusScore += (window.xlwRewardWithDebbie?.(obj, true, pairs) ?? pairs);
         renderScore();
         await window.xlwChargeEnergy(pairs, true);
         logBattle(`☮️【和平巨星 約翰】和平演說：獲得獎勵 +${pairs}★ 及充能 +${pairs}！`);
@@ -44803,7 +44797,7 @@ function renderField() {
                     
                     cat1.unit.tapped = true;
                     cat2.unit.tapped = true;
-                    playerBonusScore += 1;
+                    playerBonusScore += (window.xlwRewardWithDebbie?.(obj, true, 1) ?? 1);
                     obj.fatMeowUsedTurn = turn;
                     logBattle(`✨ 肥宅喵 效果：橫置我方【${cat1.unit.card.name}】與【${cat2.unit.card.name}】，我方額外獲得 +1★ 獎勵！`);
                     if (isMultiplayer) sendFullGameStateToOpponent(false);
@@ -45773,7 +45767,7 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
                   "是否發動【扒手】效果：使我方額外獲得 +2★ 點數？（此單位已處於橫置狀態）"
                 );
                 if (confirmUse) {
-                  playerBonusScore += 2;
+                  playerBonusScore += (window.xlwRewardWithDebbie?.(obj, true, 2) ?? 2);
                   obj.pashouEffectUsedTurn = turn;
                   
                   logBattle("✨ 扒手 效果：使我方獲得 +2★ 額外分數！");
@@ -49045,7 +49039,7 @@ function setupWebSocketEvents() {
         if (zone.startsWith("player_") && hasBlackMerchantOnField("enemy")) {
           const isArtwork = card && (card.faction === "藝術品" || card.deck === "藝術品" || card.id?.includes("ART"));
           if (isArtwork) {
-            enemyBonusScore += 1;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.("黑心網路賣家", false, 1) ?? 1);
             logBattle("✨ 對手 黑心網路賣家 效果：對手將藝術品單位召喚至我方場上，對手得分 +1 ★！");
           }
         }
@@ -49101,7 +49095,7 @@ function setupWebSocketEvents() {
           }
           else if (card.name?.includes("戴比") || card.id === "SSR-ORC-0010") {
             window.XLW_enemyDebbieActive = true;
-            logBattle("✨ 委託者 戴比 效果：對手召喚了 委託者 戴比，我方可決定對手召喚的小旅人的位置，且對手場上所有獎勵單位的戰鬥成功額外獎勵 +1！");
+            logBattle("✨ 委託者 戴比 效果：對手召喚了 委託者 戴比，對手將選擇小旅人的位置，且對手場上所有獎勵單位的獎勵額外 +1！");
           } else if (card.id === "CAT-0002" || card.name?.includes("喵媽媽")) {
             window.XLW_enemyMeowMotherPending = true;
             logBattle("✨ 對手 喵媽媽 效果：下個回合的我方防守階段，對手被破壞的偷襲單位將回到手牌！");
@@ -50147,7 +50141,7 @@ function setupWebSocketEvents() {
         if (idx >= 0) unit.kidnappedCards.splice(idx, 1);
       }
       hand.push(data.card);
-      enemyBonusScore += 2;
+      enemyBonusScore += (window.xlwRewardWithDebbie?.("鈴鐺幫談判者",false,2)??2);
       logBattle(`✨ 對手 鈴鐺幫談判者 庫洛姆 效果：歸還被綁架的我方【${data.card.name}】至我方手牌，對手獲得 +2★ 獎勵！`);
       renderScore();
       render();
@@ -50762,7 +50756,7 @@ async function triggerSneakAttackSuccessEffects(card) {
   if (card.id === "CAT_0050" || card.name.includes("打手喵")) {
     const confirmUse = await showXLWConfirm("打手喵 效果發動", "是否發動【打手喵】效果：我方額外分數 +1★？");
     if (confirmUse) {
-      playerBonusScore += 1;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("打手喵", true, 1) ?? 1);
       logBattle(`🥷 打手喵 效果發動：我方額外分數 +1★。`);
       renderScore();
     }
@@ -50806,7 +50800,7 @@ async function triggerSneakAttackSuccessEffects(card) {
     const pts = window.XLW_turnSneakCount || 1;
     const confirmUse = await showXLWConfirm("黑幫首喵 凱特琳 效果發動", `是否發動【黑幫首喵 凱特琳】效果：獲得等同本回合偷襲成功次數的額外分數 (+${pts}★)？`);
     if (confirmUse) {
-      playerBonusScore += pts;
+      playerBonusScore += (window.xlwRewardWithDebbie?.("凱特琳", true, pts) ?? pts);
       logBattle(`👑 黑幫首喵 凱特琳 效果發動：本回合已累計偷襲 ${pts} 次，我方額外分數 +${pts}★。`);
       renderScore();
     }
@@ -51232,7 +51226,7 @@ async function triggerEnemySneakAttackSuccessEffects(card) {
 
   // (e) 打手喵 (Brawler Meow)
   if (card.id === "CAT_0050" || card.name.includes("打手喵")) {
-    enemyBonusScore += 1;
+    enemyBonusScore += (window.xlwRewardWithDebbie?.("打手喵", false, 1) ?? 1);
     logBattle(`🥷 對手 打手喵 效果發動：對手額外分數 +1★。`);
     renderScore();
   }
@@ -51251,7 +51245,7 @@ async function triggerEnemySneakAttackSuccessEffects(card) {
   }
   if (card.id === "SSR-CAT-0052" || card.id === "CAT_0052" || card.id === "R-CAT-0052" || card.name.includes("凱特琳") || hasCaitlynOnField) {
     const pts = window.XLW_turnSneakCount || 1;
-    enemyBonusScore += pts;
+    enemyBonusScore += (window.xlwRewardWithDebbie?.("凱特琳", false, pts) ?? pts);
     logBattle(`👑 對手 黑幫首喵 凱特琳 效果發動：本回合已累計偷襲 ${pts} 次，對手額外分數 +${pts}★。`);
     renderScore();
   }
@@ -53251,6 +53245,45 @@ function showCORSProtocolWarning() {
   document.body.appendChild(overlay);
 }
 
+// Debbie is a continuous on-field reward modifier. Apply it only at an actual positive
+// unit reward, never to a score snapshot, a payment, or an unrelated spell's reward.
+// String selectors are used only by legacy reward paths that already identified their source.
+window.xlwRewardWithDebbie = function(source, isPlayer, amount, leavingField = false) {
+  if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || !source) return amount;
+  const rows=isPlayer?["player_front","player_back"]:["enemy_front","enemy_back"];
+  const entries=rows.flatMap(zone=>(field[zone]||[]).flatMap((unit,idx)=>unit?.card?[{unit,zone,idx}]:[]));
+  const active=entry=>!window.isUnitSilenced?.(entry.unit,entry.zone,entry.idx);
+  const sourceCard=typeof source==="object"?(source.card||source):null;
+  const match=entries.find(entry=>typeof source==="string"?
+    (active(entry) && (entry.unit.card.id===source || entry.unit.card.name?.includes(source))):
+    (entry.unit===source || entry.unit.card===sourceCard ||
+      (sourceCard?._xlwInstanceId && entry.unit.card._xlwInstanceId===sourceCard._xlwInstanceId)));
+  const actual=match?.unit.card||(leavingField?sourceCard:null);
+  if (!actual || (match&&!active(match)) ||
+      !(actual.keywords?.includes("獎勵") || String(actual.effect_text||"").includes("獎勵"))) return amount;
+  const bonus=entries.filter(entry=>active(entry)&&
+    (/(?:^|-)ORC-0010(?:-|$)/.test(entry.unit.card.id||"") ||
+     /委託者[\s　]*[戴黛]比/.test(entry.unit.card.name||""))).length;
+  if (!bonus) return amount;
+  logBattle(`✨【委託者 戴比】使【${actual.name}】的獎勵額外 +${bonus}★！`);
+  return Number(amount)+bonus;
+};
+
+// A physical board entry can earn the immediate reward only once.
+window.xlwResolveBabyReward = function(card, zone, idx, isPlayer) {
+  if (!card || !(/(?:^|-)ORC-0012(?:-|$)/.test(card.id||"") || card.name?.includes("寶寶獸人")) ||
+      (isMultiplayer && !isPlayer)) return;
+  const baby=field[zone]?.[idx];
+  if (!baby?.card || baby.card.id!==card.id ||
+      (card._xlwInstanceId && baby.card._xlwInstanceId!==card._xlwInstanceId) ||
+      baby.xlwBabyRewardResolved || window.isUnitSilenced(baby,zone,idx)) return;
+  baby.xlwBabyRewardResolved=true;
+  const gain=window.xlwRewardWithDebbie?.(baby,isPlayer,1)??1;
+  if(isPlayer)playerBonusScore+=gain;else enemyBonusScore+=gain;
+  logBattle(`✨【寶寶獸人】立即效果：獎勵 +${gain}★！`);
+  renderScore();
+};
+
 // 通用戰鬥成功獎勵處理
 async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
   if (!unit || !unit.card || !oppUnit) return;
@@ -53424,10 +53457,10 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
         }
         exileCard(card, isPlayer ? "player" : "enemy");
         if (isPlayer) {
-          playerBonusScore += starsGained;
+          playerBonusScore += (window.xlwRewardWithDebbie?.("墓園長 阿古拉",true,starsGained)??starsGained);
           logBattle(`✨【墓園長 阿古拉】效果發動：除外戰鬥成功的【${card.name}】，我方獲得 +${starsGained}★ 得分！`);
         } else {
-          enemyBonusScore += starsGained;
+          enemyBonusScore += (window.xlwRewardWithDebbie?.("墓園長 阿古拉",false,starsGained)??starsGained);
           logBattle(`✨ 對手【墓園長 阿古拉】效果發動：除外戰鬥成功的【${card.name}】，對手獲得 +${starsGained}★ 得分！`);
         }
         renderScore();
@@ -53557,12 +53590,10 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
   }
   if (unit.equipments && unit.equipments.some(eq => eq.includes("戰錘"))) {
     baseReward += 1;
-    hasRewardEffect = true;
     logBattle(`🔨【阿庫瑪的戰錘】裝備效果：戰鬥成功額外獎勵 +1★！`);
   }
   if (isAttacker && ((isPlayer && window.XLW_playerOrcAwardActiveUntil >= turn) || (!isPlayer && window.XLW_enemyOrcAwardActiveUntil >= turn))) {
     baseReward += 1;
-    hasRewardEffect = true;
   }
   // ORC-0011 盾牌獸人 & R-ORC-0050 盾牌獸人的盾牌 鄰近戰鬥成功效果
   let uZone = null, uIdx = -1;
@@ -53584,7 +53615,6 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
           const hasShieldEquip = neighborUnit.equipments && neighborUnit.equipments.some(eq => eq.includes("盾牌獸人的盾牌") || eq.includes("盾牌"));
           if ((isShieldOrc || hasShieldEquip) && !window.isUnitSilenced(neighborUnit, uZone, nIdx)) {
             baseReward += 1;
-            hasRewardEffect = true;
             logBattle(`✨ 鄰近【${neighborUnit.card.name}】的效果：【${unit.card.name}】戰鬥成功，額外獎勵 +1★！`);
           }
         }
@@ -53701,7 +53731,6 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
   }
   if (unit.steakBonus && isAttacker) {
     baseReward += 5;
-    hasRewardEffect = true;
   }
   if ((cid === "ORC-0005" || name?.includes("突擊獸人")) && isAttacker) {
     baseReward += 2;
@@ -53736,9 +53765,8 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
     logBattle(`✨【虛擬獸人機甲】戰鬥成功，自帶效果獎勵 +1★！`);
   }
   
-  if (hasRewardEffect && ((isPlayer && window.XLW_debbieActive) || (!isPlayer && window.XLW_enemyDebbieActive))) {
-    baseReward += 1;
-    logBattle(`✨ 委託者 戴比 被動：使該單位的戰鬥成功獎勵額外 +1★！`);
+  if (hasRewardEffect && baseReward > 0) {
+    baseReward = window.xlwRewardWithDebbie?.(unit, isPlayer, baseReward) ?? baseReward;
   }
   
   if (baseReward > 0) {
@@ -53873,10 +53901,10 @@ async function applyCombatSuccessReward(unit, oppUnit, owner, isAttacker) {
       const oppAtk = getUnitAtk(oppUnit);
       if (myAtk - oppAtk >= 3) {
         if (isPlayer) {
-          playerBonusScore += 2;
+          playerBonusScore += (window.xlwRewardWithDebbie?.("獸人粉絲", true, 2) ?? 2);
           logBattle(`✨ 獸人粉絲 被動：獸人單位 ${card.name} 戰鬥成功且攻擊力超出對方 3 點以上，我方獲得 +2★ 獎勵！`);
         } else {
-          enemyBonusScore += 2;
+          enemyBonusScore += (window.xlwRewardWithDebbie?.("獸人粉絲", false, 2) ?? 2);
           logBattle(`✨ 獸人粉絲 被動：對手獸人單位 ${card.name} 戰鬥成功且攻擊力超出我方 3 點以上，對手獲得 +2★ 獎勵！`);
         }
         renderScore();
@@ -56562,10 +56590,10 @@ async function xlwCheckBananaMarquisMovement(isPlayerOwner) {
           field[targetZone][targetIdx] = movingUnit;
           
           if (isPlayerOwner) {
-            playerBonusScore += 1;
+            playerBonusScore += (window.xlwRewardWithDebbie?.(movingUnit, true, 1, true) ?? 1);
             logBattle(`✨ 【香蕉侯】效果發動：移動至對手場上 ${targetZone === "enemy_front" ? "前排" : "後排"}位置，我方獲得 +1★ 獎勵點數！`);
           } else {
-            enemyBonusScore += 1;
+            enemyBonusScore += (window.xlwRewardWithDebbie?.(movingUnit, false, 1, true) ?? 1);
             logBattle(`✨ 【香蕉侯】效果發動：移動至我方場上 ${targetZone === "player_front" ? "前排" : "後排"}位置，對手獲得 +1★ 獎勵點數！`);
           }
           
@@ -56622,7 +56650,7 @@ window.xlwResolveFence = async function(source,zone,idx){
   if(!captor||!(captor===selected.unit||selected.unit.card?._xlwInstanceId&&captor.card?._xlwInstanceId===selected.unit.card._xlwInstanceId))return false;
   const card=window.XLWDuelConsistency.takeKnownCard(captor.kidnappedCards,selected.card);if(!card)return false;
   const owner=card.originalOwner||card.owner||card.ownerSide||'enemy',pile=owner==='player'?deck:(window.XLW_ENEMY.deck ||= []);
-  pile.push(card);shuffle(pile);const stars=window.xlwPrintedCardStars(card);playerBonusScore+=stars;
+  pile.push(card);shuffle(pile);const stars=window.xlwPrintedCardStars(card);playerBonusScore += (window.xlwRewardWithDebbie?.(current(), true, stars) ?? stars);
   current().xiaozangEffectUsedTurn=turn;window.XLW_playerActionsPerformedThisTurn=true;
   logBattle(`【銷贓】將【${card.name}】洗回${owner==='player'?'我方':'對手'}牌庫，獎勵${stars>=0?'+':''}${stars}★。`);
   render();if(isMultiplayer)sendFullGameStateToOpponent(false);return true;
@@ -57643,7 +57671,7 @@ window.xlwCheckTacticalPhaseTriggers = async function(activeSide) {
     for (const z of ["enemy_front", "enemy_back"]) {
       (field[z] || []).forEach((u, i) => {
         if (u && u.card && (u.card.id === "R-ORC-0061" || u.card.name?.includes("挑釁獸人")) && !window.isUnitSilenced(u, z, i)) {
-          oppTauntCount++;
+          oppTauntCount += (window.xlwRewardWithDebbie?.(u, false, 1) ?? 1);
         }
       });
     }
@@ -57750,7 +57778,7 @@ window.xlwCheckTacticalPhaseTriggers = async function(activeSide) {
     for (const z of ["player_front", "player_back"]) {
       (field[z] || []).forEach((u, i) => {
         if (u && u.card && (u.card.id === "R-ORC-0061" || u.card.name?.includes("挑釁獸人")) && !window.isUnitSilenced(u, z, i)) {
-          myTauntCount++;
+          myTauntCount += (window.xlwRewardWithDebbie?.(u, true, 1) ?? 1);
         }
       });
     }
@@ -58373,12 +58401,12 @@ window.xlwResolveTurnStartEffects = async function(isPlayerSide) {
               const starsVal = Number(exiledDevour.card.score ?? exiledDevour.card.stars ?? 0) || 0;
               if (isPlayerSide) {
                 exileCard(exiledDevour.card, "player");
-                playerBonusScore += starsVal;
+                playerBonusScore += (window.xlwRewardWithDebbie?.(u, true, starsVal) ?? starsVal);
                 renderScore();
                 logBattle(`✨【大胃王雅雅】效果發動：除外底層【${exiledDevour.card.name}】，獲得 +${starsVal}★ 獎勵！`);
               } else {
                 exileCard(exiledDevour.card, "enemy");
-                enemyBonusScore += starsVal;
+                enemyBonusScore += (window.xlwRewardWithDebbie?.(u, false, starsVal) ?? starsVal);
                 renderScore();
                 logBattle(`✨ 對手【大胃王雅雅】效果發動：除外底層【${exiledDevour.card.name}】，獲得 +${starsVal}★ 獎勵！`);
               }
@@ -58888,10 +58916,10 @@ window.xlwResolveEndPhaseEffects = async function(isPlayerSide) {
     const doSage = isPlayerSide ? await showXLWConfirm("【魔族四天王 賢者】效果發動", `結束階段時，是否發動【賢者】效果？\n使你獎勵 +${X}★，並使敵方場上所有單位被賦予 +1 攻擊力直到你的下回合結束時。`) : true;
     if (doSage) {
       if (isPlayerSide) {
-        playerBonusScore += X;
+        playerBonusScore += (window.xlwRewardWithDebbie?.("魔族四天王 賢者", true, X) ?? X);
         logBattle(`✨【魔族四天王 賢者】效果發動：我方獎勵 +${X}★！`);
       } else {
-        enemyBonusScore += X;
+        enemyBonusScore += (window.xlwRewardWithDebbie?.("魔族四天王 賢者", false, X) ?? X);
         logBattle(`✨ 對手【魔族四天王 賢者】效果發動：對手獎勵 +${X}★！`);
       }
       renderScore();
@@ -58999,12 +59027,12 @@ window.xlwResolveEndPhaseEffects = async function(isPlayerSide) {
     const selfMilled = isPlayerSide ? (window.XLW_cardsMilledThisTurn_player || 0) : (window.XLW_cardsMilledThisTurn_enemy || 0);
     const oppMilled = isPlayerSide ? (window.XLW_cardsMilledThisTurn_enemy || 0) : (window.XLW_cardsMilledThisTurn_player || 0);
     if (oppMilled > 0) {
-      if (isPlayerSide) playerBonusScore += 2; else enemyBonusScore += 2;
+      if (isPlayerSide) playerBonusScore += (window.xlwRewardWithDebbie?.("瘟疫姊", true, 2) ?? 2); else enemyBonusScore += (window.xlwRewardWithDebbie?.("瘟疫姊", false, 2) ?? 2);
       logBattle(`✨【瘟疫姊】結束階段效果發動：本回合敵方有卡牌進入墓地，獲得 +2★ 獎勵！`);
       renderScore();
       render();
     } else if (selfMilled > 0) {
-      if (isPlayerSide) playerBonusScore += 1; else enemyBonusScore += 1;
+      if (isPlayerSide) playerBonusScore += (window.xlwRewardWithDebbie?.("瘟疫姊", true, 1) ?? 1); else enemyBonusScore += (window.xlwRewardWithDebbie?.("瘟疫姊", false, 1) ?? 1);
       logBattle(`✨【瘟疫姊】結束階段效果發動：本回合有卡牌進入墓地，獲得 +1★ 獎勵！`);
       renderScore();
       render();

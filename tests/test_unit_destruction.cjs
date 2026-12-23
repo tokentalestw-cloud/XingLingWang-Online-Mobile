@@ -39,7 +39,10 @@ function fixture(withRewards = false) {
   vm.createContext(g);
   vm.runInContext(source.slice(source.indexOf('// PG2 midseason:'),source.indexOf('window.xlwResolveNuclearUpkeep')),g);
   vm.runInContext(code, g);
-  if (withRewards) vm.runInContext(section('applyCombatSuccessReward'), g);
+  if (withRewards) {
+    vm.runInContext(source.slice(source.indexOf('window.xlwRewardWithDebbie ='),source.indexOf('// 通用戰鬥成功獎勵處理')),g);
+    vm.runInContext(section('applyCombatSuccessReward'), g);
+  }
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/battle_flow.js'), 'utf8'), g);
   return g;
 }
@@ -198,4 +201,95 @@ for(const side of ['player','enemy'])for(const defense of [5,6,8])test('Unbeaten
  g.field[side+'_front'][0]=attacker;g.field[other+'_front'][0]=target;
  await g.resolveUnitCombat(side+'_front',0,other+'_front',0,other);
  assert.equal(side==='player'?g.playerBonusScore:g.enemyBonusScore,defense<=6?2:0);
+});
+
+// Use the real card catalog, shared reward handler, and combat resolver rather than
+// simulating card names or substituting the new reward algorithm.
+const rewardCatalog = JSON.parse(fs.readFileSync(path.join(__dirname,'../data/cards.json'),'utf8'));
+function rewardUnit(id, attack, props={}) {
+  const card=rewardCatalog.find(c=>c.id===id);
+  assert.ok(card,id);
+  return { card:{...card,attack:attack??card.attack},equipments:[],...props };
+}
+function rewardFixture(side, online=true) {
+  const g=fixture(true);
+  g.isMultiplayer=online;
+  g.isUnitSilenced=u=>!!u?.silenced;
+  g.checkUnitHasPiercing=u=>!!u.piercing;
+  g.field[side+'_back'][4]=rewardUnit('SSR-ORC-0010');
+  return g;
+}
+function bonus(g,side){return side==='player'?g.playerBonusScore:g.enemyBonusScore;}
+test('Red Star Cup spectator: actual card has one star, not three',()=>{
+  const c=rewardUnit('SSSR-NMS-0092').card;
+  assert.equal(c.score,1);assert.equal(Number(c.attack),1);
+});
+for(const online of [false,true])for(const side of ['player','enemy']){
+  const other=side==='player'?'enemy':'player';
+  test('Debbie boosts successful unit rewards on the correct side: '+online+'/'+side,async()=>{
+    const g=rewardFixture(side,online),u=rewardUnit('ORC-0005',5);
+    g.XLW_debbieActive=false;g.XLW_enemyDebbieActive=false;
+    g.field[side+'_front'][0]=u;g.field[other+'_front'][0]=unit('target',2);
+    await g.resolveUnitCombat(side+'_front',0,other+'_front',0,other);
+    assert.equal(bonus(g,side),3);assert.equal(bonus(g,other),0);
+  });
+  test('Debbie applies one extra per actual Cleaver destruction: '+online+'/'+side,async()=>{
+    for(const protectedFront of [false,true]){
+      const g=rewardFixture(side,online),u=rewardUnit('ORC-0003',5,{piercing:true});
+      g.field[side+'_front'][0]=u;
+      g.field[other+'_front'][0]=unit(protectedFront?'C-ART-0061':'front',2);
+      g.field[other+'_back'][0]=unit('rear',2);
+      await g.resolveUnitCombat(side+'_front',0,other+'_front',0,other);
+      assert.equal(bonus(g,side),protectedFront?2:4);assert.equal(bonus(g,other),0);
+    }
+  });
+  test('Debbie boosts Cheating Orc failure reward: '+online+'/'+side,async()=>{
+    const g=rewardFixture(side,online);
+    g.field[side+'_front'][0]=rewardUnit('C-ORC-0060',1);
+    g.field[other+'_front'][0]=unit('target',5);
+    await g.resolveUnitCombat(side+'_front',0,other+'_front',0,other);
+    assert.equal(bonus(g,side),4);assert.equal(bonus(g,other),0);
+  });
+  test('Baby Orc immediate reward is once per entry, with online authority: '+online+'/'+side,()=>{
+    const g=rewardFixture(side,online),baby=rewardUnit('R-ORC-0012');
+    const zone=side+'_front';g.field[zone][0]=baby;
+    g.xlwResolveBabyReward(baby.card,zone,0,side==='player');
+    g.xlwResolveBabyReward(baby.card,zone,0,side==='player');
+    const expected=online&&side==='enemy'?0:2;
+    assert.equal(bonus(g,side),expected);assert.equal(bonus(g,other),0);
+    g.field[zone][0]=rewardUnit('R-ORC-0012');
+    g.xlwResolveBabyReward(g.field[zone][0].card,zone,0,side==='player');
+    assert.equal(bonus(g,side),expected*2);
+  });
+}
+test('Debbie continuous aura ends upon leaving or silence; no stale or opponent-side flag',async()=>{
+  const g=rewardFixture('player'),u=rewardUnit('ORC-0005',5),opp=unit('target',1);
+  g.field.player_front[0]=u;
+  g.field.enemy_back[4]=rewardUnit('ORC-0010');
+  g.XLW_debbieActive=true;
+  await g.applyCombatSuccessReward(u,opp,'player',true);assert.equal(g.playerBonusScore,3);
+  g.field.player_back[4].silenced=true;
+  await g.applyCombatSuccessReward(u,opp,'player',true);assert.equal(g.playerBonusScore,5);
+  g.field.player_back[4]=null;
+  await g.applyCombatSuccessReward(u,opp,'player',true);assert.equal(g.playerBonusScore,7);
+});
+test('Debbie stacks only on positive on-field unit rewards; unrelated effects remain unchanged',()=>{
+  const g=rewardFixture('player'),u=rewardUnit('ORC-0005',5);
+  g.field.player_front[0]=u;g.field.player_back[3]=rewardUnit('ORC-0010');
+  assert.equal(g.xlwRewardWithDebbie(u,true,2),4);
+  assert.equal(g.xlwRewardWithDebbie(u,true,0),0);
+  assert.equal(g.xlwRewardWithDebbie(u,true,-2),-2);
+  const unrelated=unit('ordinary',3);g.field.player_front[1]=unrelated;
+  assert.equal(g.xlwRewardWithDebbie(unrelated,true,2),2);
+  assert.equal(g.xlwRewardWithDebbie(u,false,2),2);
+  assert.equal(g.xlwRewardWithDebbie(rewardUnit('ORC-0005'),true,2),2);
+  u.silenced=true;assert.equal(g.xlwRewardWithDebbie(u,true,2),2);
+});
+test('Debbie boosts each active Yarn Monster end reward exactly once',()=>{
+  const g=rewardFixture('player');g.isUnitConfined=()=>true;g.xlwLogSharedCardEffect=()=>{};
+  vm.runInContext(source.slice(source.indexOf('window.xlwResolveYarnEndReward ='),source.indexOf('// End Yarn Monster reward.')),g);
+  g.field.player_front[0]=rewardUnit('R-VLG-0013');g.field.player_front[1]=rewardUnit('SSR-VLG-0013');
+  g.field.enemy_front[0]=unit('confined',2);
+  assert.equal(g.xlwResolveYarnEndReward(true),4);assert.equal(g.xlwResolveYarnEndReward(true),0);
+  assert.equal(g.playerBonusScore,4);
 });
