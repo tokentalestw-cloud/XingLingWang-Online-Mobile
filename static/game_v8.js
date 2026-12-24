@@ -3989,6 +3989,7 @@ window.xlwPG2RuinExplorerDraw = function(card,own){
 
 window.xlwOnCardEntersGraveyard = async function(card, isPlayer, fromField) {
   if (!card) return;
+  if(window.xlwReturnLeafToExtra?.(card,isPlayer))return;
   if(card._xlwPG2ReturnedTo || (window.XLWPG2 && card._xlwPG2NoReturnZone!==(isPlayer?'player':'enemy')+':grave' && window.XLWPG2.owner(card,isPlayer?'player':'enemy')!==(isPlayer?'player':'enemy')))return;
   if(card._xlwPG2EntryEvent&&window.XLWPG2&&!window.XLWPG2.once(card._xlwPG2EntryEvent,card,'grave-entry'))return;
   if(/(?:進入|進到|送入|進)墓地(?:時|後)|被破壞(?:時|後)/.test(card.effect_text||''))await window.xlwBeforeCardEvent?.(card,isPlayer,'timed-unit',card._xlwPG2EntryEvent||'grave:'+turn+':'+card._xlwInstanceId);
@@ -5119,14 +5120,39 @@ window.xlwTriggerSageEffect = async function(isPlayerSide, sageUnit) {
   }
 };
 
+// 葉靈的消逝是送墓時的去向替代；保留同一張實體卡及原持有者。
+window.xlwIsLeafSpirit = card => /(?:^|-)NMS-0079(?:-|$)/.test(card?.id||"") || card?.name==="葉靈";
+window.xlwReturnLeafToExtra = function(card, isPlayer) {
+  if (!window.xlwIsLeafSpirit(card)) return false;
+  const own=card.originalOwner==="player"?true:card.originalOwner==="enemy"?false:isPlayer;
+  const extra=own?playerExtraDeck:enemyExtraDeck;
+  if(!Array.isArray(extra))return false;
+  const same=c=>c===card || !!(card._xlwInstanceId&&c?._xlwInstanceId===card._xlwInstanceId);
+  const graves=[graveyard,enemyGraveyard,window.XLW_ENEMY?.grave];
+  for(const pile of new Set(graves))if(Array.isArray(pile))for(let i=pile.length-1;i>=0;i--)if(same(pile[i]))pile.splice(i,1);
+  card.originalOwner=own?"player":"enemy";
+  delete card._xlwPG2NoReturnZone;delete card._xlwPG2ReturnedTo;
+  if(!extra.some(same)){
+    extra.push(card);
+    logBattle(`🍃【葉靈】消逝：返回${own?"我方":"對手"}額外區，可再次召喚。`);
+  }
+  if(typeof renderExtraDecks==="function")renderExtraDecks();
+  return true;
+};
+window.xlwRecoverLeafGraves = function() {
+  for(const [pile,own] of [[graveyard,true],[enemyGraveyard,false],[window.XLW_ENEMY?.grave,false]])
+    if(Array.isArray(pile))for(const card of [...pile])if(window.xlwIsLeafSpirit(card))window.xlwReturnLeafToExtra(card,own);
+};
+
 // 葉靈訓練師米兒：每次實際使用魔法卡，每個有效的米兒可從自己的額外區召喚一張葉靈。
 window.xlwResolveMierMagicUse = async function(isPlayer, castedCard) {
   if (!["magic", "魔法"].includes(castedCard?.type) || (!isPlayer && isMultiplayer)) return 0;
+  window.xlwRecoverLeafGraves?.();
   const side = isPlayer ? "player_" : "enemy_";
   const extra = () => isPlayer ? playerExtraDeck : enemyExtraDeck;
   const empty = () => isPlayer ? window.xlwGetEmptyPlayerSlots() : window.xlwGetEmptyEnemySlots();
   const isMier = card => card?.id?.includes("NMS-0078") || card?.name === "葉靈訓練師 米兒";
-  const isLeaf = card => card?.id?.includes("NMS-0079") || card?.name === "葉靈";
+  const isLeaf = card => window.xlwIsLeafSpirit?.(card) ?? (card?.id?.includes("NMS-0079") || card?.name === "葉靈");
   const roster = ["front", "back"].flatMap(row => (field[side + row] || []).flatMap((unit, idx) =>
     isMier(unit?.card) && !window.isUnitSilenced(unit, side + row, idx) ? [{unit, zone: side + row, idx}] : []));
   let summoned = 0;
@@ -5694,6 +5720,18 @@ window.xlwCheckRhinoDeploy = async function(isPlayer) {
 };
 
 // 🪓 找不到飛斧的飛斧獸人 (C-ORC-0067)
+window.xlwAwardLostAxeReward = async function(unit, zone, idx, spellCard, isPlayer) {
+  const live=field[zone]?.[idx];
+  const source=live?.card&&(live===unit||live.card===unit?.card||live.card._xlwInstanceId&&live.card._xlwInstanceId===unit?.card?._xlwInstanceId)?live:unit;
+  const gain=window.xlwRewardWithDebbie?.(source,isPlayer,1)??1;
+  if(isPlayer)playerBonusScore+=gain;else enemyBonusScore+=gain;
+  if(window.xlwDrawFairyAware)await window.xlwDrawFairyAware(1,isPlayer);
+  else if(isPlayer)await draw(1);
+  else if(window.XLW_ENEMY?.deck?.length)window.XLW_ENEMY.hand.push(window.XLW_ENEMY.deck.pop());
+  logBattle(`🪓✨【找不到飛斧的飛斧獸人】${isPlayer?"我方":"對手"}將裝備【${spellCard.name}】送入墓地，獲得 +${gain}★ 獎勵並抽 1 張牌！`);
+  renderScore();
+  return gain;
+};
 window.xlwCheckLostAxeOrcTrigger = async function(unit, zone, idx, spellCard, isPlayer) {
   if (!unit || !unit.card || !spellCard) return false;
   const isLostAxe = unit.card.id === "C-ORC-0067" || unit.card.name?.includes("找不到飛斧的飛斧獸人");
@@ -5730,20 +5768,9 @@ window.xlwCheckLostAxeOrcTrigger = async function(unit, zone, idx, spellCard, is
   
   const graveCard = structuredClone(window.xlwTakeTrackedOrcEquipment?.(unit,spellCard)||spellCard);
   graveCard.type = "magic";
-  if (isPlayer) {
-    graveyard.push(graveCard);
-    playerBonusScore += (window.xlwRewardWithDebbie?.(unit, true, 1) ?? 1);
-    await (window.xlwDrawFairyAware?.(1) ?? draw(1));
-    logBattle(`🪓✨【找不到飛斧的飛斧獸人】效果發動：將裝備【${spellCard.name}】送入墓地，我方獲得 +1★ 獎勵並抽 1 張牌！`);
-  } else {
-    window.XLW_ENEMY.grave.push(graveCard);
-    enemyBonusScore += (window.xlwRewardWithDebbie?.(unit, false, 1) ?? 1);
-    if (window.XLW_ENEMY.deck && window.XLW_ENEMY.deck.length > 0) {
-      window.XLW_ENEMY.hand.push(window.XLW_ENEMY.deck.pop());
-    }
-    logBattle(`🪓✨ 對手【找不到飛斧的飛斧獸人】效果發動：將裝備【${spellCard.name}】送入墓地，對手獲得 +1★ 獎勵並抽 1 張牌！`);
-  }
-  renderScore();
+  if (isPlayer) graveyard.push(graveCard);
+  else (window.XLW_ENEMY.grave ||= enemyGraveyard).push(graveCard);
+  await window.xlwAwardLostAxeReward(unit,zone,idx,spellCard,isPlayer);
   render();
   return true;
 };
@@ -5892,6 +5919,7 @@ function xlwGravePile(pile, isPlayer) {
     value(...cards) {
       for (const card of cards) {
         if (!xlwIsPileCard(card)) continue;
+        if(window.xlwReturnLeafToExtra?.(card,isPlayer))continue;
         const holder=window.xlwCardGraveOwner?.(card,isPlayer) ?? isPlayer;
         if(holder!==isPlayer){
           const target=holder?graveyard:(window.XLW_ENEMY.grave ||= enemyGraveyard);
@@ -14860,10 +14888,7 @@ async function xlwEquipArmorSword(spellCard) {
     target.unit.equipments = (target.unit.equipments || []).filter(e => !String(e).includes("破甲劍"));
     target.unit.xlwArmorBreakSwords = (target.unit.xlwArmorBreakSwords || []).filter(s => s !== spellCard);
     if (!graveyard.includes(spellCard)) graveyard.push(spellCard);
-    playerBonusScore += (window.xlwRewardWithDebbie?.(target.unit, true, 1) ?? 1);
-    await (window.xlwDrawFairyAware?.(1) ?? draw(1));
-    logBattle("🪓【找不到飛斧的飛斧獸人】效果：裝備魔法卡進入墓地，獲得獎勵 +1★ 並抽 1 張牌！");
-    renderScore();
+    await window.xlwAwardLostAxeReward(target.unit,target.zone,target.idx,spellCard,true);
   }
   render();
 }
@@ -20419,10 +20444,7 @@ async function castSpell(handIndex) {
           // 檢查找不到飛斧的飛斧獸人 (C-ORC-0067)
           if (target.unit.card.id === "C-ORC-0067" || target.unit.card.name?.includes("找不到飛斧的飛斧獸人")) {
             target.unit.equipments = target.unit.equipments.filter(e => !e.includes("迴旋飛斧"));
-            playerBonusScore += (window.xlwRewardWithDebbie?.(target.unit, true, 1) ?? 1);
-            await (window.xlwDrawFairyAware?.(1) ?? draw(1));
-            logBattle("🪓【找不到飛斧的飛斧獸人】效果：裝備魔法卡進入墓地，獲得獎勵 +1★ 並抽 1 張牌！");
-            renderScore();
+            await window.xlwAwardLostAxeReward(target.unit,target.zone,target.idx,card,true);
           }
           if (isMultiplayer) sendFullGameStateToOpponent();
           render();
@@ -27705,7 +27727,7 @@ function xlwDrawTurnClock(state,read) {
   node.hidden=false;node.style.left=rect.left+'px';node.style.top=Math.min(rect.bottom+5,window.innerHeight-43)+'px';node.style.width=rect.width+'px';
   node.dataset.urgent=String(seconds<=15);node.dataset.expired=String(seconds===0);
   window.XLWAudio?.observeClock?.(state,read);
-  const label=state.paused?'等待對手':seconds===0?'時間到':state.phase==='召喚階段'?'召喚剩餘':'回合剩餘',total=Math.max(0,Math.ceil(state.remaining/1000));
+  const label=state.paused?'等待對手':seconds===0?'時間到':state.phase==='召喚階段'?'召喚剩餘':state.phase==='戰術佈陣'?'佈陣剩餘':'回合剩餘',total=Math.max(0,Math.ceil(state.remaining/1000));
   node.innerHTML=`<span>${label}<small>${state.paused?'暫停計時':'回合 '+Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}</small></span><strong>${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}</strong>`;
 }
 function xlwEnsureTurnClock() {
@@ -35249,6 +35271,8 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
         enemyGraveyard.push(unit.card);
         logBattle(`✨ ${unit.card.name} 被破壞，回到對手墓地。`);
       }
+    } else if (window.xlwReturnLeafToExtra?.(unit.card,owner==="player")) {
+      // Leaf Spirit always returns to its original holder, not the controller.
     } else if (unit.card.id === "C-ART-0072" || unit.card.name === "木乃伊" || window.xlwCardHasKeyword(unit.card, "消逝")) {
       const extraOwner = unit.card.id === "SR-EWD-0055" ? (owner === "player" ? "enemy" : "player") : owner;
       (extraOwner === "player" ? playerExtraDeck : enemyExtraDeck).push(unit.card);
@@ -40210,7 +40234,7 @@ async function endPlayerTurnAndRunEnemy() {
     await discarded;
   }
   // 檢查倒數階段
-  handleTurnEndCountdownLogic();
+  handleTurnEndCountdownLogic(true);
   if (isGameOverFlag && !window.XLW_isPuzzleMode) return;
 
   // 檢測我方是否滿足提早結束的宣告條件，若滿足則彈出詢問視窗（殘局模式不觸發Call Game詢問）
@@ -40301,6 +40325,7 @@ async function endPlayerTurnAndRunEnemy() {
     
     window.xlwExpireOrcCampDiscount?.(); isMyTurn = false;
     phase = "抽牌階段";
+    window.xlwAdvanceNewCountdownAtHandoff?.();
     turn++; // 保持雙方視覺回合數一致
     window.XLW_enemyNeedsToDraw = true;
     window.XLW_playerNeedsToDraw = false;
@@ -40316,6 +40341,7 @@ async function endPlayerTurnAndRunEnemy() {
   } else {
     // 進入對手回合
     window.xlwExpireOrcCampDiscount?.(); isMyTurn = false; // Fix: Set to false before AI turn
+    window.xlwAdvanceNewCountdownAtHandoff?.();
     await runEnemyTurn();
 
     // 檢查倒數階段
@@ -40326,6 +40352,7 @@ async function endPlayerTurnAndRunEnemy() {
     xlwCleanExpiredTempEquips(turn);
 
     // 回到我方新回合
+    window.xlwAdvanceNewCountdownAtHandoff?.();
     turn++;
     window.XLW_isPlayerTurnEnding = false;
     window.XLW_turnSneakCount = 0;
@@ -43169,8 +43196,9 @@ function renderField() {
                 obj.magicImmune = true;
                 logBattle(`✨ 法術保護 效果：${obj.card.name} 獲得永久對魔法抗性！`);
               }
-              await window.xlwCheckLostAxeOrcTrigger?.(obj, zone, idx, spellCard, true);
-              if (isMultiplayer) {
+              const lostAxeConsumed=await window.xlwCheckLostAxeOrcTrigger?.(obj, zone, idx, spellCard, true);
+              if (isMultiplayer && lostAxeConsumed) sendFullGameStateToOpponent(false);
+              else if (isMultiplayer) {
                 ws.send(JSON.stringify({
                   action: "equip_spell_resolved",
                   zone: zone,
@@ -48836,9 +48864,10 @@ function setupWebSocketEvents() {
         // The countdown cannot consume more than one lane per completed turn.
         const validCountdown = !s.countdownActive || (Number.isSafeInteger(s.countdownRemaining) &&
           s.countdownRemaining >= Math.max(0, 5 - (s.turn || 0)) && s.countdownRemaining <= 5);
-        if (validCountdown) {
+        if (validCountdown && (!countdownActive || s.countdownActive || recoveredTerminal)) {
+          const alreadyCounting=countdownActive;
           if (s.countdownActive !== undefined) { countdownActive = s.countdownActive; window.countdownActive = s.countdownActive; }
-          if (s.countdownRemaining !== undefined) { countdownRemaining = s.countdownRemaining; window.countdownRemaining = s.countdownRemaining; }
+          if (s.countdownRemaining !== undefined) { countdownRemaining = window.countdownRemaining = alreadyCounting && s.countdownActive ? Math.min(countdownRemaining,s.countdownRemaining) : s.countdownRemaining; }
           if (s.countdownTriggerTurn !== undefined) { countdownTriggerTurn = s.countdownTriggerTurn; window.countdownTriggerTurn = s.countdownTriggerTurn; }
           if (s.countdownTriggerRole !== undefined) { countdownTriggerRole = s.countdownTriggerRole; window.countdownTriggerRole = s.countdownTriggerRole; }
         }
@@ -50035,6 +50064,7 @@ function setupWebSocketEvents() {
       // 換到我方回合
       window.xlwExpireOrcCampDiscount?.(); isMyTurn = true;
       turn = data.next_turn;
+      window.xlwAdvanceNewCountdownAtHandoff?.();
       window.XLW_turnSneakCount = 0;
       window.XLW_meowToyShopUsedThisTurn = false;
       window.XLW_enemyMeowToyShopUsedThisTurn = false;
@@ -52997,36 +53027,44 @@ async function checkCallGameAtTurnStart(isMyTurnStarting) {
 }
 
 function handleTurnEndCountdownLogic(isPlayerEnding = isMyTurn) {
-  if (isGameOverFlag || window.XLW_callGameDeclared || window.XLW_isPuzzleMode) return;
+  if (isGameOverFlag || window.XLW_isPuzzleMode) return;
   if (isMultiplayer && countdownActive && (!Number.isSafeInteger(countdownRemaining) ||
       countdownRemaining < Math.max(1, 6 - turn) || countdownRemaining > 5)) {
     countdownActive = window.countdownActive = false;
     countdownRemaining = window.countdownRemaining = 5;
+    countdownTriggerTurn = window.countdownTriggerTurn = null;
+    countdownTriggerRole = window.countdownTriggerRole = null;
   }
-
   if (!countdownActive) {
-    const isPlayerDeckEmpty = (deck.length === 0);
-    const isEnemyDeckEmpty = (window.XLW_ENEMY.deck && window.XLW_ENEMY.deck.length === 0);
-    
-    if (isPlayerEnding ? isPlayerDeckEmpty : isEnemyDeckEmpty) {
-      countdownActive = true;
-      countdownRemaining = 4;
-      logBattle("⚠️ 偵測到有玩家牌組已空！進入生死倒數階段！中央星星戰線卡5已反灰。");
+    const pile=isPlayerEnding?deck:window.XLW_ENEMY?.deck;
+    if(Array.isArray(pile)&&pile.length===0) {
+      countdownActive=window.countdownActive=true;
+      countdownRemaining=window.countdownRemaining=5;
+      countdownTriggerTurn=window.countdownTriggerTurn=turn;
+      countdownTriggerRole=window.countdownTriggerRole=isMultiplayer?player_role:(isPlayerEnding?"player":"enemy");
+      logBattle("⚠️ 回合結束，牌庫已空！進入生死倒數第 5 回合。");
       render();
     }
-  } else {
-    countdownRemaining--;
-    if (countdownRemaining === 0) {
-      logBattle("⚠️ 星星戰線卡1已反灰！倒數結束，遊戲結束！");
-      if (isMultiplayer) sendFullGameStateToOpponent(false);
-      executeGameOverCalculations();
-      return;
-    } else {
-      logBattle(`⚠️ 倒數階段：星星戰線卡${countdownRemaining + 1}已反灰！剩餘 ${countdownRemaining} 回合。`);
-      render();
-    }
+    return;
   }
+  // The initial empty-deck end is 5, not a consumed countdown round.
+  if(countdownRemaining===5&&countdownTriggerTurn===turn)return;
+  countdownRemaining=window.countdownRemaining=countdownRemaining-1;
+  if (countdownRemaining===0) {
+    logBattle("⚠️ 星星戰線卡1已反灰！倒數結束，遊戲結束！");
+    if(isMultiplayer)sendFullGameStateToOpponent(false);
+    executeGameOverCalculations();
+    return;
+  }
+  logBattle(`⚠️ 倒數階段：星星戰線卡${countdownRemaining+1}已反灰！剩餘 ${countdownRemaining} 回合。`);
+  render();
 }
+window.xlwAdvanceNewCountdownAtHandoff = function() {
+  if(!countdownActive||countdownRemaining!==5||!Number.isSafeInteger(countdownTriggerTurn))return;
+  countdownRemaining=window.countdownRemaining=4;
+  logBattle("⚠️ 下一位玩家開始回合：倒數 4，中央星星戰線卡5已反灰。");
+  render();
+};
 
 function executeGameOverCalculations(isCallGame = false) {
   if (isGameOverFlag) return;
@@ -53260,7 +53298,7 @@ window.xlwRewardWithDebbie = function(source, isPlayer, amount, leavingField = f
       (sourceCard?._xlwInstanceId && entry.unit.card._xlwInstanceId===sourceCard._xlwInstanceId)));
   const actual=match?.unit.card||(leavingField?sourceCard:null);
   if (!actual || (match&&!active(match)) ||
-      !(actual.keywords?.includes("獎勵") || String(actual.effect_text||"").includes("獎勵"))) return amount;
+      !(actual.keywords?.includes("獎勵") || String(actual.effect_text||"").includes("獎勵") || /(?:^|-)ORC-0067(?:-|$)/.test(actual.id||"") || actual.name?.includes("找不到飛斧的飛斧獸人"))) return amount;
   const bonus=entries.filter(entry=>active(entry)&&
     (/(?:^|-)ORC-0010(?:-|$)/.test(entry.unit.card.id||"") ||
      /委託者[\s　]*[戴黛]比/.test(entry.unit.card.name||""))).length;

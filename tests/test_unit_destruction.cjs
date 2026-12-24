@@ -293,3 +293,18 @@ test('Debbie boosts each active Yarn Monster end reward exactly once',()=>{
   assert.equal(g.xlwResolveYarnEndReward(true),4);assert.equal(g.xlwResolveYarnEndReward(true),0);
   assert.equal(g.playerBonusScore,4);
 });
+
+for(const side of ['player','enemy'])for(const online of [false,true])test('Lost Axe equipment award uses actual Debbie bonus and reports it: '+side+'/'+online,async()=>{
+ const g=rewardFixture(side,online),u=rewardUnit('C-ORC-0067'),zone=side+'_front',own=side==='player',logs=[];
+ g.structuredClone=structuredClone;g.logBattle=m=>logs.push(m);g.field[zone][0]=u;const cards=rewardCatalog;
+ const spell={...cards.find(c=>c.id==='R-ORC-0034'),_xlwInstanceId:'equip-1'};assert.ok(spell.name);u.equipments=[spell.name];
+ g.deck=[{id:'draw1'},{id:'draw2'}];g.XLW_ENEMY.deck=[{id:'draw1'},{id:'draw2'}];g.xlwDrawFairyAware=async(n,isPlayer)=>{const d=isPlayer?g.deck:g.XLW_ENEMY.deck,h=isPlayer?g.hand:g.XLW_ENEMY.hand;for(let i=0;i<n&&d.length;i++)h.push(d.pop());};
+ vm.runInContext(source.slice(source.indexOf('window.xlwAwardLostAxeReward ='),source.indexOf('async function checkPopulationCap(')),g);
+ assert.equal(await g.xlwCheckLostAxeOrcTrigger(u,zone,0,spell,own),true);assert.equal(bonus(g,side),2);assert.equal(u.equipments.length,0);assert.equal((own?g.graveyard:g.XLW_ENEMY.grave).length,1);assert.equal((own?g.hand:g.XLW_ENEMY.hand).length,1);assert.ok(logs.some(m=>m.includes('獲得 +2★')));
+ g.field[side+'_back'][4]=null;u.equipments=[spell.name];await g.xlwCheckLostAxeOrcTrigger(u,zone,0,{...spell,_xlwInstanceId:'equip-2'},own);assert.equal(bonus(g,side),3);assert.equal((own?g.deck:g.XLW_ENEMY.deck).length,0);
+});
+for(const side of ['player','enemy'])test('actual destruction of Leaf Spirit returns to original-owner extra, never grave: '+side,async()=>{
+ const g=fixture(true);g.structuredClone=structuredClone;const u=rewardUnit('SR-NMS-0079',1);u.card.originalOwner=side;u.card._xlwInstanceId='leaf';const other=side==='player'?'enemy':'player';
+ vm.runInContext(source.slice(source.indexOf('window.xlwIsLeafSpirit ='),source.indexOf('window.xlwResolveMierMagicUse =')),g);
+ g.field[other+'_front'][0]=u;await g.destroyUnit(other+'_front',0,other,false,true);assert.equal(g.field[other+'_front'][0],null);assert.equal((side==='player'?g.playerExtraDeck:g.enemyExtraDeck).length,1);assert.equal(g.graveyard.length+g.enemyGraveyard.length,0);
+});

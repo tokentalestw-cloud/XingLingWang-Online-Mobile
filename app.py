@@ -371,7 +371,7 @@ class ConnectionManager:
                 clock = message.get("clock")
                 if (isinstance(clock, dict) and clock.get("owner") == sender_role
                     and isinstance(clock.get("turn"), int) and clock["turn"] >= 1
-                    and all(isinstance(clock.get(key), (int, float)) and 0 <= clock[key] <= 120000
+                    and all(isinstance(clock.get(key), (int, float)) and 0 <= clock[key] <= 180000
                             for key in ("remaining", "stageRemaining"))):
                     packet = {"action": "turn_clock", "clock": {key: clock.get(key) for key in
                               ("turn", "owner", "phase", "remaining", "stageRemaining", "paused")}}

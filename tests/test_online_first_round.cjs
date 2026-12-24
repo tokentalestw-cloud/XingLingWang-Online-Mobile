@@ -172,3 +172,13 @@ test('an old chain reply cannot close a new spell with a different identifier',a
  await receive({action:'spell_chain_resolve',chainId:'old-chain',chainLength:1,parentSummonRequestId:'old-parent'});
  assert.equal(g.spellChainStack.length,1);assert.deepEqual(errors,[]);
 });
+
+for(const role of ['player1','player2'])test(role+' empty deck effect at end produces 5 then 4 on peer handoff, and cannot be cleared by a stale live packet',async()=>{
+ const {g,receive,results,errors}=fixture(role);g.turn=8;g.isMyTurn=true;g.deck=[{id:'drawn'}];g.hand.push(g.deck.pop());
+ g.handleTurnEndCountdownLogic(true);assert.equal(g.countdownRemaining,5);assert.equal(g.countdownActive,true);
+ g.xlwAdvanceNewCountdownAtHandoff();assert.equal(g.countdownRemaining,4);assert.equal(g.countdownActive,true);
+ g.isMyTurn=false;g.turn=9;await receive({action:'sync_game_state',state:snapshot(9,{countdownActive:false,countdownRemaining:5})});
+ assert.equal(g.countdownActive,true);assert.equal(g.countdownRemaining,4);assert.deepEqual(results,[]);assert.deepEqual(errors,[]);
+ const other=fixture(role);other.g.turn=8;await other.receive({action:'end_turn',next_turn:9,state:snapshot(9,{countdownActive:true,countdownRemaining:4,countdownTriggerTurn:8,countdownTriggerRole:role==='player1'?'player2':'player1'})});
+ assert.equal(other.g.turn,9);assert.equal(other.g.countdownRemaining,4);assert.equal(other.g.countdownActive,true);assert.deepEqual(other.errors,[]);
+});

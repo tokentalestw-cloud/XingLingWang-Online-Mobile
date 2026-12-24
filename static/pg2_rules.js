@@ -19,6 +19,7 @@
    if(!card||typeof card!=='object')return false;
    const holder=owner(card,side);
    card.originalOwner ||= holder;
+   if(zone==='grave'&&global.xlwReturnLeafToExtra?.(card,holder==='player'))return false;
    if(holder!==side&&card._xlwPG2NoReturnZone!==side+':'+zone){
     const target=getPile(holder,zone);if(!Array.isArray(target))return false;
     card._xlwPG2ReturnedTo=holder+':'+zone;

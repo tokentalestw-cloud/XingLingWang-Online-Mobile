@@ -8,12 +8,12 @@ const spell={id:'NMG-0009',name:'和平巨人',type:'magic'};
 const mier=id=>({card:{id:'SSR-NMS-0078',name:'葉靈訓練師 米兒',_xlwInstanceId:id}});
 const leaf=id=>({id:'SR-NMS-0079',name:'葉靈',type:'unit',_xlwInstanceId:id,score:'X',attack:'X'});
 function fixture(own=true,multi=false){
- const g={console,structuredClone,turn:3,phase:'召喚階段',isMultiplayer:multi,isMyTurn:own,field:board(),hand:[],playerExtraDeck:[],enemyExtraDeck:[],playerBonusScore:0,enemyBonusScore:0,render(){},renderExtraDecks(){},renderScore(){},logBattle(){},sendFullGameStateToOpponent(){},xlwBlueStarRequirement:()=>false,xlwIsTengu:()=>false,isUnitSilenced:(u,z,i)=>!!u.silenced||i<0,showXLWConfirm:async()=>true,showXLWChoiceModal:async()=>0,xlwPrepareImmediateEffect:async(c,z,i,side,opts)=>assert.equal(opts.skipImmediate,true),xlwResolveSoulSummonCover:async()=>false};
- g.window=g;
+ const g={console,structuredClone,turn:3,phase:'召喚階段',isMultiplayer:multi,isMyTurn:own,field:board(),hand:[],graveyard:[],enemyGraveyard:[],playerExtraDeck:[],enemyExtraDeck:[],playerBonusScore:0,enemyBonusScore:0,render(){},renderExtraDecks(){},renderScore(){},logBattle(){},sendFullGameStateToOpponent(){},xlwBlueStarRequirement:()=>false,xlwIsTengu:()=>false,isUnitSilenced:(u,z,i)=>!!u.silenced||i<0,showXLWConfirm:async()=>true,showXLWChoiceModal:async()=>0,xlwPrepareImmediateEffect:async(c,z,i,side,opts)=>assert.equal(opts.skipImmediate,true),xlwResolveSoulSummonCover:async()=>false};
+ g.window=g;g.XLW_ENEMY={grave:g.enemyGraveyard};
  for(const side of ['player','enemy'])g[side==='player'?'xlwGetEmptyPlayerSlots':'xlwGetEmptyEnemySlots']=()=>['front','back'].flatMap(r=>g.field[side+'_'+r].flatMap((u,idx)=>u?[]:[{zone:side+'_'+r,idx}]));
  vm.createContext(g);
  vm.runInContext(fs.readFileSync('static/duel_consistency.js','utf8'),g);
- vm.runInContext(slice('window.xlwResolveMierMagicUse =','window.xlwGetDefensePhaseCombatants =')+slice('window.xlwSpecialSummonUnit =','window.xlwIsImmediateEffectBlocked ='),g);
+ vm.runInContext(slice('window.xlwIsLeafSpirit =','window.xlwResolveMierMagicUse =')+slice('window.xlwResolveMierMagicUse =','window.xlwGetDefensePhaseCombatants =')+slice('window.xlwSpecialSummonUnit =','window.xlwIsImmediateEffectBlocked ='),g);
  return g;
 }
 for(const own of [true,false])for(const phase of ['召喚階段','防守階段'])test('Mier shared magic hook summons real extra card in front priority: '+own+'/'+phase,async()=>{
@@ -51,4 +51,13 @@ test('both ordinary and alternate spell dispatchers and AI share the same succes
  assert.match(slice('async function aiCastSpell','async function expertSpells'),/xlwOnMagicCardCast\(false, spellCard\)/);
  assert.doesNotMatch(slice('async function castSpell(handIndex)','// 點手牌的獻祭怪'),/葉靈訓練師 米兒/);
  assert.doesNotMatch(slice('async function aiCastSpell','async function expertSpells'),/SR-NMS-0079/);
+});
+
+for(const own of [true,false])for(const route of ['plain-grave','bound-grave','opposite-grave'])test('Leaf Spirit vanishes into original extra and Mier resummons identical card: '+own+'/'+route,async()=>{
+ const g=fixture(own),side=own?'player':'enemy',card={...leaf('real-leaf'),originalOwner:side},extra=g[side+'ExtraDeck'];
+ g.field[side+'_back'][0]=mier('m');extra.push(card);await g.xlwOnMagicCardCast(own,spell);const row=g.field[side+'_front'],i=row.findIndex(u=>u?.card?._xlwInstanceId==='real-leaf'),unit=row[i];assert.ok(unit);assert.equal(extra.length,0);row[i]=null;
+ const pile=(route==='opposite-grave'?!own:own)?g.graveyard:g.enemyGraveyard;
+ if(route==='bound-grave'){vm.runInContext(fs.readFileSync('static/pg2_rules.js','utf8'),g);g.XLWPG2.bind(pile,side,'grave',(holder,zone)=>zone==='grave'?(holder==='player'?g.graveyard:g.enemyGraveyard):g[holder+'ExtraDeck']);}
+ pile.push(unit.card);if(route!=='bound-grave')g.xlwRecoverLeafGraves();assert.equal(pile.length,0);assert.equal(extra.length,1);assert.equal(extra[0]._xlwInstanceId,'real-leaf');
+ g.xlwReturnLeafToExtra(unit.card,own);assert.equal(extra.length,1);await g.xlwOnMagicCardCast(own,spell);assert.equal(extra.length,0);assert.ok(g.field[side+'_front'].some(u=>u?.card?._xlwInstanceId==='real-leaf'));
 });

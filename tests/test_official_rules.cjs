@@ -83,7 +83,8 @@ test('countdown starts only on the empty-deck owners end phase and flips exactly
  g.XLW_ENEMY.deck=[];
  vm.runInContext(section('function handleTurnEndCountdownLogic(','function executeGameOverCalculations('),g);
  g.handleTurnEndCountdownLogic(true);assert.equal(g.countdownActive,false);
- g.handleTurnEndCountdownLogic(false);assert.equal(g.countdownActive,true);assert.equal(g.countdownRemaining,4);
+ g.handleTurnEndCountdownLogic(false);assert.equal(g.countdownActive,true);assert.equal(g.countdownRemaining,5);
+ g.xlwAdvanceNewCountdownAtHandoff();assert.equal(g.countdownRemaining,4);g.xlwAdvanceNewCountdownAtHandoff();assert.equal(g.countdownRemaining,4);
  for(let i=0;i<3;i++)g.handleTurnEndCountdownLogic(i%2===0);assert.equal(g.ended,undefined);
  g.handleTurnEndCountdownLogic(true);assert.equal(g.ended,true);
 });
