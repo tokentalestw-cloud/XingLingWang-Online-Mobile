@@ -13087,6 +13087,32 @@ window.xlwResolveDessertGeneral = function(card,zone,idx,isPlayer){
 };
 // End Dessert General retrieval.
 
+
+// Libra's reward is a single settlement of the two board totals, shared by
+// normal, special and AI summons. Online the summoning client owns the change.
+window.xlwResolveLibraReward = function(card, zone, idx, isPlayer) {
+  const isLibra = c => c?.id === "SSSR-NMS-0068" || c?.name?.includes("天秤座");
+  if (!isLibra(card) || (isMultiplayer && !isPlayer)) return false;
+  const unit = field[zone]?.[idx];
+  if (!isLibra(unit?.card) || unit.xlwLibraRewardResolved || unit.xlwImmediateNegated ||
+      (card._xlwInstanceId && unit.card._xlwInstanceId !== card._xlwInstanceId) ||
+      window.isUnitSilenced(unit, zone, idx) || window.xlwIsImmediateEffectBlocked(card, isPlayer)) return false;
+  const stars = side => [side + "_front", side + "_back"].reduce((total, row) =>
+    total + field[row].reduce((sum, u, i) => sum + (u ? getUnitStars(u, row, i) : 0), 0), 0);
+  const playerStars = stars("player"), enemyStars = stars("enemy");
+  let toPlayer = Math.floor(enemyStars / 2), toEnemy = Math.floor(playerStars / 2);
+  if (isPlayer) toPlayer = window.xlwRewardWithDebbie?.(unit, true, toPlayer) ?? toPlayer;
+  else toEnemy = window.xlwRewardWithDebbie?.(unit, false, toEnemy) ?? toEnemy;
+  unit.xlwLibraRewardResolved = true;
+  playerBonusScore += toPlayer;
+  enemyBonusScore += toEnemy;
+  const summonGain = isPlayer ? toPlayer : toEnemy;
+  const otherGain = isPlayer ? toEnemy : toPlayer;
+  xlwLogSharedCardEffect("星靈判官 天秤座", `立即：召喚方獲得 ${summonGain}★ 獎勵，另一方獲得 ${otherGain}★ 獎勵。`, isPlayer);
+  renderScore();
+  return true;
+};
+
 window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   const previousEffectOwner=window.XLW_effectSourceOwner;window.XLW_effectSourceOwner=card?.originalOwner||(isPlayer?'player':'enemy');
   try{
@@ -13094,6 +13120,7 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   if (!await window.xlwPrepareImmediateEffect(card, zone, idx, isPlayer)) return;
   const cardId = card.id || "";
   const cardName = card.name || "";
+  if (cardId === "SSSR-NMS-0068" || cardName.includes("天秤座")) return window.xlwResolveLibraReward(card, zone, idx, isPlayer);
   const side = isPlayer ? "player_" : "enemy_";
   const oppSide = isPlayer ? "enemy_" : "player_";
 
@@ -23355,6 +23382,7 @@ async function performSummonToSlot(zone, idx) {
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
     window.xlwResolveBabyReward?.(card,zone,idx,summonOwner);
+    window.xlwResolveLibraReward?.(card,zone,idx,summonOwner);
     if (card.id?.includes('VRT-0051') || card.name==='亡靈女孩') await window.xlwResolveGhostGirl(summonOwner);
     if (card.id?.includes('VRT-0017') || card.name==='小骨灰') await window.xlwResolveSmallAsh(summonOwner);
     if(card.id?.includes('VRT-0027')||card.name==='誤診的亡靈醫生')await window.xlwResolveMisdiagnosis(card,zone,idx,summonOwner);
@@ -27088,26 +27116,6 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         if (count > 0 && typeof window.xlwTriggerOrcUntapSynergy === "function") {
           window.xlwTriggerOrcUntapSynergy(isPlayer);
         }
-      }
-      else if (card.name?.includes("天秤座") || card.id === "SSSR-NMS-0068") {
-        let playerTotalStars = 0;
-        let enemyTotalStars = 0;
-        for (const z of ["player_front", "player_back"]) {
-          for (let i = 0; i < 5; i++) {
-            if (field[z][i]) playerTotalStars += getUnitStars(field[z][i], z, i);
-          }
-        }
-        for (const z of ["enemy_front", "enemy_back"]) {
-          for (let i = 0; i < 5; i++) {
-            if (field[z][i]) enemyTotalStars += getUnitStars(field[z][i], z, i);
-          }
-        }
-        const bonusToPlayer = Math.floor(enemyTotalStars / 2);
-        const bonusToEnemy = Math.floor(playerTotalStars / 2);
-        playerBonusScore += (window.xlwRewardWithDebbie?.(card,true,bonusToPlayer)??bonusToPlayer);
-        enemyBonusScore += bonusToEnemy;
-        logBattle(`✨ 星靈判官 天秤座 效果：我方場上星星加總 ${playerTotalStars}，對手場上星星加總 ${enemyTotalStars}。我方獲得 +${bonusToPlayer}★ 獎勵，對手獲得 +${bonusToEnemy}★ 獎勵！`);
-        renderScore();
       }
       else if (card.name?.includes("戴比") || card.id === "SSR-ORC-0010") {
         window.XLW_debbieActive = true;
