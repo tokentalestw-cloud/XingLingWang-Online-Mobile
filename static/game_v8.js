@@ -7196,22 +7196,42 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   if(sourceZone)field[sourceZone][sourceIdx]=null;
   field[targetZone][targetIdx]=result;
   const fusedResultLive=()=>field[targetZone]?.[targetIdx]===result&&result.isCombined===true&&(result.devourCards||[]).length>0;
-  const context={key,sourceUnit,targetUnit,sourceCard,targetCard,targetZone,targetIdx,targetUnit:result,mecha,third,
+  const context={key,sourceUnit,sourceCard,targetCard,targetZone,targetIdx,targetUnit:result,mecha,third,
     combinedCards:[sourceCard,targetCard],destroyAfterEntry:false,separateAfterEntry:false,breakAfterEntry:false};
+  // The provisional result is visible while reactions await input. A tactical move
+  // or swap can change its cell before the materials finish leaving the board.
+  const followResult=()=>{
+    if(fusedResultLive())return true;
+    if(!result.isCombined||!result.devourCards?.length)return false;
+    const side=targetZone.startsWith("player_")?"player_":"enemy_";
+    for(const zone of [side+"front",side+"back"]){
+      const idx=field[zone]?.indexOf(result)??-1;
+      if(idx<0)continue;
+      context.targetZone=targetZone=zone;
+      context.targetIdx=targetIdx=idx;
+      return true;
+    }
+    return false;
+  };
   await window.xlwResolveMechanicalEffects(context,isPlayer,[],true);
+  if(!followResult())return false;
   const effects=[{card:sourceCard,local:isPlayer,muted:sourceMuted},{card:targetCard,local:targetZone.startsWith("player_"),muted:targetMuted}].filter(e=>!e.muted);
   if(effects.length===2&&effects[0].local===effects[1].local&&effects.every(e=>/(?:機械|機甲)?合體時/.test(e.card.effect_text||""))){
     const first=await choose(effects[0].local,":order","合體時效果順序","點選先發動的卡牌標示1，另一張自動標示2；確認順序後開始結算。",effects.map((e,value)=>({text:e.card.name,value,card:e.card})),{confirmCard:true});
     if(first===1)effects.reverse();
   }
-  for(const effect of effects)await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  for(const effect of effects){
+    if(!followResult())return false;
+    await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  }
+  if(!followResult())return false;
   if(third&&(field[third.zone]?.[third.idx]!==third.unit||window.xlwIsUnitUnmovable?.(third.unit,third.zone,third.idx))){
     if(field[targetZone]?.[targetIdx]===result)field[targetZone][targetIdx]=targetUnit;
     if(sourceZone&&!field[sourceZone][sourceIdx])field[sourceZone][sourceIdx]=sourceUnit;
     return false;
   }
   // Leaving sources discard granted spells; their captives return before the new combined entry.
-  if(field[targetZone]?.[targetIdx]===result)field[targetZone][targetIdx]=null;
+  field[targetZone][targetIdx]=null;
   await xlwDiscardFusionMagic(sourceUnit,sourceZone||actorPrefix+"front");
   await xlwDiscardFusionMagic(targetUnit,targetZone);
   await cleanUnitLeavingField(sourceUnit,sourceZone||actorPrefix+"front");
@@ -7240,21 +7260,20 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   await window.xlwResolveScrapAfterCombine(context,isPlayer);
   if(mecha)for(const maid of maidReactors){await window.xlwSummonLittleTraveler?.(isPlayer);logBattle(`【${maid.card.name}】回應其他單位機甲合體，召喚小旅人。`);}
   context.effectStage='after';
-  for(const effect of effects)if(fusedResultLive()){
+  for(const effect of effects)if(followResult()){
     await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
-    targetZone=context.targetZone;targetIdx=context.targetIdx;
-    if(context.separateAfterEntry&&fusedResultLive())await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
+    if(context.separateAfterEntry&&followResult())await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
   }
   context.effectStage='complete';
-  for(const effect of effects)if(fusedResultLive())await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
-  if(context.destroyAfterEntry&&fusedResultLive())await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
-  if(context.megaBumperCard&&fusedResultLive()){
+  for(const effect of effects)if(followResult())await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  if(context.destroyAfterEntry&&followResult())await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
+  if(context.megaBumperCard&&followResult()){
     // Official fusion rule 11: when some material leaves, all remaining material enters grave.
     const pieces=[result.card,...(result.devourCards||[]).map(p=>p.card)];
     field[targetZone][targetIdx]=null;await cleanUnitLeavingField(result,targetZone);
     (destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= [])).push(...pieces);
   }
-  if(context.breakAfterEntry&&field[targetZone][targetIdx]===result){
+  if(context.breakAfterEntry&&followResult()){
     field[targetZone][targetIdx]=null;const grave=destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= []);
     grave.push(result.card,...result.devourCards.map(p=>p.card));await cleanUnitLeavingField(result,targetZone);
   }
