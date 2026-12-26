@@ -5591,9 +5591,12 @@ async function cleanUnitLeavingField(unit, zone, {releaseOnly = false} = {}) {
     const slots=front.length?front:(field[prefix+"back"]||[]).flatMap((u,idx)=>u?[]:[{zone:prefix+"back",idx}]);
     if(!slots.length || (typeof xlwBlueStarRequirement==="function"&&xlwBlueStarRequirement(card,owner==="player"))){grave.push(card);continue;}
     const options=slots.map((slot,value)=>({text:`${slot.zone.endsWith("front")?"前排":"後排"}${slot.idx+1}`,value,boardTarget:{...slot,summon:true}}));
-    const pick=await choose(owner==="player",key+":slot","釋放被綁架卡牌","請選擇橫放召喚位置。",options,{boardOnly:true});
+    const remoteMecha=card._xlwMechaCaptive && owner==="enemy" && isMultiplayer;
+    const pick=await choose(owner==="player",key+":slot","釋放被綁架卡牌",`請選擇【${card.name||card.id}】橫放召喚位置。`,
+      remoteMecha?options.map(({text,value})=>({text,value})):options,remoteMecha?{actionChoices:true}:{boardOnly:true});
     const slot=slots[pick];
     if(!slot||field[slot.zone][slot.idx]){grave.push(card);continue;}
+    delete card._xlwMechaCaptive;
     field[slot.zone][slot.idx]={card,tapped:true,attacking:false,target:null,summonedTurn:turn,summonedZone:slot.zone,equipments:[]};
     logBattle(`【${card.name||card.id}】被釋放，橫放召喚至${slot.idx+1}號戰線。`);
     await window.xlwResolvePG2Summon?.(card,slot.zone,slot.idx,owner==="player");
@@ -7665,7 +7668,21 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
   render();return true;
 };
 
-async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
+// Resolve after exhaustion. A replacement in the old cell never inherits the trigger.
+async function xlwRoninVictory(unit,zone,idx) {
+  const present=()=>field[zone]?.[idx]===unit && unit.card?.id==="SR-RBT-0069" &&
+    unit.devourCards?.some(d=>d?.card?.id) && !window.isUnitSilenced?.(unit,zone,idx);
+  if(!present())return 0;
+  const local=zone.startsWith("player_");
+  const key=xlwFactionDecisionKey(unit,zone,"ronin:"+idx,unit._roninSerial=(unit._roninSerial||0)+1);
+  const yes=await window.xlwChooseFactionAction(local,key,"星兔浪人號-S｜戰鬥成功",
+    "是否分開此單位？分開的兩張卡轉正，被綁架單位橫放召喚。",
+    [{text:"分開",value:1},{text:"不分開",value:0}],{actionChoices:true});
+  if(yes!==1||!present())return 0;
+  return xlwSeparateSingleFusedUnit(zone,idx,local,key);
+}
+
+async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true, roninKey = null) {
   if (typeof field === "undefined" || !field || !field[origZone]) return 0;
   const u = field[origZone][origIdx];
   if (!u || !u.devourCards || u.devourCards.length === 0) return 0;
@@ -7673,8 +7690,10 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
   const sidePrefix = isPlayer ? "player_" : "enemy_";
   const wasBananaBoat = u.card && (u.card.id?.includes("CND-0035") || u.card.name?.includes("香蕉船"));
   await xlwDiscardFusionMagic(u,origZone);
-  if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
-  await cleanUnitLeavingField(u,origZone);
+  if(field[origZone][origIdx]!==u)return 0;
+  field[origZone][origIdx]=null;
+  // Place the two materials before a captive can occupy the last open cell.
+  if(!roninKey)await cleanUnitLeavingField(u,origZone);
   const devouredList = u.devourCards.filter(piece => piece?.card?.id);
   u.devourCards = [];
   u.isCombined = false;delete u.fusionType;delete u.fusionOrigin;if(u._xlwMechaProtection){delete u.indestructible;delete u._xlwMechaProtection;}if(u._xlwFusionEffectImmune){delete u.effectImmune;delete u._xlwFusionEffectImmune;}
@@ -7731,13 +7750,17 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
     }
 
     let chosenSlot = null;
-    if (isPlayer) {
+    if (isPlayer || roninKey) {
       const choices = legalSlots.map((s, cIdx) => ({
         text: `${s.zone.includes("front") ? "前排" : "後排"}${s.idx + 1}`,
         value: cIdx,
         boardTarget: {zone: s.zone, idx: s.idx, summon: true}
       }));
-      let chosenIdx = await showXLWChoiceModal(`【合體分開】選擇放置位置 (${uIdx + 1}/${unitsToPlace.length})`, `原【${item.displayName}】分開：請選擇放置的戰場位置：`, choices, {boardOnly: true});
+      const chooseSlot=roninKey
+        ? (...args)=>window.xlwChooseFactionAction(isPlayer,roninKey+":place:"+uIdx,...args)
+        : showXLWChoiceModal;
+      const remote=roninKey && !isPlayer && isMultiplayer;
+      let chosenIdx = await chooseSlot(`【合體分開】選擇放置位置 (${uIdx + 1}/${unitsToPlace.length})`, `原【${item.displayName}】分開：請選擇放置的戰場位置：`, remote?choices.map(({text,value})=>({text,value})):choices, remote?{actionChoices:true}:{boardOnly:true});
       if (chosenIdx === null || chosenIdx === undefined || chosenIdx < 0 || chosenIdx >= legalSlots.length) {
         chosenIdx = 0;
       }
@@ -7748,7 +7771,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
 
     const liveSlots=freeSlots();
     if(!liveSlots.some(s=>s.zone===chosenSlot.zone&&s.idx===chosenSlot.idx))chosenSlot=liveSlots[0];
-    if (!chosenSlot) {
+    if (!chosenSlot || field[chosenSlot.zone][chosenSlot.idx] != null) {
       await returnToHand();
       continue;
     }
@@ -7792,6 +7815,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
     }
   }
 
+  if(roninKey)await cleanUnitLeavingField(u,origZone);
   render();
   if (isMultiplayer && ws) sendFullGameStateToOpponent();
   return unitsToPlace.length;
@@ -30854,29 +30878,6 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
       }
     }
 
-    // 🤖 SR-RBT-0069 星兔浪人號-S: 戰鬥成功時，可使此單位被分開
-    if (attUnit.card && (attUnit.card.id === "SR-RBT-0069" || attUnit.card.name?.includes("星兔浪人號-S")) && attUnit.devourCards && attUnit.devourCards.length > 0) {
-      if (attSide === "player") {
-        const doSeparate = await showXLWConfirm("【星兔浪人號-S】拔刀分離", "戰鬥成功！是否將合體的機甲單位分開至戰場空格？");
-        if (doSeparate) {
-          const emptySlots = window.xlwGetEmptyPlayerSlots ? window.xlwGetEmptyPlayerSlots() : [];
-          if (emptySlots.length > 0) {
-            const separatedCard = attUnit.devourCards.pop().card;
-            const dest = emptySlots[0];
-            field[dest.zone][dest.idx] = {
-              card: separatedCard,
-              tapped: false,
-              attacking: false,
-              target: null,
-              summonedTurn: turn,
-              summonedZone: dest.zone
-            };
-            logBattle(`⚔️【星兔浪人號-S】合體卡【${separatedCard.name}】分離出擊至 ${dest.zone.includes("front") ? "前排" : "後排"}${dest.idx + 1}！`);
-            render();
-          }
-        }
-      }
-    }
   }
 
   // 統計與套用戰鬥成功獎勵：破壞抗性不會取消已成立的數值比較結果。
@@ -31411,6 +31412,10 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
     await xlwRecoverSamuraiCard(attZone.startsWith('player_')?'player':'enemy');
   }
 
+  window.XLWTrace?.combat?.(attacker,attZone,attIdx,defender,defZone,defIdx,attackerSuccess,defenderSuccess);
+  if (winner?.card?.id === "SR-RBT-0069") {
+    await xlwRoninVictory(winner,winnerZone,winnerIdx);
+  }
   return combatMsg;
   } finally {
     if (attackSpent && !options.piercingFollowup) window.XLWBattleFlow?.finish(attacker,field[attZone]?.[attIdx],attZone,attIdx,turn);
@@ -52910,6 +52915,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
     </div>
   `;
   window.XLWResultPresentation?.decorate(panel,result);
+  window.XLWTrace?.attach?.(panel);
   panel.classList.add("show");
   logBattle(`遊戲提早結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
@@ -53211,6 +53217,7 @@ function executeGameOverCalculations(isCallGame = false) {
     </div>
   `;
   window.XLWResultPresentation?.decorate(panel,result);
+  window.XLWTrace?.attach?.(panel);
   panel.classList.add("show");
   logBattle(`遊戲結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
