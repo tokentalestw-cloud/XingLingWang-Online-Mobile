@@ -50,8 +50,8 @@ test('same-name participants are allowed together once, but cannot participate a
 });
 test('manual mechanical phase visits lanes/front-back in order and can end without visiting later lanes',async()=>{
  const {g}=fixture(),a=unit('a'),b=unit('b'),c=unit('c');g.field.player_back[0]=a;g.field.player_front[1]=b;g.field.player_front[4]=c;
- const seen=[];g.showXLWChoiceModal=async(title,message,options)=>{seen.push(message);return 'end';};
- assert.equal(await g.xlwBeginMechanicalPhase(),true);assert.equal(seen.length,1);assert.match(seen[0],/1號戰線後排/);
+ const seen=[];g.showXLWChoiceModal=async(title,message,options)=>{seen.push(options[0].boardTarget);return 'end';};
+ assert.equal(await g.xlwBeginMechanicalPhase(),true);assert.equal(seen.length,1);assert.equal(seen[0].zone,'player_back');assert.equal(seen[0].idx,0);
  assert.equal(await g.xlwBeginMechanicalPhase(),false);assert.equal(g.XLW_mechPhase,null);
 });
 test('mecha fusion requires a third movable unit and captures it without granting its combine effect',async()=>{
@@ -305,10 +305,10 @@ test('disassembly cancellation and a stale field do not discard cards or split u
   assert.equal(await g.xlwActivateDisassemblyField(),false);assert.equal(g.hand.length,1);assert.equal(u.devourCards.length,1);assert.equal(g.XLW_castSpellBusy,false);
  }
 });
-test('manual fusion chooses mode before units and cannot reverse the lane-ordered initiator',async()=>{
+test('manual fusion chooses initiator before mode and cannot reverse the lane-ordered initiator',async()=>{
  for(const mode of ['combine','mecha']){const {g}=fixture(),a=unit('a'),b=unit('b');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');const seen=[];
   g.showXLWChoiceModal=async(title,message,options)=>{seen.push(title);return title==='機械合體階段'?mode:0;};
-  await g.xlwBeginMechanicalPhase();assert.equal(seen[0],'機械合體階段');assert.match(seen[1],/發動單位/);assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
+  await g.xlwBeginMechanicalPhase();assert.match(seen[0],/發動單位/);assert.equal(seen[1],'機械合體階段');assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
  }
 });
 
@@ -397,4 +397,21 @@ for(const mecha of [false,true])for(const action of ['move','swap','settled','sn
  assert.equal(stack.kidnappedCards?.length||0,mecha?1:0);
  assert.equal(row[action==='swap'?0:2],other);
  assert.equal(g.graveyard.length,0);
+});
+
+test('manual fusion can start at lane two front, then only later sources are offered',async()=>{
+ const {g}=fixture(),front=g.field.player_front,back=g.field.player_back;
+ front[0]=unit('early');back[0]=unit('earlier');front[1]=unit('chosen');back[1]=unit('next');front[2]=unit('material');back[4]=unit('last');
+ const lists=[];
+ g.showXLWChoiceModal=async(title,msg,opts)=>{
+  if(title.includes('發動單位')){
+   lists.push(Array.from(opts.filter(o=>o.boardTarget),o=>o.text));
+   return lists.length===1?2:'end';
+  }
+  if(title==='機械合體階段')return 'combine';
+  return opts.find(o=>o.text==='material').value;
+ };
+ await g.xlwBeginMechanicalPhase();
+ assert.deepEqual(lists,[['early','earlier','chosen','next','material','last'],['next','last']]);
+ assert.equal(front[0].card.id,'early');assert.equal(front[2].fusionOrigin.source,'chosen');
 });

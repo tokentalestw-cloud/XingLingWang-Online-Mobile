@@ -15608,13 +15608,13 @@
   },
   {
     "id": "R-EWD-0021",
-    "name": "野人寶寶",
+    "name": "寶寶野人",
     "deck": "進化野人",
     "type": "unit",
     "faction": "進化野人",
     "race": "進化野人",
     "attack": "0",
-    "score": -3,
+    "score": 3,
     "tribute": 0,
     "keywords": [
       "立即"
@@ -33204,13 +33204,13 @@
   },
   {
     "id": "SSR-EWD-0021",
-    "name": "貴貴野人",
+    "name": "寶寶野人",
     "deck": "進化野人",
     "type": "unit",
     "faction": "進化野人",
     "race": "進化野人",
     "attack": "0",
-    "score": -3,
+    "score": 3,
     "tribute": 0,
     "keywords": [
       "立即"
