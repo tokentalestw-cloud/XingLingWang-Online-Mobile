@@ -820,8 +820,8 @@
     "faction": "骷髏人",
     "race": "骷髏人",
     "attack": "5",
-    "score": 2,
-    "tribute": 4,
+    "score": 4,
+    "tribute": 2,
     "keywords": [],
     "effect_text": "立即:使你場上1個 不死族單位被破壞，若成功則使敵方場上1個單位被破壞\n“沒有什麼比填飽肚子更重要了…”",
     "image": "/static/card_images/assr_skt_0009.jpeg",
@@ -1240,7 +1240,7 @@
     "faction": "勇者公會",
     "race": "勇者公會",
     "attack": "5",
-    "score": 1,
+    "score": 0,
     "tribute": 1,
     "keywords": [
       "立即"
@@ -10173,7 +10173,7 @@
     "type": "unit",
     "faction": "山羊族",
     "race": "山羊族",
-    "attack": "0",
+    "attack": "盾",
     "score": 5,
     "tribute": 1,
     "keywords": [
@@ -11469,7 +11469,7 @@
     "faction": "勇者公會",
     "race": "勇者公會",
     "attack": "5",
-    "score": 1,
+    "score": 0,
     "tribute": 1,
     "keywords": [
       "立即"
