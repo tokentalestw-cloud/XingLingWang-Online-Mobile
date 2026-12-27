@@ -129,7 +129,7 @@ test('printed tribute category remains required despite a discount to zero',asyn
  const card={id:'unit',name:'needs-tribute',type:'unit',tribute:2};g.hand.push(card);
  g.canSummonCard=()=>true;g.xlwBlueStarRequirement=()=>'';g.clearModes=()=>{};
  g.xlwRequireSpellCompletion=()=>false;g.xlwValkyrieMaterials=()=>[];g.xlwIsBreakfast=()=>false;g.selectedTributeCard=null;g.selectedHandForTribute=null;g.tacticalSummonUsed=false;g.setStatus=value=>{g.status=value;};
- vm.runInContext(section('window.xlwExecuteHandUnitSummon =','// 渲染我方手牌'),g);
+ vm.runInContext(section('function xlwIsTengu(', 'function xlwTenguRestriction(')+section('window.xlwExecuteHandUnitSummon =','// 渲染我方手牌'),g);
  await g.xlwExecuteHandUnitSummon(card,0);assert.match(g.status||'',/祭品|戰術/);
 });
 
