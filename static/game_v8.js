@@ -12353,7 +12353,8 @@ window.xlwResolveSavageIII = async function(dead,zone,idx) {
   if(!pile()?.some(window.xlwIsSavageIII)||!slots().length)return false;
   window.XLWDuelConsistency.identify(pile());
   const candidates=pile().filter(window.xlwIsSavageIII);
-  const key=xlwFactionDecisionKey(dead,zone,'savage-iii',idx);
+  const visit=dead.card._xlwSavageIIIVisit=(Number(dead.card._xlwSavageIIIVisit)||0)+1;
+  const key=xlwFactionDecisionKey(dead,zone,'savage-iii',idx+':'+visit);
   const pick=own||isMultiplayer?await window.xlwChooseFactionAction(own,key,'超級賽野人III：額外打出',
     '你場上的超級賽野人II已被破壞，是否從手牌額外打出一張超級賽野人III？',
     [{text:'不發動',value:-1},...candidates.map((card,value)=>({text:card.name,card,value}))],{forceChoice:true,confirmCard:true}):0;
@@ -23402,7 +23403,7 @@ async function performSummonToSlot(zone, idx) {
     (typeof selectedHandForSummon === "number" || (typeof selectedHandForSummon === "string" && !isNaN(selectedHandForSummon)) ? hand[Number(selectedHandForSummon)] : null))));
   
   if (xlwIsTengu(cardToVerify) && (isSpecialSummon || !hand.includes(cardToVerify))) return;
-  if (cardToVerify && selectedHandForSummon !== "TRAVELER") {
+  if (cardToVerify && (isSpecialSummon || selectedHandForSummon !== "TRAVELER")) {
     const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"), isSpecialSummon ? arguments[3]?.savageIII : null);
     if (restriction) {
       setStatus(restriction);
@@ -36208,6 +36209,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   }
   return true;
   } finally {
+    window.XLW_savageIIIHandled?.delete(unit);
     activeDestructions.delete(unit);
   }
 }

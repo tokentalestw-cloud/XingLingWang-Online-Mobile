@@ -114,3 +114,17 @@ test('mirrored online decisions use a single owner prompt per selection and plac
   assert.equal(a.hand.length,0);assert.equal(b.XLW_ENEMY.hand.length,0);
   assert.equal(ca.waiting,false);assert.equal(cb.waiting,false);
 });
+test('same physical II may be destroyed again after revival; each opportunity has a new choice key',async()=>{
+  const g=fixture(true,true),z='player_front',dead={card:{...card('SR-EWD-0025'),_xlwInstanceId:'revived-ii'},equipments:[],summonedTurn:3};
+  g.hand.push(card(III),card(III));g.field[z][2]=dead;
+  await g.destroyUnit(z,2,'player',false,true);
+  g.field[z][2]=dead;
+  await g.destroyUnit(z,2,'player',false,true);
+  assert.equal(g.hand.length,0);assert.equal(g.placements.length,2);
+  const keys=g.choices.filter(c=>!c.key.endsWith(':slot')).map(c=>c.key);
+  assert.equal(new Set(keys).size,2);
+});
+test('pending Traveler selection cannot bypass the direct special-placement restriction',async()=>{
+  const g=fixture();g.selectedHandForSummon='TRAVELER';
+  assert.equal(await g.initialPlacement(card(III),'player_front',0),undefined);
+});
