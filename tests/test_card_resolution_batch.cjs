@@ -29,6 +29,7 @@ function fixture() {
   });
   ctx.destroyUnit = async (z, i) => { if (!ctx.field[z][i]?.protected) ctx.field[z][i] = null; };
   vm.runInContext(duel, ctx);
+  vm.runInContext(slice("function xlwIsTengu(", "async function xlwAiPlayTengu("), ctx);
   vm.runInContext(slice("function xlwIsPeaceGiant(", "async function castSpell(handIndex)"), ctx);
   return ctx;
 }

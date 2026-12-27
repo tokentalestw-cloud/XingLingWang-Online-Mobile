@@ -6,7 +6,7 @@ const card=(id,extra={})=>({id,name:id,type:'unit',attack:2,score:1,_xlwInstance
 function fixture(){const g=base.fixture();Object.assign(g,{structuredClone,isMultiplayer:false,allCards:[],phase:'召喚階段',xlwBlueStarRequirement:()=>'',performSummonToSlot:async()=>{},triggerAiSummonEffects:async()=>{},xlwIsUnitFairy:c=>!!c.fairy,xlwIsUndeadCard:()=>true,xlwIsAncientCore:c=>c.id==='core',xlwIsAncientRemains:c=>!!c.remains,xlwIsHappyGraveyard:()=>true,xlwGetFactionFieldCard:()=>({id:'SKT-0019'}),showXLWConfirm:async()=>true,showXLWChoiceModal:async()=>0});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/duel_consistency.js'),'utf8'),g);
  for(const [side,fn]of [['player','xlwGetEmptyPlayerSlots'],['enemy','xlwGetEmptyEnemySlots']])g[fn]=()=>['front','back'].flatMap(row=>g.field[side+'_'+row].flatMap((u,idx)=>u?[]:[{zone:side+'_'+row,idx}]));
- vm.runInContext(slice('window.xlwSpecialSummonUnit =','window.xlwIsImmediateEffectBlocked ='),g);return g;}
+ vm.runInContext(slice('function xlwIsTengu(', 'function xlwTenguRestriction(')+slice('window.xlwSpecialSummonUnit =','window.xlwIsImmediateEffectBlocked ='),g);return g;}
 const grave=(g,own)=>own?g.graveyard:g.XLW_ENEMY.grave;
 const setGrave=(g,own,cards)=>{if(own)g.graveyard=cards;else g.XLW_ENEMY.grave=g.enemyGraveyard=cards;};
 const hand=(g,own)=>own?g.hand:g.XLW_ENEMY.hand;
