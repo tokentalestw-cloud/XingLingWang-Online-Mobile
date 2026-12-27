@@ -12332,6 +12332,53 @@ window.xlwResolveSavageAfterDestruction = async function(destroyedUnit, zone) {
   }
 };
 
+// 超級賽野人III: 僅在自己場上的 II 實際被破壞後，從自己的手牌額外打出。
+window.xlwIsSavageIII = card => /(?:^|-)EWD-0028(?:-|$)/.test(card?.id || '') || card?.name === '超級賽野人III';
+window.xlwSavageIIIAllowed = function(card, own, permit) {
+  const event=permit&&window.XLW_savageIIIPermits?.get(permit);
+  return !!(event&&event.own===own&&event.turn===turn&&event.field===field&&
+    window.XLW_activeDestructions?.has(event.dead)&&
+    (event.card===card||(event.card._xlwInstanceId&&event.card._xlwInstanceId===card?._xlwInstanceId)));
+};
+window.xlwResolveSavageIII = async function(dead,zone,idx) {
+  if(!dead?.card||!(/(?:^|-)EWD-0025(?:-|$)/.test(dead.card.id||'')||dead.card.name==='超級賽野人II'))return false;
+  if(!window.XLW_activeDestructions?.has(dead)||Object.values(field).some(row=>Array.isArray(row)&&row.includes(dead)))return false;
+  const handled=window.XLW_savageIIIHandled ||= new WeakSet();
+  if(handled.has(dead))return false;
+  handled.add(dead);
+  const own=zone.startsWith('player_'), startedTurn=turn, startedField=field;
+  const pile=()=>own?hand:window.XLW_ENEMY?.hand;
+  const slots=()=>own?window.xlwGetEmptyPlayerSlots():window.xlwGetEmptyEnemySlots();
+  const current=()=>turn===startedTurn&&field===startedField&&window.XLW_activeDestructions?.has(dead);
+  if(!pile()?.some(window.xlwIsSavageIII)||!slots().length)return false;
+  window.XLWDuelConsistency.identify(pile());
+  const candidates=pile().filter(window.xlwIsSavageIII);
+  const key=xlwFactionDecisionKey(dead,zone,'savage-iii',idx);
+  const pick=own||isMultiplayer?await window.xlwChooseFactionAction(own,key,'超級賽野人III：額外打出',
+    '你場上的超級賽野人II已被破壞，是否從手牌額外打出一張超級賽野人III？',
+    [{text:'不發動',value:-1},...candidates.map((card,value)=>({text:card.name,card,value}))],{forceChoice:true,confirmCard:true}):0;
+  const chosen=Number.isInteger(pick)&&pick>=0?candidates[pick]:null;
+  const live=chosen&&window.XLWDuelConsistency.findKnownCard(pile()||[],chosen);
+  if(!current()||!live||!window.xlwIsSavageIII(live)||!slots().length)return false;
+  const permit={}, permits=window.XLW_savageIIIPermits ||= new WeakMap();
+  permits.set(permit,{dead,own,card:live,turn:startedTurn,field:startedField});
+  try {
+    return await window.xlwSpecialSummonUnit(live,own,{
+      sourcePile:pile, savageIII:permit, asPlay:true,
+      validatePlacement:slot=>{
+        const allowed=slots(),front=allowed.filter(s=>s.zone.endsWith('front'));
+        return current()&&!!window.XLWDuelConsistency.findKnownCard(pile()||[],live)&&
+          !!slot&&(front.length?front:allowed).some(s=>s.zone===slot.zone&&s.idx===slot.idx);
+      },
+      ...((own||isMultiplayer)?{choosePlacement:async choices=>{
+        const n=await window.xlwChooseFactionAction(own,key+':slot','超級賽野人III：選擇位置',
+          '點選亮起的合法位置（前排優先）。',choices.map((slot,value)=>({text:live.name,card:live,value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true,placementCard:live});
+        return choices[n]||null;
+      }}:{})
+    });
+  } finally { permits.delete(permit); }
+};
+
 // Both human seats choose destruction targets; validate the physical card again after the reply.
 window.xlwResolveSkullDestruction = async function(sourceUnit,sourceZone,isPlayer,reason) {
   const opposing=isPlayer?'enemy_':'player_';
@@ -13284,11 +13331,11 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   // 🍖 SSR-EWD-0021 寶寶野人: 立即從手牌額外打出2個無需祭品的野人單位
   if (cardId === "SSR-EWD-0021") {
     const myHand = isPlayer ? hand : (window.XLW_ENEMY?.hand || []);
-    const freeBarbarians = myHand.filter(c => c && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
+    const freeBarbarians = myHand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
     if (freeBarbarians.length > 0) {
       if (isPlayer) {
         for (let k = 0; k < 2; k++) {
-          const curFree = hand.filter(c => c && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
+          const curFree = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
           if (curFree.length === 0) break;
           const choices = curFree.map((c, i) => ({ text: `${c.name} (${c.id})`, value: i }));
           choices.push({ text: "不再打出", value: -1 });
@@ -20202,7 +20249,7 @@ async function castSpell(handIndex) {
       }
       render();
 
-      const playableUnits = hand.filter(c => c && c.type === "unit" && getCardTributeCost(c) <= 0 && !window.isVirtualUnit(c));
+      const playableUnits = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && getCardTributeCost(c) <= 0 && !window.isVirtualUnit(c));
       if (playableUnits.length > 0) {
         const summonChoices = playableUnits.map((c, i) => ({
           text: `${c.name} (★${c.stars || c.score || 0})`,
@@ -23356,7 +23403,7 @@ async function performSummonToSlot(zone, idx) {
   
   if (xlwIsTengu(cardToVerify) && (isSpecialSummon || !hand.includes(cardToVerify))) return;
   if (cardToVerify && selectedHandForSummon !== "TRAVELER") {
-    const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"));
+    const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"), isSpecialSummon ? arguments[3]?.savageIII : null);
     if (restriction) {
       setStatus(restriction);
       return;
@@ -25193,7 +25240,7 @@ async function performSummonToSlot(zone, idx) {
                 logBattle(`場上已無空格，無法繼續召喚野人。`);
                 break;
               }
-              const validSummons = hand.filter(c => c && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && (Number(c.tribute || 0) <= 0 || (typeof getCardTributeCost === "function" && getCardTributeCost(c) <= 0)));
+              const validSummons = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && (Number(c.tribute || 0) <= 0 || (typeof getCardTributeCost === "function" && getCardTributeCost(c) <= 0)));
               if (validSummons.length === 0) {
                 logBattle(`手牌中已無符合條件的不需祭品野人。`);
                 break;
@@ -25222,7 +25269,7 @@ async function performSummonToSlot(zone, idx) {
         } else {
           const enemyHand = window.XLW_ENEMY?.hand || [];
           for (let round = 1; round <= 2; round++) {
-            const validSummons = enemyHand.filter(c => c && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && Number(c.tribute || 0) <= 0);
+            const validSummons = enemyHand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && Number(c.tribute || 0) <= 0);
             if (validSummons.length === 0) break;
             const chosenCard = validSummons[0];
             const success = await window.xlwSpecialSummonUnit(chosenCard, false, {sourcePile: () => window.XLW_ENEMY?.hand});
@@ -25301,7 +25348,7 @@ async function performSummonToSlot(zone, idx) {
       if (card.id === "EVL-0002" || card.id === "SSR-EVL-0002" || card.name?.includes("妖精女王")) {
         const isPlayer = zone.startsWith("player_");
         if (isPlayer) {
-          const eligibleUnits = hand.filter(c => c && c.type === "unit" && Number(c.tribute || 0) <= 0);
+          const eligibleUnits = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && Number(c.tribute || 0) <= 0);
           const hasEmptySlot = ["player_front", "player_back"].some(z => field[z].some(u => u === null));
           if (eligibleUnits.length > 0 && hasEmptySlot) {
             setTimeout(async () => {
@@ -25321,7 +25368,7 @@ async function performSummonToSlot(zone, idx) {
           }
         } else if (window.XLW_ENEMY && window.XLW_ENEMY.hand) {
           const enemyHand = window.XLW_ENEMY.hand;
-          const eligibleIdx = enemyHand.findIndex(c => c && c.type === "unit" && Number(c.tribute || 0) <= 0);
+          const eligibleIdx = enemyHand.findIndex(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && Number(c.tribute || 0) <= 0);
           if (eligibleIdx >= 0) {
             const emptyEnemySlots = [];
             for (const z of ["enemy_front", "enemy_back"]) {
@@ -31562,7 +31609,9 @@ async function xlwAiPlayTengu() {
     if (!await window.xlwSpecialSummonUnit(card,false,{sourcePile:pile,asPlay:true})) break;
   }
 }
-function xlwBlueStarRequirement(card, isPlayer) {
+function xlwBlueStarRequirement(card, isPlayer, savageIII = null) {
+  if (/(?:^|-)EWD-0028(?:-|$)/.test(card?.id || '') || card?.name === '超級賽野人III')
+    return window.xlwSavageIIIAllowed?.(card,isPlayer,savageIII) ? '' : '【超級賽野人III】只能在我方場上的超級賽野人II被破壞後，從手牌額外打出。';
   if (xlwIsTengu(card)) return xlwTenguRestriction(isPlayer);
   const side = isPlayer ? "player_" : "enemy_";
   const units = [...(field[side + "front"] || []), ...(field[side + "back"] || [])];
@@ -36118,6 +36167,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   }
 
   await window.xlwResolveFairySoulCrystal?.(unit.card, owner === "player");
+  await window.xlwResolveSavageIII?.(unit, zone, idx);
   await window.xlwResolveSavageAfterDestruction?.(unit, zone);
 
   if (owner === "player" && (["EWD-0017", "SSR-EWD-0017"].includes(unit.card.id) || unit.card.name === "超級賽野人")) {
@@ -57455,9 +57505,12 @@ window.xlwOnUnitUpgraded = async function(isPlayer, unit, newCard) {
 };
 
 window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
-  if (!card || xlwBlueStarRequirement(card, isPlayer)) return false;
+  if (!card || xlwBlueStarRequirement(card, isPlayer, options.savageIII)) return false;
   if (xlwIsTengu(card) && options.sourcePile?.() !== (isPlayer ? hand : window.XLW_ENEMY.hand)) return false;
   const destinationIsPlayer = options.destinationIsPlayer ?? isPlayer;
+  if (options.savageIII && (destinationIsPlayer !== isPlayer ||
+      options.sourcePile?.() !== (isPlayer ? hand : window.XLW_ENEMY?.hand) ||
+      options.tribute || options.templePlay || options.summonOnly)) return false;
   const emptySlots = destinationIsPlayer ? window.xlwGetEmptyPlayerSlots() : window.xlwGetEmptyEnemySlots();
   const tribute = options.tribute;
   const validTribute = () => isMyTurn && phase === "召喚階段" && !normalSummonUsed &&
@@ -57502,7 +57555,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   }
 
   if (options.validatePlacement && !options.validatePlacement(slot)) return false;
-  if (xlwBlueStarRequirement(card, isPlayer)) return false;
+  if (xlwBlueStarRequirement(card, isPlayer, options.savageIII)) return false;
   const placementAvailable = () => slot && (!field[slot.zone][slot.idx] ||
     (tribute && slot.zone === tribute.zone && slot.idx === tribute.idx && validTribute()));
   if (options.beforePlacement) {
@@ -57517,7 +57570,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   }
 
   // Additional hand plays use the full normal-play Immediate dispatcher, without spending a standard play.
-  if(slot && !field[slot.zone][slot.idx] && options.asPlay && isPlayer && options.sourcePile?.()===hand){
+  if(slot && !field[slot.zone][slot.idx] && options.asPlay && isPlayer && options.sourcePile?.()===hand && !options.savageIII){
     const live=window.XLWDuelConsistency.findKnownCard(hand,card);if(!live)return false;
     const saved={selectedHandForSummon,selectedTributeCard,tributeWaitingPosition,bypass:window.XLW_bypassNormalSummonLimit};
     try{
@@ -57574,7 +57627,8 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
       render();
       if (isMultiplayer) sendFullGameStateToOpponent(true);
     } else if (isPlayer) {
-      await performSummonToSlot(card, slot.zone, slot.idx);
+      if(options.savageIII)await performSummonToSlot(card, slot.zone, slot.idx, {savageIII:options.savageIII});
+      else await performSummonToSlot(card, slot.zone, slot.idx);
     } else {
       window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
       await triggerAiSummonEffects(card, slot.zone, slot.idx);
