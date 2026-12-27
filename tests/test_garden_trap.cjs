@@ -21,7 +21,7 @@ function setup(picks){
  return g;
 }
 for(const id of ['R-EWD-0021','SSR-EWD-0021'])test('Baby Savage catalogue '+id,()=>{
- assert.equal(card(id).name,'寶寶野人');assert.equal(card(id).score,3);
+ assert.equal(card(id).name,'寶寶野人');assert.equal(card(id).score,-3);
 });
 for(const [picks,count] of [[[-1],0],[[0,-1],1],[[0,1],2],[[0,null],0]])test('Garden optional storage '+picks,async()=>{
  const g=setup(picks);await g.store();await g.store();
