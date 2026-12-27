@@ -25217,7 +25217,7 @@
     "keywords": [
       "破圖"
     ],
-    "effect_text": "你的結束階段，若敵方前牌戰線單位數量至少為2，則使此單位正前方的單位被向其後方推擠，並使破圖的單位回手牌",
+    "effect_text": "你的結束階段，若此單位位於前排、敵方同戰線前排有單位，且敵方前排單位數量至少為2，則將正前方的敵方單位向後推擠，並使破圖的單位回手牌",
     "image": "/static/card_images/r_vlg_0053.jpeg",
     "original_file": "妖怪村莊/IMG_6132.JPG",
     "deck_eligible": true,

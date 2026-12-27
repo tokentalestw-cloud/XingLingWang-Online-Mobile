@@ -9105,7 +9105,8 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
   }
   const isThinker = c.id?.includes("ART-0003") || /[沉沈]思的男人/.test(c.name || "");
   const isBanana=c.id?.includes('ART-0025')||c.name==='牆壁上的香蕉';
-  let baseStars = (isThinker ? -2 : isBanana ? -1 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
+  const isBabySavage = /(?:^|-)EWD-0021(?:-|$)/.test(c.id || '');
+  let baseStars = (isThinker ? -2 : isBanana ? -1 : isBabySavage ? -3 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
 
   // 🎪 加油小丑 (CCS-0035): X = 你轉盤的數量
   if (c.id === "CCS-0035" || c.name?.includes("加油小丑")) {
@@ -9613,8 +9614,6 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     reduce(1);
   }
 
-  // 寶寶野人的印刷星數為 -3；保留既有其他單位的零星下限。
-  const isBabySavage = c.id === "R-EWD-0021" || c.id === "SSR-EWD-0021";
   return isThinker || isBanana || isBabySavage ? baseStars : Math.max(0, baseStars);
 }
 
@@ -14409,13 +14408,12 @@ window.xlwResolveVillageArtEnd = async function(isPlayer=true) {
   const frontPriority=slot=>slot&&(slot.zone.endsWith('front')||!(field[side+'front']||[]).some(u=>!u));
   const choose=async(key,title,msg,options)=>window.xlwChooseFactionAction(isPlayer,key,title,msg,options,{required:true,preventOverlayClose:true,preventExternalCancel:true});
   try {
-    const broomCondition=(field[opp+'front']||[]).filter(Boolean).length>=2;
-    for(const source of sources.filter(s=>matches(s.unit.card,'VLG-0053','掃把精'))) {
+    // Broom only triggers from its own front row against an opposing front unit in the same lane.
+    for(const source of sources.filter(s=>s.zone===side+'front'&&matches(s.unit.card,'VLG-0053','掃把精'))) {
       if(!live(source)||source.unit.xlwVillageEndTurn===turn)continue;
       source.unit.xlwVillageEndTurn=turn;
-      if(!broomCondition)continue;
-      // The nearest unit forward of a rear-row source can be its own front unit.
-      const targetZone=source.zone.endsWith('back')&&field[side+'front']?.[source.idx]?side+'front':field[opp+'front']?.[source.idx]?opp+'front':opp+'back';
+      const targetZone=opp+'front';
+      if((field[targetZone]||[]).filter(Boolean).length<2)continue;
       const target=field[targetZone]?.[source.idx];
       if(!target)continue;
       const moved=await xlwPushUnit(targetZone,source.idx,'back',{offBoardAction:'hand',sourceName:'掃把精',unitEffectOwner:isPlayer?'player':'enemy'});
