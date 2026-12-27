@@ -9613,7 +9613,9 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     reduce(1);
   }
 
-  return isThinker || isBanana ? baseStars : Math.max(0, baseStars);
+  // 寶寶野人的印刷星數為 -3；保留既有其他單位的零星下限。
+  const isBabySavage = c.id === "R-EWD-0021" || c.id === "SSR-EWD-0021";
+  return isThinker || isBanana || isBabySavage ? baseStars : Math.max(0, baseStars);
 }
 
 function unitName(unit) {
