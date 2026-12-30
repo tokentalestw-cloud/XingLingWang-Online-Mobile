@@ -1776,6 +1776,22 @@ function initGameEmptyState() {
   render();
 }
 
+// Use the editor's main deck limits (also checked by /api/decks/save).
+// A bare faction key may be an entire collection, not a playable deck.
+function xlwRandomDeckCandidates(faction) {
+  return Object.keys(decks || {}).filter(key => {
+    if (key.endsWith('_extra') || key === '中立單位') return false;
+    if (faction && faction !== '隨機' && key !== faction &&
+        !key.startsWith(faction + '_') && normDeckName(key) !== faction) return false;
+    const ids = decks[key];
+    if (!Array.isArray(ids) || ids.length !== 20) return false;
+    const cards = strictSourceCards(key);
+    return cards.length === ids.length &&
+      window.xlwValidateGodDeck(cards, key, {silent:true}) &&
+      cards.reduce((sum, card) => sum + Number(card.mana ?? 0), 0) <= 15;
+  });
+}
+
 function newGame() {
   const godDeckName=$('deckSelect')?.value||'';
   if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
@@ -1871,30 +1887,18 @@ function newGame() {
   let aiFactionChoice = aiFactionSelect ? aiFactionSelect.value : "隨機";
   let aiDeckChoice = aiDeckSelect ? aiDeckSelect.value : "隨機";
 
-  if (aiDeckChoice === "隨機" || !aiDeckChoice) {
-    if (aiFactionChoice && aiFactionChoice !== "隨機") {
-      const factionKeys = Object.keys(decks || {}).filter(key => 
-        !key.endsWith("_extra") && 
-        key !== "中立單位" && 
-        (key.startsWith(aiFactionChoice + "_") || key === aiFactionChoice || (typeof normDeckName === "function" ? normDeckName(key) === aiFactionChoice : key.includes(aiFactionChoice)))
-      );
-      if (factionKeys.length > 0) {
-        aiDeckChoice = factionKeys[Math.floor(Math.random() * factionKeys.length)];
-      } else {
-        aiDeckChoice = aiFactionChoice;
-      }
-    } else {
-      const allAvailableDecks = Object.keys(decks || {}).filter(k => !k.endsWith("_extra") && k !== "中立單位");
-      if (allAvailableDecks.length > 0) {
-        aiDeckChoice = allAvailableDecks[Math.floor(Math.random() * allAvailableDecks.length)];
-      } else {
-        aiDeckChoice = "妖怪村莊";
-      }
-    }
-  }
   const planAI = !isMultiplayer && window.XLW_ACTIVE_MODE === "single" && $("aiDifficulty")?.value === "expert"
     ? XLWExpert.build(allCards, $("expertRace").value, XLWExpert.faction(source,deckName)) : null;
-  if (planAI) aiDeckChoice = planAI.race;
+  if (planAI) {
+    aiDeckChoice = planAI.race;
+  } else if (aiDeckChoice === "隨機" || !aiDeckChoice) {
+    const candidates = xlwRandomDeckCandidates(aiFactionChoice);
+    if (!candidates.length) {
+      xlwDeckError("沒有可用的 AI 牌組", "目前選擇範圍內沒有合法的 AI 主牌組。請返回首頁改選其他種族，或在牌組編輯器中調整牌組。");
+      return false;
+    }
+    aiDeckChoice = candidates[Math.floor(Math.random() * candidates.length)];
+  }
   if(xlwInitEnemyDeck(aiDeckChoice,planAI)===false)return;
   if (planAI) logBattle("高強度 AI ‧ " + planAI.title + "｜對策種族：" + (planAI.profile.rival || "未宣告"));
   logBattle(`🎮 單人對決開始！我方使用【${deckName}】牌組，對手 AI 使用【${aiDeckChoice}】牌組！`);
@@ -2527,6 +2531,13 @@ function toggleMulliganCard(idx) {
 // 起手換牌詳情與決策視窗 (Mulligan Inspector Modal)
 window.xlwCurrentMulliganInspectIndex = null;
 
+function xlwMagicPointLabel(card) {
+  const printed = card.mana ?? card.cost;
+  if (printed == null || String(printed).trim() === '') return '';
+  const value = window.xlwSpellMana(card);
+  return Number.isFinite(value) ? '法力 ' + value : '';
+}
+
 window.xlwOpenMulliganInspector = function(cardIdx) {
   if (!mulliganActive || !hand || cardIdx < 0 || cardIdx >= hand.length) return;
   window.xlwCurrentMulliganInspectIndex = cardIdx;
@@ -2550,12 +2561,13 @@ window.xlwOpenMulliganInspector = function(cardIdx) {
   const isSelected = selectedMulliganIndexes.has(cardIdx);
   const total = hand.length;
 
+  const mana = xlwMagicPointLabel(card);
   const metaStats = card.type === "unit"
     ? `<span class="xlw-tag atk">⚔️ 攻: ${card.attack ?? card.atk ?? 0}</span>
        <span class="xlw-tag score">⭐ 星數: ${card.score ?? card.stars ?? 1}★</span>
        <span class="xlw-tag cost">👑 祭品: ${typeof getCardTributeCost === "function" ? getCardTributeCost(card) : (card.tribute || 0)} 隻</span>`
     : `<span class="xlw-tag magic">✨ 魔法: ${card.art_subtype || card.magic_type || "通常魔法"}</span>
-       ${card.magic_point ? `<span class="xlw-tag cost">點數: ${card.magic_point}</span>` : ""}`;
+       ${mana ? `<span class="xlw-tag cost">${mana}</span>` : ""}`;
 
   overlay.innerHTML = `
     <div class="xlw-mulligan-modal-box" onclick="event.stopPropagation()">
@@ -27932,6 +27944,13 @@ function xlwResolveClockPrompts() {
   document.querySelector('.chain-action-btn.pass-btn:not([disabled])')?.click();
   if(window.XLW_battleRuleWindow&&!window.XLW_battleRuleWindow.localPassed)window.XLW_battleRuleWindow.pass();
   if(window.XLW_pendingSummonCounterResolve)return;
+  // The defense promise can also be awaited by the timed draw itself.
+  // Use the same one-shot resolver as the button, only after spell choices settle.
+  if (phase === '防守階段' && window.XLW_defenseCounterActive &&
+      window.XLW_defenseCounterResolve && !window.XLW_battleRuleWindow &&
+      !window.XLW_spellChainActive && !xlwSpellActionPending()) {
+    window.XLW_endDefenseCounter();
+  }
   const placement=window.XLW_lanternPlacementActive||
     ((window.XLW_receptionistPlacementActive||window.XLW_peepeeboyPlacementActive||window.XLW_emperorSlotSelecting)?'player':null);
   if(placement){
@@ -28005,7 +28024,7 @@ async function xlwExpireTurnClockOnce(reason,startedTurn) {
     if(window.XLW_playerNeedsToDraw){await window.xlwHandlePlayerDeckClick();await sleep(50);continue;}
     if(tributeWaitingPosition&&selectedTributeCard){const slot=xlwTimerSlot(selectedTributeCard);if(slot)await performSummonToSlot(slot.zone,slot.idx);else await xlwCancelStrandedTimedTribute();await sleep(50);continue;}
     const busy=window.XLW_confirmTributeBusy||window.XLW_castSpellBusy||window.XLW_pendingSpellResolve||window.XLW_pendingSummonCounterResolve||
-      window.XLW_mechPhase||window.XLW_DEFENSE_RULE?.resolving||window.XLW_battleRuleWindow||window.XLW_equipSpellActive||window.XLW_tempEquipSpellActive||
+      window.XLW_mechPhase||window.XLW_DEFENSE_RULE?.resolving||window.XLW_DEFENSE_RULE?.enteringMain||window.XLW_battleRuleWindow||window.XLW_equipSpellActive||window.XLW_tempEquipSpellActive||
       document.querySelector('.xlw-premium-choice-overlay,.xlw-premium-confirm-overlay,.xlw-direct-board-target');
     if(busy||phase==='防守階段'){await sleep(100);continue;}
     clearModes();
@@ -29670,7 +29689,17 @@ async function xlwResolvePlayerDefensePhase() {
   } finally {
     window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
     window.XLW_DEFENSE_RULE.resolving = false;
-    
+    // Keep expiry from ending this turn while mandatory main-phase effects run.
+    window.XLW_DEFENSE_RULE.enteringMain = true;
+    try {
+      await xlwEnterMainAfterDefense();
+    } finally {
+      window.XLW_DEFENSE_RULE.enteringMain = false;
+    }
+  }
+}
+
+async function xlwEnterMainAfterDefense() {
     xlwCleanDoubleClawBonus();
     phase = "召喚階段"; window.xlwShowPhaseBanner("召喚階段", "#4ade80");
     if (typeof checkCallGameAtTurnStart === "function") await checkCallGameAtTurnStart(true);
@@ -29736,7 +29765,6 @@ async function xlwResolvePlayerDefensePhase() {
     if (isMultiplayer) {
       sendFullGameStateToOpponent(true);
     }
-  }
 }
 
 
@@ -41945,7 +41973,7 @@ function renderHand() {
 
     const metaText = card.type === "unit"
       ? `攻 ${card.attack} | 星 ${card.score} | 祭 ${getCardTributeCost(card)}`
-      : `魔法 | 點 ${card.magic_point || "-"}`;
+      : ["魔法", xlwMagicPointLabel(card)].filter(Boolean).join(" | ");
 
     if (card.image) {
       cardEl.innerHTML = `<img src="${card.image}" alt="${card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';"><div class="mini-meta"><div class="mini-meta-name" title="${card.name}">${card.name}</div><div class="mini-meta-stats">${metaText}</div></div>`;
@@ -51774,6 +51802,7 @@ function showXLWConfirm(title, message, confirmText = "要", cancelText = "不�
 
     const yesBtn = overlay.querySelector("#xlwConfirmYes");
     const noBtn = overlay.querySelector("#xlwConfirmNo");
+    if (cancelText === null) noBtn.remove();
 
     yesBtn.onmouseenter = () => {
       yesBtn.style.background = "#ffd76a";
@@ -56976,9 +57005,14 @@ window.xlwResolveScorpio = async function(card,zone,idx,own){
  const destroyed=await destroyUnit(t.zone,t.idx,own?'enemy':'player',false);
  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return destroyed;
 };
-window.xlwValidateGodDeck=function(cards,name){
- if(window.XLWGodRules.count(cards)<=1)return true;
- void showXLWConfirm('牌組神族超過上限',`【${name}】主牌組只能放1張神族（含中立）（異圖、不同稀有度也合計）。請到牌組編輯器調整。`).then(()=>window.xlwReturnToTitle?.());return false;
+function xlwDeckError(title, message) {
+  void showXLWConfirm(title, message, '返回首頁', null).then(() => window.xlwReturnToTitle());
+}
+
+window.xlwValidateGodDeck=function(cards, name, {silent = false} = {}){
+  if (window.XLWGodRules.count(cards) <= 1) return true;
+  if (!silent) xlwDeckError('牌組神族超過上限', `【${name}】主牌組只能放1張神族（含中立）（異圖、不同稀有度也合計）。請到牌組編輯器調整。`);
+  return false;
 };
 
 window.xlwSmallAshEligible = card => Boolean(card && card.type==='unit' && card.art_subtype?.includes('亡靈') && [0,1].includes(getCardTributeCost(card)));
@@ -59810,7 +59844,10 @@ window.xlwConfirmPreBattle = function() {
   if (overlay) {
     overlay.classList.add("xlw-welcome-fadeout");
     setTimeout(() => {
-      overlay.style.setProperty("display", "none", "important");
+      // A deck error may have already returned the player to the title.
+      if (overlay.classList.contains("xlw-welcome-fadeout")) {
+        overlay.style.setProperty("display", "none", "important");
+      }
     }, 450);
   }
   
