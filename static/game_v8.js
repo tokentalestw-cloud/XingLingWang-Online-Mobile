@@ -55578,6 +55578,8 @@ function showExtraDeckDetailModal(title, extraList, owner) {
           return;
         }
         
+        const cardId = card.id || "";
+        const cardName = card.name || "";
         // 💀 小骷的好麻吉疊疊樂 (R-SKT-0052) 替代召喚: 墓地4張「小骷的朋友」回額外區召喚
         if (cardId === "R-SKT-0052" || cardName.includes("小骷的好麻吉疊疊樂")) {
           const friendsInGrave = graveyard.filter(c => c && (c.id?.includes("SKT-0051") || c.name?.includes("小骷的朋友")));
@@ -55616,8 +55618,6 @@ function showExtraDeckDetailModal(title, extraList, owner) {
 
         // 🌱 植物園成長與擴充卡牌額外召喚/升級
         const eligiblePlants = window.xlwGetPlantUnitsOnField(true);
-        const cardId = card.id || "";
-        const cardName = card.name || "";
 
         if (cardId === "ASSR-PLT-0030" || cardName.includes("荷葉精靈")) {
           const seeds = window.xlwGetSeedUnitsOnField(true).filter(s => (s.unit.irrigation || 0) >= 4);
