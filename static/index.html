@@ -1116,22 +1116,18 @@
     <div id="xlwTutorialSpotlight" class="xlw-tutorial-spotlight"></div>
     
     <!-- 導師對話提示框 -->
-    <div id="xlwTutorialBox" class="xlw-tutorial-box">
+    <div id="xlwTutorialBox" class="xlw-tutorial-box sky-panel" role="region" aria-labelledby="xlwTutorialTitle">
       <div class="tutorial-box-header" id="xlwTutorialDragHandle" title="可拖曳移動位置">
-        <img id="xlwTutorialMentorSprite" src="/static/card_images/yuki_tutorial_1_s.png?v=23.02s" decoding="async" width="66" height="90" alt="" style="position: absolute; bottom: 0; left: -46px; width: 66px; height: 90px; object-fit: contain; pointer-events: none; z-index: -1;">
-        <div class="tutorial-mentor-info">
-          <span class="mentor-name" style="font-weight: bold; font-size: 13px; color: #00e5ff;">雪女</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 4px;">
-          <span id="xlwTutorialStepCounter" class="tutorial-step-counter">1 / 37</span>
-          <button id="xlwTutorialCloseHeaderBtn" onclick="window.XLW_Tutorial.endTutorial()" class="tutorial-close-header-btn" title="結束教學">✕</button>
-        </div>
+        <img id="xlwTutorialMentorSprite" src="/static/card_images/yuki_tutorial_1_s.png?v=23.02s" decoding="async" width="66" height="90" alt="">
+        <span class="mentor-name">雪女</span>
+        <span id="xlwTutorialStepCounter" class="tutorial-step-counter"></span>
+        <button id="xlwTutorialCloseHeaderBtn" onclick="window.XLW_Tutorial.endTutorial()" class="tutorial-close-header-btn sky-button" aria-label="結束教學" title="結束教學">×</button>
       </div>
       <div id="xlwTutorialTitle" class="tutorial-title">歡迎來到星靈王！</div>
-      <div id="xlwTutorialContent" class="tutorial-content">...</div>
+      <div id="xlwTutorialContent" class="tutorial-content" aria-live="polite">...</div>
       <div class="tutorial-box-footer">
-        <button id="xlwTutorialPrevBtn" onclick="window.XLW_Tutorial.prevStep()" class="tutorial-btn tutorial-btn-sub">◄ 上一步</button>
-        <button id="xlwTutorialNextBtn" onclick="window.XLW_Tutorial.nextStep()" class="tutorial-btn tutorial-btn-main">下一步 ►</button>
+        <button id="xlwTutorialPrevBtn" onclick="window.XLW_Tutorial.prevStep()" class="tutorial-btn sky-button">◄ 上一步</button>
+        <button id="xlwTutorialNextBtn" onclick="window.XLW_Tutorial.nextStep()" class="tutorial-btn sky-button primary">下一步 ►</button>
       </div>
     </div>
 

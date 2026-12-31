@@ -51414,7 +51414,6 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       button.dataset.value = String(option.value);
       button.className = "xlw-choice-btn " + (isCardSearch ? "xlw-card-search-option" : "sky-button");
       if (option.value === "end_effects") button.classList.add("end-choice");
-      if (!config.iconChoices && !images[idx]) button.textContent = option.text;
       list.appendChild(button);
     });
     box.appendChild(list);
@@ -51537,8 +51536,12 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         }
         cleanup(options[idx] ? options[idx].value : btn.dataset.value);
       };
-      if(isCardSearch){
-        const label=document.createElement('span');label.className='xlw-card-search-name';label.textContent=options[optionIndex].text;btn.appendChild(label);
+      if (!options[optionIndex].fusionPair) {
+        // Touch users need a visible description even when a choice has art.
+        const label = document.createElement("span");
+        if (isCardSearch) label.className = "xlw-card-search-name";
+        label.textContent = options[optionIndex].text;
+        btn.appendChild(label);
       }
       let gesture=null,dragged=false;
       if(isCardSearch){
@@ -59383,7 +59386,7 @@ window.XLW_Tutorial = {
       } else {
         nextBtn.style.display = "inline-block";
         if (this.currentStep === this.steps.length - 1) {
-          nextBtn.textContent = "完成並返回首頁 🎉";
+          nextBtn.textContent = "完成並返回首頁";
         } else {
           nextBtn.textContent = "下一步 ►";
         }
@@ -59451,20 +59454,6 @@ window.XLW_Tutorial = {
           });
         }
 
-        const isCompactBattle = (this.currentStep >= 11 && !isLastStep);
-        if (isCompactBattle) {
-          sprite.style.display = "block";
-          sprite.style.width = "56px";
-          sprite.style.height = "76px";
-          sprite.style.left = "-40px";
-          sprite.style.bottom = "0px";
-        } else {
-          sprite.style.display = "block";
-          sprite.style.width = "64px";
-          sprite.style.height = "86px";
-          sprite.style.left = "-44px";
-          sprite.style.bottom = "0px";
-        }
     }
     this.initDrag();
     this.updateSpotlight();
