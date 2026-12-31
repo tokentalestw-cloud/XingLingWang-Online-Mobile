@@ -1,0 +1,75 @@
+/* Game screens use physical axes. The phase-one board keeps its own logical axes. */
+:root {
+  --sky-left:env(safe-area-inset-left,0px);
+  --sky-right:env(safe-area-inset-right,0px);
+  --sky-top:env(safe-area-inset-top,0px);
+  --sky-bottom:env(safe-area-inset-bottom,0px);
+  --sky-w:var(--xlw-ui-width,100vw);
+  --sky-h:var(--xlw-ui-height,100dvh);
+  --sky-edge:clamp(10px,2.5vmin,28px);
+  --sky-metal:linear-gradient(125deg,#91633c,#ffeab2 25%,#957044 44%,#ead29d 75%,#8a694b);
+  --sky-cut:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);
+}
+html.xlw-force-landscape {
+  --sky-w:var(--xlw-ui-height,100dvw);
+  --sky-h:var(--xlw-ui-width,100dvh);
+}
+@supports (height:100dvh) {
+  :root,html.xlw-force-landscape {--sky-w:100dvw;--sky-h:100dvh}
+}
+.sky-screen {
+  box-sizing:border-box; position:fixed; top:0; left:0;
+  width:var(--sky-w); height:var(--sky-h);
+  z-index:var(--sky-layer,160000); container-type:size;
+  color:var(--text-primary); font-family:"PingFang TC","Microsoft JhengHei",sans-serif;
+  isolation:isolate; overscroll-behavior:contain;
+  -webkit-text-size-adjust:100%;
+}
+html.xlw-force-landscape .sky-screen:not(.sky-screen .sky-screen) {
+  top:var(--sky-w);
+  transform-origin:0 0;
+  rotate:-90deg;
+}
+.sky-screen *, .sky-screen *::after, .sky-screen *::before { box-sizing:border-box }
+.sky-screen [hidden],.sky-screen[hidden] { display:none !important }
+.sky-screen :is(button,a,select) {touch-action:manipulation}
+.sky-panel {
+  color:var(--text-primary);
+  background:linear-gradient(145deg,#1b3047 0%,#0c1929 55%,#101c2d);
+  border:1px solid var(--gold-primary); border-radius:5px;
+  box-shadow:inset 0 1px #ffecbd77,inset 0 0 0 4px #091320,0 12px 32px #0108188f;
+}
+.sky-button {
+  --sky-key-face:linear-gradient(#334962,#162638);
+  display:inline-flex; align-items:center; justify-content:center; gap:.52em;
+  padding:8px 18px; min-height:44px; min-width:44px; line-height:1.35;
+  border:1px solid #9c8c72; border-top-color:#dfc996; border-radius:3px;
+  background:var(--sky-key-face); color:var(--text-primary);
+  box-shadow:inset 0 1px #ffffff27,inset 0 -3px #09122144,0 2px 3px #050b1490;
+  font:700 16px/1.35 var(--engraved); text-decoration:none;
+  cursor:pointer; transition:transform .16s,border-color .16s;
+}
+.sky-button.primary {
+  --sky-key-face:linear-gradient(175deg,#f8e5b9 2%,#d1ad70 58%,#a57a48);
+  border-color:#f5d79b;color:#20180f; text-shadow:0 1px #ffffff50;
+}
+.sky-symbol {
+  width:1.35em; height:1.35em; flex:none; vertical-align:middle;
+  color:inherit; pointer-events:none; overflow:visible;
+}
+.sky-screen :focus-visible,.sky-button:focus-visible {outline:2px solid var(--ally-color);outline-offset:3px}
+@media (hover:hover) {
+  .sky-button:hover:not(:disabled) {transform:translateY(-2px); border-color:var(--gold-highlight)}
+}
+.sky-button:active:not(:disabled) {transform:translateY(2px);transition-duration:100ms}
+.sky-button:disabled,.sky-button[aria-disabled=true] {opacity:.52;cursor:not-allowed}
+.sky-button[aria-busy=true] {cursor:progress;pointer-events:none}
+.sky-button[aria-busy=true]::after {
+  content:"";width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;
+  border-radius:50%; animation:sky-turn 1.2s linear infinite;
+}
+@keyframes sky-turn {to{transform:rotate(1turn)}}
+:root[data-reduced=true] .sky-button,:root[data-reduced=true] .sky-button::after {transition:none;animation:none}
+@media(prefers-reduced-motion:reduce){
+  .sky-button,.sky-button::after {transition:none;animation:none}
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 440">
+  <title>星靈契約卡背</title>
+  <defs>
+    <radialGradient id="blue"><stop stop-color="#245175"/><stop offset=".68" stop-color="#112641"/><stop offset="1" stop-color="#081427"/></radialGradient>
+    <linearGradient id="alloy" x2=".6" y2="1"><stop stop-color="#947043"/><stop offset=".25" stop-color="#fbe9b3"/><stop offset=".5" stop-color="#b18a56"/><stop offset=".8" stop-color="#f4dca2"/><stop offset="1" stop-color="#956537"/></linearGradient>
+    <pattern id="grain" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 0 14 14M0 14 14 0" stroke="#bdeaff" stroke-opacity=".07"/></pattern>
+    <g id="crown" fill="none" stroke="url(#alloy)">
+      <path d="M16 124V48L48 16H272L304 48V124M16 56Q55 116 124 58L160 28 196 58Q265 116 304 56M26 76Q71 135 160 96Q249 135 294 76"/>
+      <path d="M22 72 22 22 72 22 38 30Z M298 72 298 22 248 22 282 30Z M138 60 153 53 160 34 167 53 182 60 167 67 160 86 153 67Z" fill="url(#alloy)"/>
+      <path d="M54 38 61 45 54 52 47 45Z M266 38 273 45 266 52 259 45Z M96 64Q160 28 224 64"/>
+    </g>
+    <g id="ray" stroke="url(#alloy)"><path d="M-4-109 0-134 4-109Z" fill="url(#alloy)"/><path d="M10-110 11-118 M20-109 21-114 M30-106 33-116 M40-103 42-108 M50-98 54-106 M59-94 63-99 M68-87 73-94"/></g>
+    <g id="quad"><use href="#ray"/><use href="#ray" transform="rotate(45)"/></g>
+  </defs>
+  <rect width="320" height="440" fill="url(#blue)"/><rect width="320" height="440" fill="url(#grain)"/>
+  <rect x="8" y="8" width="304" height="424" rx="4" fill="none" stroke="url(#alloy)" stroke-width="3"/>
+  <use href="#crown"/><use href="#crown" transform="rotate(180 160 220)"/>
+  <g transform="translate(160 220)" stroke="url(#alloy)" fill="none">
+    <circle r="126"/><circle r="109" stroke-width="3"/><circle r="103"/><circle r="70"/><circle r="64" stroke-dasharray="1 4" stroke-width="5"/>
+    <use href="#quad"/><use href="#quad" transform="rotate(90)"/><use href="#quad" transform="rotate(180)"/><use href="#quad" transform="rotate(270)"/>
+    <path d="M0-102 88 51H-88Z M0 102 88-51H-88Z"/>
+    <ellipse rx="114" ry="34" transform="rotate(-29)"/>
+    <path d="M0-84 15-17 63 0 15 17 0 84-15 17-63 0-15-17Z" fill="url(#alloy)"/>
+    <path d="M0-44 12 0 0 44-12 0Z" fill="#0a233b" stroke-width="2"/><path d="M0-28 7 0 0 28-7 0Z" stroke="none" fill="#90e8f1"/>
+  </g>
+</svg>

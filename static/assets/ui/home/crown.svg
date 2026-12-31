@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 242">
+ <title>星靈王</title>
+ <defs>
+  <linearGradient id="gold" x1="0" y1="0" x2=".1" y2="1">
+   <stop stop-color="#ffe8b2"/><stop offset=".24" stop-color="#fff6cf"/><stop offset=".48" stop-color="#ddb16d"/><stop offset=".58" stop-color="#fce6b0"/><stop offset=".78" stop-color="#edc584"/><stop offset="1" stop-color="#b98148"/>
+  </linearGradient>
+  <linearGradient id="leaf"><stop stop-color="#9f6d39"/><stop offset=".52" stop-color="#fff5c0"/><stop offset="1" stop-color="#c38449"/></linearGradient>
+  <linearGradient id="glass" x2=".35" y2="1"><stop stop-color="#e8ffff"/><stop offset=".45" stop-color="#66ebfa"/><stop offset="1" stop-color="#217cab"/></linearGradient>
+  <g id="wing">
+   <g fill="none" stroke="url(#leaf)">
+    <path d="M12 113Q153 55 276 37M50 91 75 84 100 66 139 65 155 56 187 55 200 45 246 45M19 113 68 107 108 90 114 78"/>
+    <path d="M68 113C152 19 230 43 289 24M48 109Q96 109 118 131M157 44Q221 28 270 32" stroke-width="1.5"/>
+    <path d="M70 107 95 147 105 140M34 110Q72 128 102 136"/>
+   </g>
+   <path d="M9 114 62 89 53 100 81 93 57 107ZM57 112l17 1 17 20Z M97 73l35-15-11 10Z M209 42l65-14-14 10Z" fill="url(#leaf)"/>
+   <path d="M109 76 73 98 83 88ZM165 52 150 57 157 51Z M180 45 174 51 168 47Z" fill="#f8e6ae"/>
+   <path d="M124 211H201L216 215 201 219H124L183 215ZM99 214 107 210 114 214 107 218Z" fill="url(#leaf)"/>
+   <circle cx="136" cy="63" r="3" fill="#fff6d2"/>
+   <path d="m81 34 2.5 15 12 2-12 2-2.5 14-2-14-12-2 12-2Z" fill="#ffe8b0"/>
+  </g>
+  <path id="flourish" d="M0-19 4-4 17 0 4 4 0 19-4 4-17 0-4-4Z"/>
+  <g id="title" fill-rule="evenodd">
+   <!-- Original outlines for 星, 靈 and 王. -->
+   <path transform="translate(105 61) skewX(-4)" d="
+   M24 0 41 5H96L104 0 119 10 114 15 112 54 97 58V52H40L25 57Z
+   M40 10V26L88 22 96 27V10Z M40 31V47H96V30Z
+   M61 57 82 60 76 66V77H103L113 68 128 81 122 83H76V99H96L105 91 118 103 111 105H76V124H110L121 114 136 128 127 131H15L5 136 0 124H61V105H32L24 108 20 99H61V83H33L11 101 4 103Q23 84 28 56L46 64 41 69 37 77H61Z"/>
+   <path transform="translate(241 53) skewX(-2)" d="
+   M20 3H105L112-3 126 7 121 9H78V18H123L130 12 144 24 137 27 124 41 123 23H78V52L65 55V23H20Q15 45 4 37L3 30Q13 25 17 11L20 18H65V9H26L20 12Z
+   M27 29H47L52 25 60 32 54 34H29Z M22 42H47L52 38 61 45 56 47H24Z
+   M84 29H104L109 25 118 32 112 34H87Z M84 42H109L114 38 122 45 117 47H87Z
+   M8 54 21 58H34L39 54 49 62 46 66 45 85 34 88V83H20L9 87Z M20 63V78H34V63Z
+   M51 54 65 58H79L84 54 94 62 91 66 90 85 79 88V83H64L52 87Z M64 63V78H79V63Z
+   M96 54 110 58H124L129 54 139 62 136 66 135 85 124 88V83H109L97 87Z M109 63V78H124V63Z
+   M9 91H114L122 85 134 94 130 97H78V135H120L130 126 144 139 137 142H16L7 146 1 135H64V97H17L12 100Z
+   M33 98 50 102 45 106 40 112Q60 115 56 127L50 130 37 117Q27 129 9 133 26 120 33 98Z
+   M103 98 119 102 114 106 109 112Q133 116 127 127L121 130 105 117Q96 128 81 133 98 117 103 98Z"/>
+   <path transform="translate(396 61) skewX(-4)" d="
+   M2 15 96 10 109 0 126 14 118 18 70 20 69 64 91 63 102 53 117 67 109 70 69 71 68 122 107 121 120 109 137 125 126 129 13 131 0 136-6 122H51L52 72 18 73 10 76 5 65H52L53 20 16 22 7 25Z"/>
+  </g>
+ </defs>
+ <path d="M86 127Q258-4 520 114M107 144Q203 232 466 190" fill="none" stroke="#c7955d" opacity=".6"/>
+ <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(620 0) scale(-1 1)"/>
+ <g transform="translate(310 29)" stroke="url(#leaf)">
+  <ellipse rx="48" ry="11" fill="none" transform="rotate(-13)"/><ellipse rx="30" ry="19" fill="none"/>
+  <circle r="21" fill="#102339" stroke-width="2"/><circle r="17" fill="none" stroke-dasharray="1 2"/>
+  <use xlink:href="#flourish" fill="url(#gold)" transform="scale(1.62 1.48)"/>
+  <path d="M0-14 7 0 0 14-7 0Z" fill="url(#glass)"/>
+ </g>
+ <use xlink:href="#title" transform="translate(0 4)" fill="#462a21" stroke="#0e1221" stroke-width="6" stroke-linejoin="round"/>
+ <use xlink:href="#title" transform="translate(0 2)" fill="#93683f" stroke="#764d2f" stroke-width="2"/>
+ <use xlink:href="#title" fill="url(#gold)" stroke="#fff3c7" stroke-width=".76"/>
+ <text x="313" y="221" text-anchor="middle" fill="#ffe0a3" font-family="Georgia,serif" font-size="16" letter-spacing="4">XINGLINGWANG</text>
+</svg>

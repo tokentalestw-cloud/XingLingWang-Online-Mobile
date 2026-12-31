@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 104">
+ <defs>
+ <linearGradient id="a" x2=".3" y2="1"><stop stop-color="#fff8da"/><stop offset=".32" stop-color="#edc381"/><stop offset=".64" stop-color="#996638"/><stop offset=".9" stop-color="#f7d694"/><stop offset="1" stop-color="#ffe6a8"/></linearGradient>
+ <g id="blade" stroke-linejoin="round" stroke-width="1.5">
+  <path d="M15 4 38 17 92 74 83 83 27 28Z" fill="#fbf6dc" stroke="#846341"/>
+  <path d="M18 7 32 22 87 78 82 81 28 27Z" fill="#7a98a2"/><path d="M37 19 87 75 84 78Z" fill="#c49555"/>
+  <path d="m85 80 5-5 20 18-8 7Z" stroke="#654425" fill="url(#a)"/>
+  <path d="M67 90 83 70 102 57 96 70 88 74 88 80 80 84Z" stroke="#46331e" fill="url(#a)"/>
+  <path d="M85 69 91 76 84 82 78 76Z" fill="#1e5365" stroke="#fce7a8"/>
+ </g>
+ </defs>
+ <circle cx="64" cy="49" r="38" fill="#282431" stroke="url(#a)" stroke-width="2"/>
+ <circle cx="64" cy="49" r="32" fill="none" stroke="url(#a)" stroke-width="5" stroke-dasharray="2 5"/>
+ <use xlink:href="#blade"/><use xlink:href="#blade" transform="translate(128 0) scale(-1 1)"/>
+ <path fill="#553924" stroke="#f0c579" stroke-width="2" d="M64 21 76 39 92 52 76 66 64 87 52 66 36 52 52 39Z"/>
+ <path fill="url(#a)" d="m64 12 6 33 27 7-27 6-6 30-6-30-28-6 28-7Z"/>
+ <path fill="#ffffdb" d="m64 30 4 17 11 5-11 4-4 16-4-16-11-4 11-5Z"/>
+</svg>
