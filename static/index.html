@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   
   <title>星靈王 Web Final - 卡牌對戰</title>
-  <link rel="stylesheet" href="/static/style_v8.css?v=20261220-soul">
-  <link rel="stylesheet" href="/static/royal_hud.css?v=20261205-captive-score-v1">
+  <link rel="stylesheet" href="/static/style_v8.css?v=celestial-1">
+  <link rel="stylesheet" href="/static/royal_hud.css?v=celestial-1">
   <link rel="stylesheet" href="/static/circus_wheel.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -258,12 +258,12 @@
 
   <!-- 獨立置頂最右上角功能按鈕列 (返回首頁在最右側) -->
   <div id="xlwFixedTopRightActionBar" class="xlw-fixed-top-right-action-bar" style="display: none !important;">
-    <button id="scoreBtn" class="topbar-setting-btn">紀錄</button>
-    <button id="xlwPuzzleResetTopbarBtn" class="topbar-setting-btn" onclick="window.xlwResetPuzzle()" style="display: none !important; border-color: #f59e0b; color: #ffd76a;">重置</button>
-    <button id="xlwPuzzleTopbarBtn" class="topbar-setting-btn" onclick="window.xlwOpenPuzzleStageSelect()" style="display: none !important;">關卡</button>
-    <button id="xlwSfxToggleBtn" class="topbar-setting-btn" onclick="window.xlwOpenAudioSettings()" aria-haspopup="dialog" aria-label="音效設定">音效：開</button>
+    <button id="scoreBtn">紀錄</button>
+    <button id="xlwPuzzleResetTopbarBtn" onclick="window.xlwResetPuzzle()" style="display: none !important; border-color: #f59e0b; color: #ffd76a;">重置</button>
+    <button id="xlwPuzzleTopbarBtn" onclick="window.xlwOpenPuzzleStageSelect()" style="display: none !important;">關卡</button>
+    <button id="xlwSfxToggleBtn" onclick="window.xlwOpenAudioSettings()" aria-haspopup="dialog" aria-label="音效設定">音效：開</button>
     
-    <button id="xlwReturnTitleBtn" class="topbar-action-btn" onclick="window.xlwReturnToTitle()">首頁</button>
+    <button id="xlwReturnTitleBtn" onclick="window.xlwReturnToTitle()">首頁</button>
   </div>
 
   <!-- 上方導航工具列 -->
@@ -514,8 +514,8 @@
         <div class="row enemy-front"></div>
 
         <!-- 對手功能區域 (右側) -->
-        <div id="enemyField" class="zone side green">場地區</div>
-        <div id="enemyForest" class="zone side green">
+        <div id="enemyField" data-caption="場地" class="zone side green">場地區</div>
+        <div id="enemyForest" data-caption="森林" class="zone side green">
           <div class="forest-3d-wrap">
             <div class="forest-3d-trees">
               <svg class="forest-trees-svg" viewBox="0 0 110 135" xmlns="http://www.w3.org/2000/svg">
@@ -675,7 +675,7 @@
             </div>
           </div>
           <div class="forest-3d-overlay">
-            <span>🌲 對手森林區 🌲</span>
+            <span>對手森林區</span>
           </div>
         </div>
         <!-- 中央星星對決戰線 -->
@@ -688,7 +688,7 @@
         </div>
 
         <!-- 我方功能區域 (左側) -->
-        <div id="playerField" class="zone side green">我方場地</div>
+        <div id="playerField" data-caption="場地" class="zone side green">我方場地</div>
         <aside id="xlwCircusWheel" aria-label="馬戲團轉盤" hidden>
           <button type="button" class="circus-wheel-rim" aria-label="放大檢視馬戲團轉盤" aria-haspopup="dialog">
             <canvas width="320" height="320" role="img" aria-label="尚未上靶"></canvas>
@@ -713,7 +713,7 @@
             <span class="steam-battery-cell" aria-hidden="true" hidden></span>
           </div>
         </aside>
-        <div id="playerForest" class="zone side green" onclick="triggerLittleTraveler(event)">
+        <div id="playerForest" data-caption="森林" class="zone side green" onclick="triggerLittleTraveler(event)">
           <div class="forest-3d-wrap">
             <div class="forest-3d-trees">
               <svg class="forest-trees-svg" viewBox="0 0 110 135" xmlns="http://www.w3.org/2000/svg">
@@ -873,7 +873,7 @@
             </div>
           </div>
           <div class="forest-3d-overlay">
-            <span>🌲 我方森林區 🌲</span>
+            <span>我方森林區</span>
           </div>
         </div>
         <!-- 我方戰場行 (前排/後排) -->
@@ -1098,14 +1098,14 @@
   <script src="/static/online_sync.js?v=20261205-captive-score-v1" charset="utf-8"></script>
   <script src="/static/astral_audio.js?v=20261205-captive-score-v1"></script>
   <script src="/static/astral_music.js?v=20261205-captive-score-v1"></script>
-  <script src="/static/battle_feedback.js?v=20261121-duel-events"></script>
+  <script src="/static/battle_feedback.js?v=celestial-1"></script>
   <script src="/static/battle_record.js?v=20261226-ronin-history" charset="utf-8"></script>
   <script src="/static/duel_events.js?v=20261205-captive-score-v1" charset="utf-8"></script>
   <script src="/static/turn_order.js?v=20261031-turn-order-v11a"></script>
   <script src="/static/special_summon.js?v=20261205-captive-score-v1"></script>
   <script src="/static/faction_choices.js?v=20261205-captive-score-v1"></script>
   <script src="/static/rules_battle.js?v=20261205-captive-score-v1"></script>
-  <script src="/static/battle_flow.js?v=20261205-captive-score-v1"></script>
+  <script src="/static/battle_flow.js?v=celestial-1"></script>
   <script src="/static/touch_actions.js?v=20261101-inputcheck-v10"></script>
   <script src="/static/duel_diagnostics.js?v=20261121-diagnostics-v1"></script>
   <script src="/static/duel_consistency.js?v=20261205-captive-score-v1"></script>
@@ -1122,8 +1122,8 @@
     </section>
   </div>
   <script src="/static/circus_wheel.js?v=3" charset="utf-8"></script>
-  <link rel="stylesheet" href="/static/turn_clock.css?v=20261205-captive-score-v1">
-  <script src="/static/turn_clock.js?v=20261224-90s-phases"></script>
+  <link rel="stylesheet" href="/static/turn_clock.css?v=celestial-1">
+  <script src="/static/turn_clock.js?v=celestial-1"></script>
   <script src="/static/traveler_figure.js?v=20261205-captive-score-v1"></script>
   <script src="/static/pg2_rules.js?v=20261224-leaf-return" charset="utf-8"></script>
   <script src="/static/soul_math.js?v=20261205-captive-score-v1"></script>
@@ -1135,7 +1135,14 @@
   <script src="/static/expert_matchups.js?v=20261218-7"></script>
   <script src="/static/expert_ai.js?v=20261219-flight2"></script>
   <script src="/static/battle_traces.js?v=20261226-ronin-history"></script>
-  <script src="/static/game_v8.js?v=20261227-savage-iii2" charset="utf-8"></script>
+  <link rel="stylesheet" href="/static/celestial.css">
+  <link rel="stylesheet" href="/static/celestial-hand.css">
+  <link rel="stylesheet" href="/static/celestial-units.css">
+  <link rel="stylesheet" href="/static/celestial-hud.css">
+  <script src="/static/celestial-hand.js"></script>
+  <script src="/static/celestial-units.js"></script>
+  <script src="/static/celestial-hud.js"></script>
+  <script src="/static/game_v8.js?v=celestial-1" charset="utf-8"></script>
   </div>
 
   <!-- 選擇出戰牌組遮罩 (Pre-Battle Deck Selection Modal) -->

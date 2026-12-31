@@ -1,0 +1,176 @@
+/* Each lane stays attached to its original grid cell and index. */
+#battleLine::before {
+  content:""; position:absolute; inset:calc(50% - 3px) 0 auto; height:6px;
+  background:linear-gradient(#e6cb93,#766349 35%,#191d29 60%,#92754f);
+  box-shadow:0 2px 4px #020713; pointer-events:none;
+}
+.battle-cell {
+  position:relative; display:grid; place-items:center; height:100%;
+  color:var(--gold-highlight); isolation:isolate;
+}
+.battle-cell::before,.battle-cell::after,
+.lane-dial,.lane-impact,#xlwAttackRoutes,.unit-card > *,.unit-glyph {pointer-events:none}
+.lane-dial {position:absolute;width:100%;height:100%;overflow:visible}
+.lane-dial text {font:900 32px Georgia,serif;letter-spacing:0}
+.lane-ring {opacity:.38}
+.lane-check,.lane-seal,.lane-warning {display:none}
+.battle-cell[data-state="available"] {color:var(--ally-color)}
+.battle-cell[data-state="selected"] {color:var(--action-valid)}
+.battle-cell[data-state="attacking"] {color:#ff6674}
+.battle-cell[data-state="resolving"] {color:#ffda85}
+.battle-cell[data-state="resolved"] {color:var(--gold-highlight)}
+.battle-cell[data-state="disabled"] .lane-dial {filter:grayscale(1);opacity:.64}
+.battle-cell:is(.greyed-battle-cell,[data-state="disabled"]) .lane-seal,
+.battle-cell.countdown-threat-cell .lane-warning,
+.battle-cell[data-state="resolved"] .lane-check {display:block}
+.battle-cell:is([data-state="available"],[data-state="selected"],[data-state="attacking"],[data-state="resolving"]) .lane-ring {
+  opacity:1; stroke-width:4;
+}
+.battle-cell[data-state="selected"] .lane-ring {stroke-dasharray:none}
+.battle-cell[data-state="resolving"]::after {
+  content:""; position:absolute; height:150%; width:44%;
+  background:linear-gradient(transparent,#ffd88e66,transparent),linear-gradient(90deg,transparent,#ffebae,transparent);
+  mask:linear-gradient(transparent,#000,transparent); z-index:-1;
+}
+.battle-cell[data-state="attacking"] .lane-ring {animation:seal-spin 5s linear infinite}
+.battle-cell[data-state="resolving"]::after {animation:light-flow .62s ease-out infinite}
+@keyframes seal-spin {to {transform:rotate(1turn)}}
+@keyframes light-flow {from{opacity:0;transform:translateY(24%)}45%{opacity:1}to{opacity:0;transform:translateY(-24%)}}
+
+.lane-impact {
+  position:absolute; inset:0 -5px; display:flex; align-items:center; justify-content:space-between;
+  font:bold 21px/1 system-ui; font-variant-numeric:tabular-nums;
+}
+.lane-impact span {
+  min-width:1.55em; padding:5px 0; background:#461527; color:#ffe2d6; text-align:center;
+  border:1px solid currentColor; border-radius:4px;
+}
+.lane-impact span + span {background:#102842;color:#d1f5ff}
+.xlw-trophy-lane .lane-dial {width:64%;left:-6%}
+.xlw-trophy-marker {
+  position:absolute; right:0; height:100%; width:52%; padding:0;
+  display:grid; justify-content:end; align-items:center; font:bold 17px/1 system-ui;
+  background:linear-gradient(#462736,#1c1321); color:var(--gold-highlight);
+  border:1px solid var(--gold-primary); border-radius:4px;
+}
+.xlw-trophy-art {
+  position:absolute; inset:0 58% 0 0; pointer-events:none;
+  background:url('red_star_trophy.webp') center / contain no-repeat;
+}
+.xlw-trophy-marker span {display:flex}
+.xlw-trophy-marker span:last-child {color:var(--ally-color)}
+.xlw-trophy-lane .lane-impact {inset:-50% 0 auto}
+
+#xlwAttackRoutes {
+  position:absolute; inset:0; width:100%; height:100%; overflow:visible; z-index:24;
+  fill:none; stroke-linejoin:round;
+}
+#xlwAttackRoutes .enemy {color:var(--enemy-color)}
+#xlwAttackRoutes .player {color:var(--ally-color)}
+#xlwAttackRoutes .trail {stroke:#071020cc;stroke-width:7}
+#xlwAttackRoutes .beam {stroke:currentColor;stroke-width:3.5}
+#xlwAttackRoutes .spark {stroke:#fffbe1;stroke-width:6;animation:trail-spark .75s linear infinite}
+#xlwAttackRoutes .tip {fill:currentColor;stroke:#fffbdb;stroke-width:1.8}
+@keyframes trail-spark {to {stroke-dashoffset:-37}}
+
+/* Keep the portrait and posture inside the socket. The ledger remains
+   upright while a unit is tapped, including on very short screens. */
+#boardWrap .unit-card {
+  container-type:inline-size; box-sizing:border-box; border-radius:6px;
+  border:2px solid var(--inlay); border-top-color:var(--gold-highlight);
+  background:var(--bg-primary); box-shadow:0 3px 0 #030812,0 5px 6px #02081180;
+  transform:none; will-change:auto; transition:none;
+}
+#boardWrap .unit-card::after {content:none}
+#boardWrap .unit-card:hover {border-color:var(--gold-highlight)}
+.unit-portrait {position:absolute;inset:0 0 32%;overflow:hidden}
+#boardWrap .unit-portrait img {
+  position:absolute;left:50%;top:0;transform:translate(-50%,-17.5%);
+  width:158%;max-width:none;height:auto;filter:none;
+}
+#boardWrap .full-print img {
+  inset:0;transform:none;width:100%;height:100%;object-fit:contain;
+}
+#boardWrap .tapped-slot .unit-portrait {opacity:.7}
+#boardWrap .tapped-slot:not(.attacking-slot) .unit-portrait {transform:rotate(90deg) scale(.72)}
+#boardWrap .attacking-slot .unit-card {border-color:var(--enemy-color)}
+#boardWrap .xlw-defense-target .unit-card {border-color:#eb984e}
+#boardWrap .xlw-confined-slot {outline:2px dashed var(--enemy-color);outline-offset:1px}
+#boardWrap :is(.unit-tribute,.xlw-tactical-selected,.xlw-player-attacker-selected,.tap-available) .unit-card {
+  outline:4px solid var(--gold-highlight);
+}
+#boardWrap .tap-blocked .unit-card {cursor:not-allowed}
+.unit-info {
+  position:absolute; inset:auto 0 0; color:var(--text-primary);
+  background:linear-gradient(#26354a,#0a1221 60%); border-top:1px solid var(--inlay);
+}
+.unit-title {
+  padding:1px 0 2px; font:bold var(--name-size)/1.05 "Microsoft JhengHei",sans-serif;
+  letter-spacing:0; text-wrap:balance; overflow-wrap:anywhere; text-shadow:0 1px #000;
+}
+.unit-stats {
+  display:grid; grid-template-columns:1fr 1fr; gap:2px;
+  background:var(--gold-primary); padding-top:1px;
+}
+.unit-value {
+  display:flex; align-items:center; justify-content:center; gap:.035em;
+  font:bold 20cqw/1 system-ui; color:#fff5d9; font-variant-numeric:tabular-nums;
+  min-width:0; height:23cqw; letter-spacing:-.035em; text-shadow:0 2px 1px #140712;
+  box-shadow:inset 0 2px #fffece3d,inset 0 -2px #0a081670;
+}
+.unit-value.attack {background:linear-gradient(145deg,#b55650,#67202a 55%,#8c3e3a)}
+.unit-value.stars {background:linear-gradient(145deg,#a77836,#583711 55%,#84612c)}
+.unit-value:not([data-length="1"]) {font-size:16cqw}
+.unit-value:is([data-length="3"],[data-length="4"]) {font-size:13cqw}
+.unit-value[data-change="up"] {color:#86ffc5}
+.unit-value[data-change="down"] {color:#ffafaa}
+.unit-glyph {width:1em;height:1em;flex-shrink:0}
+.unit-value .unit-glyph {width:.8em;color:#fff3d4}
+.unit-value.stars .unit-glyph {color:#ffdb75}
+.unit-value svg+svg {width:.58em;color:inherit;stroke-width:5}
+.unit-statuses {
+  position:absolute; inset:2px 2px auto; display:flex; gap:2px; flex-wrap:wrap;
+  font:bold 17cqw/1 system-ui;
+}
+.unit-statuses.compact {font-size:12.5cqw}
+.unit-status {
+  display:flex; height:1.2em; align-items:center; border-radius:3px;
+  padding:0 2px; background:#091424ec; color:var(--gold-highlight);
+  box-shadow:0 1px 2px #020719;
+}
+.unit-status:is(.attack,.confined,.tribute,.restricted,.silence,.decay){color:#ff9799}
+.unit-status:is(.ranged,.irrigation,.flying,.shield){color:var(--ally-color)}
+.xlw-card-stack {
+  position:absolute; inset:auto 3px 42%; display:flex; gap:2px; justify-content:center;
+  flex-wrap:wrap-reverse; z-index:3; pointer-events:none;
+}
+#boardWrap .xlw-card-stack button {
+  pointer-events:auto; display:flex; align-items:center; justify-content:center;
+  min-width:27px; height:24px; padding:0 2px; color:var(--gold-highlight);
+  font:bold 15px/1 system-ui; background:#171d2bee; border:1px solid var(--inlay); border-radius:3px;
+}
+#boardWrap .xlw-card-stack button.attack {color:#ffb2ae}
+@media (prefers-reduced-motion:reduce), (update:slow) {
+  .battle-cell[data-state] .lane-ring,.battle-cell[data-state]::after,#xlwAttackRoutes .spark {animation:none}
+}
+@media (pointer:coarse) {
+  #xlwAttackRoutes .spark {stroke-dasharray:1 66}
+  .unit-value,.unit-status {box-shadow:none}
+}
+
+/* These classes come directly from the active board prompt. */
+#boardWrap .xlw-direct-board-target {
+  --focus:var(--ally-color);
+  cursor:pointer; touch-action:manipulation;
+  outline:3px solid var(--focus); outline-offset:1px;
+}
+#boardWrap .xlw-direct-board-target.slot-type-summon {--focus:var(--action-valid)}
+#boardWrap .xlw-direct-board-target.slot-type-lane {--focus:var(--gold-highlight)}
+#boardWrap .xlw-direct-board-target * {pointer-events:none}
+.xlw-direct-target-badge {
+  position:absolute; top:38%; left:50%; transform:translate(-50%,-50%);
+  display:flex; align-items:center; gap:4px; color:var(--focus); white-space:nowrap;
+  background:var(--bg-primary); padding:3px 4px; font:bold 16px/1 system-ui;
+  border-radius:3px; border:1px solid var(--focus); z-index:4;
+}
+.battle-cell .xlw-direct-target-badge {top:0}

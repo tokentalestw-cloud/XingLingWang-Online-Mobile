@@ -36,382 +36,6 @@ body.xlw-royal-ui #xlwStarlightAtmosphere {
 }
 body.xlw-royal-ui #xlwStarlightAtmosphere .starlight-particles { opacity: .55; }
 
-/* Carved metal chassis: a restrained bevel, a dark sidewall, then a soft shadow. */
-body.xlw-royal-ui :is(#scoreBadgeFixed, #stableActionPanel) {
-  width: var(--xlw-rail) !important;
-  padding: 17px !important;
-  border: 1px solid var(--xlw-champagne-rim) !important;
-  border-top-color: var(--xlw-champagne-light) !important;
-  border-bottom: 4px solid var(--xlw-champagne-dark) !important;
-  border-radius: 12px !important;
-  background:
-    radial-gradient(ellipse at 15% 0, #90bad329, transparent 54%),
-    var(--xlw-enamel) !important;
-  box-shadow: inset 0 0 0 1px #fff0cd7a, inset 0 0 0 3px #10141f,
-    inset 0 0 0 4px #ac8d5b74, inset 0 -5px 5px #01040baa,
-    0 3px 0 #060b12, 0 12px 22px #02050dd4 !important;
-  backdrop-filter: none !important;
-  transform: none !important;
-  box-sizing: border-box !important;
-  overflow: visible !important;
-  isolation: isolate;
-}
-body.xlw-royal-ui :is(#scoreBadgeFixed, #stableActionPanel)::after {
-  content: '' !important;
-  position: absolute !important;
-  inset: 8px !important;
-  border: solid #c4a66580 !important;
-  border-width: 1px 0 0 !important;
-  border-radius: 4px !important;
-  background: none !important;
-  pointer-events: none !important;
-  opacity: 1 !important;
-  transform: none !important;
-  animation: none !important;
-}
-
-/* Scoreboard. Total score is the first read; bonuses form a quieter second read. */
-body.xlw-royal-ui #scoreBadgeFixed {
-  top: 72px !important;
-  left: var(--xlw-safe-edge) !important;
-  right: auto !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed::before {
-  content: '' !important;
-  position: absolute !important;
-  top: -9px !important;
-  left: calc(50% - 9px) !important;
-  width: 18px !important;
-  height: 18px !important;
-  background: linear-gradient(135deg, #fff3cd, #c4a264 55%, #77603c) !important;
-  mask: var(--xlw-star-sigil) center / contain no-repeat;
-  pointer-events: none !important;
-  animation: none !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-board-header {
-  padding: 0 0 13px !important;
-  margin: 0 0 12px !important;
-  border-bottom: 1px solid #bba7783b !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-header-title {
-  color: var(--xlw-gold-light) !important;
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  letter-spacing: 3px !important;
-  text-shadow: 0 2px 2px #000 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-header-icon { display: none !important; }
-body.xlw-royal-ui #scoreBadgeFixed .score-board-turn-badge {
-  padding: 4px 7px !important;
-  border: 1px solid #6d78904d !important;
-  border-radius: 3px !important;
-  background: #070e1b !important;
-  color: #b9c7d9 !important;
-  font: 500 10px/1.2 'Outfit', sans-serif !important;
-  letter-spacing: 1px !important;
-  box-shadow: inset 0 2px 3px #0008 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-section { gap: 12px !important; }
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-card {
-  --score-light: var(--xlw-star-blue);
-  position: relative;
-  padding: 11px 12px !important;
-  background: linear-gradient(148deg, #264b62, #112137 58%, #0a1425) !important;
-  border: 1px solid #64899570 !important;
-  border-left: 2px solid #8ac8d5 !important;
-  border-bottom: 3px solid #040a12 !important;
-  border-radius: 5px !important;
-  box-shadow: inset 0 1px #d3f7ff53, inset 0 -2px #0809147a, 0 3px 5px #0009 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-card.enemy {
-  --score-light: var(--xlw-enemy);
-  background: linear-gradient(148deg, #553042, #251b2d 58%, #14101d) !important;
-  border-color: #a16d7b60 !important;
-  border-left: 2px solid #c18294 !important;
-  border-bottom-color: #0d060d !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-card.leading {
-  border-top-color: #dfc68a !important;
-  box-shadow: inset 0 1px 0 #ffe4a426, 0 0 16px #d6b86813 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-top-row { margin-bottom: 9px !important; gap: 4px; }
-body.xlw-royal-ui #scoreBadgeFixed .score-player-identity { gap: 7px !important; }
-body.xlw-royal-ui #scoreBadgeFixed .score-crest {
-  width: 11px; height: 11px; font-size: 0 !important;
-  background: var(--score-light); mask: var(--xlw-star-sigil) center / contain no-repeat;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-name {
-  font-size: 12px !important; font-weight: 500 !important;
-  color: #c4cfde !important; letter-spacing: 1px !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-lead-badge {
-  padding: 3px 6px !important; color: #bdc8d7 !important;
-  border: 1px solid #7b8aa340 !important; border-radius: 3px !important;
-  background: #070c153d !important; box-shadow: none !important;
-  font-size: 9px !important; font-weight: 500 !important; letter-spacing: 1px;
-}
-body.xlw-royal-ui #scoreBadgeFixed :is(.player-lead, .enemy-lead) {
-  color: #e9d39d !important; border-color: #c4a56570 !important; background: #90753418 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-main-row { gap: 12px !important; }
-body.xlw-royal-ui #scoreBadgeFixed .score-gem-socket {
-  height: 49px !important; padding: 0 !important;
-  justify-content: flex-start !important; gap: 5px !important;
-  background: none !important; border: 0 !important; border-radius: 0 !important;
-  box-shadow: none !important; overflow: visible !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-gem-socket::before,
-body.xlw-royal-ui #scoreBadgeFixed .score-gem-glow { display: none !important; }
-body.xlw-royal-ui #scoreBadgeFixed .score-gem-val {
-  font-family: 'Cinzel', 'Georgia', serif !important;
-  font-size: 41px !important; font-weight: 600 !important; line-height: 1 !important;
-  color: #f5f3e9 !important; letter-spacing: -1.5px !important;
-  text-shadow: 0 2px 0 #000, 0 0 16px #7fccde30 !important;
-  -webkit-text-stroke: 0 !important; font-variant-numeric: tabular-nums;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-gem-star {
-  color: var(--score-light) !important; font-size: 12px !important;
-  margin: 8px 0 0 !important; text-shadow: 0 0 8px #b9f4ff30 !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .score-bonus-badge {
-  flex: 0 0 78px !important; min-width: 0 !important; width: 78px !important;
-  height: 44px !important; padding: 5px 7px !important;
-  gap: 3px !important; border: 1px solid #b79d5b52 !important;
-  border-radius: 4px !important; background: linear-gradient(160deg, #2c2930, #111721) !important;
-  box-shadow: inset 0 1px 0 #f8e6b220, inset 0 -2px 3px #0007, 0 2px 0 #0008 !important;
-  box-sizing: border-box !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .bonus-lbl {
-  font: 500 9px/1.2 'Outfit', 'Microsoft JhengHei', sans-serif !important;
-  color: #bba77d !important; letter-spacing: 1px !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #scoreBadgeFixed .bonus-val {
-  font: 500 18px/1 'Outfit', sans-serif !important;
-  color: #efdcac !important; text-shadow: 0 2px 1px #000 !important;
-}
-
-/* Command deck: quiet secondary actions, distinct tactical choices, one primary. */
-body.xlw-royal-ui #stableActionPanel {
-  right: var(--xlw-safe-edge) !important; bottom: 28px !important;
-  left: auto !important; top: auto !important;
-  gap: 11px !important; padding-top: 37px !important;
-}
-body.xlw-royal-ui #stableActionPanel::before {
-  content: '星 靈 指 令' !important;
-  position: absolute !important; top: 14px !important; left: 18px !important;
-  width: auto !important; height: auto !important;
-  color: #c7b17d !important; background: none !important;
-  font-size: 10px !important; font-weight: 500 !important; letter-spacing: 2px !important;
-  opacity: 1 !important; transform: none !important; animation: none !important;
-  pointer-events: none !important;
-}
-body.xlw-royal-ui #stableActionPanel .stable-action-choice-group {
-  border: 0 !important; background: none !important; padding: 0 !important; gap: 9px !important;
-}
-body.xlw-royal-ui #stableActionPanel .stable-action-choice-tip {
-  text-align: left !important; color: #a0acbe !important;
-  font-size: 10px !important; font-weight: 500 !important; letter-spacing: 1px !important;
-}
-body.xlw-royal-ui #stableActionPanel .stable-action-choice-tip {
-  background: none !important; border: 0 !important; padding: 0 !important;
-  box-shadow: none !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #stableActionPanel .stable-action-row { gap: 9px !important; }
-body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-  #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel) {
-  --button-edge: #9f8866;
-  --button-depth: #221a17;
-  --button-top: #354860;
-  --button-bottom: #131f32;
-  min-height: 43px !important; height: auto !important; padding: 10px !important;
-  position: relative !important; isolation: isolate;
-  border: 1px solid var(--button-edge) !important;
-  border-top-color: var(--xlw-champagne-light) !important; border-bottom-width: 1px !important;
-  border-radius: 11px !important;
-  background: linear-gradient(168deg, #ffffff17, transparent 37%), linear-gradient(180deg, var(--button-top), var(--button-bottom) 89%) !important;
-  color: #eee9da !important; font-size: 13px !important; font-weight: 750 !important;
-  text-shadow: 0 2px 2px #000b !important;
-  box-shadow: inset 0 1px #fff6df85, inset 0 0 0 2px #a98b6060, inset 0 -3px #050a12ac,
-    0 4px 0 var(--button-depth), 0 5px 0 #050810, 0 7px 9px #000a !important;
-  transform: none !important; filter: none !important; animation: none !important;
-  opacity: 1 !important; gap: 3px !important; overflow: hidden !important;
-  transition: transform 120ms ease, filter 140ms ease, box-shadow 120ms ease, border-color 140ms ease !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-  #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel)::after {
-  content: '' !important; position: absolute !important; inset: 3px !important;
-  border: 1px solid #ffffff21 !important; border-radius: 7px !important;
-  background: none !important; pointer-events: none !important;
-  transform: none !important; animation: none !important; opacity: 1 !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionTactical, #stableActionAttack) {
-  min-height: 72px !important; padding: 10px 4px !important; gap: 7px !important;
-}
-body.xlw-royal-ui #stableActionPanel #stableActionTactical {
-  --button-top: #315a70; --button-bottom: #13273c;
-  --button-depth: #081a24; --button-edge: #65949a;
-  color: #def0ee !important;
-}
-body.xlw-royal-ui #stableActionPanel #stableActionAttack {
-  --button-top: #623e57; --button-bottom: #2c1d33;
-  --button-depth: #1d0f19; --button-edge: #b17f87;
-  color: #f0dfe0 !important;
-}
-body.xlw-royal-ui #stableActionPanel #stableActionConfirm {
-  --button-top: #46445e; --button-bottom: #20263c;
-  --button-depth: #161222; --button-edge: #9685a6;
-  flex-direction: row !important; gap: 8px !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionCancel, .secondary) {
-  --button-top: #384658; --button-bottom: #172131; --button-edge: #536171;
-  flex-direction: row !important; gap: 8px !important; color: #b5c1cf !important;
-}
-body.xlw-royal-ui #stableActionPanel .btn-text { font-size: 13px !important; font-weight: 750 !important; }
-body.xlw-royal-ui #stableActionPanel .btn-icon {
-  margin: 0 !important; width: 22px; height: 22px; font-size: 0 !important;
-  background: currentColor; mask: var(--xlw-star-sigil) center / contain no-repeat;
-  opacity: .9;
-}
-body.xlw-royal-ui #stableActionPanel #stableActionTactical .btn-icon { mask-image: var(--xlw-shield-sigil); }
-body.xlw-royal-ui #stableActionPanel #stableActionAttack .btn-icon { mask-image: var(--xlw-sword-sigil); }
-body.xlw-royal-ui #stableActionPanel #stableActionCancel .btn-icon {
-  width: 12px; height: 12px; mask: none;
-  background: linear-gradient(45deg, transparent 45%, currentColor 46% 54%, transparent 55%),
-    linear-gradient(-45deg, transparent 45%, currentColor 46% 54%, transparent 55%);
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd, #stableActionMulliganConfirm, .primary) {
-  --button-top: #2a707c; --button-bottom: #0a313d;
-  --button-edge: #d2ba7b; --button-depth: #51452b;
-  min-height: 76px !important; padding: 13px 10px 13px 48px !important;
-  color: #f0faf7 !important;
-  text-shadow: 0 2px 2px #031017 !important;
-  box-shadow: inset 0 1px #fff5d5ad, inset 0 0 0 2px #d8b98090, inset 0 -4px #061b22cc,
-    0 4px 0 #56402b, 0 5px 0 #150e0d, 0 8px 11px #000a !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd, #stableActionMulliganConfirm, .primary)::before {
-  content: '' !important; position: absolute !important;
-  width: 27px !important; height: 34px !important; top: calc(50% - 17px) !important; left: 16px !important;
-  background: conic-gradient(from 16deg at 52% 42%, #d6fbff 0deg 54deg, #50afcb 55deg 112deg, #195174 113deg 177deg, #3d8eb5 178deg 230deg, #84dfed 231deg 287deg, #e3fcff 288deg) !important;
-  clip-path: polygon(50% 0, 91% 24%, 83% 78%, 50% 100%, 17% 78%, 9% 24%);
-  border: 0 !important; border-radius: 0 !important;
-  box-shadow: none !important; filter: none !important; opacity: 1 !important;
-  transform: none !important; animation: none !important; pointer-events: none !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd, #stableActionMulliganConfirm) .btn-main-text {
-  font-size: 17px !important; font-weight: 750 !important; line-height: 1.3 !important; letter-spacing: 1px !important;
-}
-body.xlw-royal-ui #stableActionPanel #stableActionEnd .btn-sub-turn {
-  font: 500 9px/1.4 'Outfit', sans-serif !important;
-  letter-spacing: 3px !important; color: inherit !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-  #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel):hover:not(:disabled) {
-  transform: translateY(-2px) !important; filter: brightness(1.16) !important;
-  border-color: #f3ddac !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-  #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel):active:not(:disabled),
-body.xlw-royal-ui #stableActionPanel #stableActionEnd.btn-pressed-instant:not(:disabled) {
-  transform: translateY(3px) !important; filter: brightness(1.04) !important;
-  box-shadow: inset 0 2px 6px #0007, 0 1px 0 #030711, 0 3px 5px #0008 !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-  #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel):disabled {
-  --button-top: #1f2938; --button-bottom: #151d2b; --button-edge: #445162;
-  color: #8997a9 !important; border-color: #445162 !important; cursor: not-allowed !important;
-  background: linear-gradient(#222d3b, #161e2b) !important;
-  box-shadow: inset 0 1px 0 #b8c7dc14, 0 2px 0 #080d17 !important;
-  text-shadow: 0 1px 1px #000 !important; transform: none !important; filter: none !important;
-}
-body.xlw-royal-ui #stableActionPanel .stable-action-choice-group[style] { opacity: 1 !important; }
-body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd.enemy-turn, #stableActionEnd.btn-processing)::before {
-  background: linear-gradient(140deg, #d3d7df, #7f92a6 48%, #3b4a5e 49%, #1e2d43) !important;
-}
-body.xlw-royal-ui #stableActionPanel :is(#stableActionTactical, #stableActionAttack).active:not(:disabled) {
-  border-color: #e5cd91 !important; box-shadow: inset 0 0 0 2px #d1b66c45, 0 3px 0 #101725, 0 0 14px #ddbe7029 !important;
-}
-body.xlw-royal-ui :is(button, select):focus-visible {
-  outline: 2px solid #f5dfaa !important; outline-offset: 4px !important;
-}
-
-/* Phase plaque — a floating astrolabe with a clear current phase. */
-body.xlw-royal-ui #phaseDisplayPanelHard {
-  --phase-light: #abdce2;
-  position: fixed !important; left: 50% !important; top: 64px !important;
-  width: 610px !important; max-width: calc(100vw - 640px) !important;
-  min-height: 68px !important; height: auto !important;
-  transform: translateX(-50%) !important; flex-direction: column !important;
-  gap: 5px !important; padding: 12px 30px !important; box-sizing: border-box !important;
-  border: 1px solid #b19a615e !important; border-top-color: #d5bd83 !important;
-  border-bottom: 3px solid #383422 !important; border-radius: 5px 5px 13px 13px !important;
-  background: radial-gradient(ellipse at 15% 0, #577e9a53, transparent 69%), var(--xlw-enamel) !important;
-  box-shadow: inset 0 1px #fff0c47a, inset 0 0 0 2px #0a1321, inset 0 0 0 3px #ab895f64, 0 7px 14px #0009 !important;
-  backdrop-filter: none !important; overflow: visible !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard::before,
-body.xlw-royal-ui #phaseDisplayPanelHard::after {
-  content: '' !important; position: absolute !important; width: 14px !important; height: 14px !important;
-  top: calc(50% - 7px) !important; background: var(--phase-light) !important;
-  mask: var(--xlw-star-sigil) center / contain no-repeat;
-  pointer-events: none !important; animation: none !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard::before { left: 13px !important; }
-body.xlw-royal-ui #phaseDisplayPanelHard::after { right: 13px !important; }
-body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-title {
-  display: flex !important; flex-direction: row !important; align-items: center !important;
-  gap: 11px !important; font-size: 10px !important; letter-spacing: 1px !important;
-  font-weight: 500 !important; color: #a5b1c2 !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard #phaseTextHard {
-  background: none !important; border: 0 !important; padding: 0 !important; height: auto !important;
-  box-shadow: none !important; color: var(--phase-light) !important;
-  font-size: 18px !important; font-weight: 600 !important; letter-spacing: 2px !important;
-  text-shadow: 0 2px 2px #000 !important; line-height: 1.3 !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-help {
-  font-size: 11px !important; font-weight: 400 !important; color: #bac6d5 !important;
-  line-height: 1.5 !important; max-width: 100% !important; text-shadow: none !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard[data-phase='進攻宣言'] { --phase-light: #e5a5ac; }
-body.xlw-royal-ui #phaseDisplayPanelHard[data-phase='戰術佈陣'] { --phase-light: #a6cbe8; }
-body.xlw-royal-ui #phaseDisplayPanelHard[data-phase='起手換牌'] { --phase-light: #e1cba1; }
-
-/* Utility controls share the chassis material, at a usable size. */
-body.xlw-royal-ui #xlwFixedTopRightActionBar {
-  top: 18px !important; right: var(--xlw-safe-edge) !important; gap: 6px !important;
-  transform: none !important; padding: 5px !important; border-radius: 5px !important;
-  background: linear-gradient(#1d293b, #0d1522) !important;
-  border: 1px solid #8d7b514d !important;
-  box-shadow: inset 0 1px 0 #fff0ca15, 0 5px 12px #0006 !important;
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar :is(button, #scoreBtn, #xlwSfxToggleBtn,
-  #xlwReturnTitleBtn, #xlwPuzzleResetTopbarBtn, #xlwPuzzleTopbarBtn) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 32px !important; min-height: 32px !important; padding: 5px 11px !important;
-  border: 1px solid #7481964d !important; border-bottom: 2px solid #080d17 !important;
-  border-radius: 8px !important; background: var(--xlw-key-face) !important;
-  color: #f5f1e8 !important; font-size: 11px !important; font-weight: 700 !important;
-  box-shadow: inset 0 2px #ffffff38, inset 0 -2px #0003, 0 2px 0 #080d17, 0 4px 5px #0007 !important; text-shadow: 0 1px 1px #000 !important;
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar button::before {
-  content: ''; width: 12px; height: 12px; flex: 0 0 12px;
-  background: currentColor; mask: var(--xlw-star-sigil) center / contain no-repeat; opacity: .8;
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar #scoreBtn::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='white' stroke-width='1.5' d='M4 2h12v16H4zM7 6h6M7 10h6M7 14h4'/%3E%3C/svg%3E");
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar #xlwSfxToggleBtn::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='white' stroke-width='1.5' d='M2 7h4l5-4v14l-5-4H2zM14 6c2 2 2 6 0 8M16 3c4 4 4 10 0 14'/%3E%3C/svg%3E");
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar #xlwReturnTitleBtn::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='white' stroke-width='1.5' d='m2 9 8-7 8 7M4 8v10h12V8M8 18v-6h4v6'/%3E%3C/svg%3E");
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar #xlwReturnTitleBtn {
-  background: linear-gradient(#3f3940, #25232c) !important;
-  color: #e8d5ae !important; border-color: #a88f5d73 !important;
-}
-body.xlw-royal-ui #xlwFixedTopRightActionBar button:hover { filter: brightness(1.15) !important; transform: translateY(-1px) !important; }
-
 /* In-game confirmations and card choices use the same forged material. */
 body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) {
   background: #040a13cc !important; backdrop-filter: blur(5px) !important;
@@ -465,26 +89,9 @@ body.xlw-royal-ui .prebattle-select {
   border: 1px solid #627181 !important; border-radius: 4px !important;
   box-shadow: inset 0 2px 5px #0007 !important;
 }
-body.xlw-royal-ui #xlw-phase-banner {
-  font-size: clamp(22px, 3vw, 39px) !important; font-weight: 500 !important;
-  color: #ead6a3 !important; letter-spacing: 8px !important;
-  background: linear-gradient(90deg, transparent, #0a1427f2 27% 73%, transparent) !important;
-  border-top: 1px solid #c2ab6b73 !important; border-bottom: 1px solid #c2ab6b73 !important;
-  box-shadow: 0 10px 35px #0005 !important; text-shadow: 0 3px 2px #000, 0 0 18px #e9cf7f35 !important;
-  padding: 23px 0 !important;
-}
-
 /* Conserve board space on laptops; never shrink labels to decorative microtext. */
 @media (max-width: 1500px) and (min-width: 1101px) {
   :root { --xlw-rail: 224px; --xlw-safe-edge: 16px; }
-  body.xlw-royal-ui :is(#scoreBadgeFixed, #stableActionPanel) { padding: 13px !important; }
-  body.xlw-royal-ui #stableActionPanel { padding-top: 35px !important; gap: 9px !important; }
-  body.xlw-royal-ui #scoreBadgeFixed .score-badge-card { padding: 9px !important; }
-  body.xlw-royal-ui #scoreBadgeFixed .score-gem-val { font-size: 35px !important; }
-  body.xlw-royal-ui #scoreBadgeFixed .score-bonus-badge { flex-basis: 68px !important; width: 68px !important; }
-  body.xlw-royal-ui #scoreBadgeFixed .score-header-title { font-size: 13px !important; letter-spacing: 2px !important; }
-  body.xlw-royal-ui #phaseDisplayPanelHard { width: 470px !important; max-width: calc(100vw - 520px) !important; }
-  body.xlw-royal-ui #stableActionPanel :is(#stableActionTactical, #stableActionAttack) { min-height: 60px !important; }
 }
 
 /* Compact landscape: each side keeps a narrow, readable control rail. */
@@ -500,102 +107,6 @@ body.xlw-royal-ui #xlw-phase-banner {
 
 @media (max-width: 1100px), (pointer: coarse) {
   :root { --xlw-rail: 158px; --xlw-safe-edge: max(8px, env(safe-area-inset-right)); }
-  html body.xlw-royal-ui #scoreBadgeFixed {
-    width: var(--xlw-rail) !important; top: 42px !important; left: max(8px, env(safe-area-inset-left)) !important;
-    padding: 10px !important; transform: none !important;
-  }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-board-header { padding-bottom: 8px !important; margin-bottom: 8px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-header-title { font-size: 11px !important; letter-spacing: 1px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-board-turn-badge { font-size: 8px !important; padding: 3px 4px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-badge-section { gap: 8px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-badge-card { padding: 7px 6px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-name { font-size: 10px !important; letter-spacing: 0 !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-crest { width: 8px !important; height: 8px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-player-identity { gap: 4px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-lead-badge { font-size: 8px !important; padding: 2px 3px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-badge-top-row { margin-bottom: 4px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-badge-main-row { gap: 4px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-gem-socket { height: 34px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-gem-val { font-size: 29px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-gem-star { font-size: 9px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .score-bonus-badge { flex: 0 0 54px !important; width: 54px !important; height: 33px !important; padding: 3px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .bonus-lbl { font-size: 8px !important; letter-spacing: 0 !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .bonus-val { font-size: 14px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .puzzle-goal-badge > div:last-child { flex-wrap: wrap !important; gap: 5px !important; }
-  html body.xlw-royal-ui #scoreBadgeFixed .puzzle-goal-badge button { flex: 1 1 0 !important; min-width: 0 !important; padding: 4px 2px !important; font-size: 8px !important; white-space: nowrap !important; }
-  html body.xlw-royal-ui #stableActionPanel {
-    width: var(--xlw-rail) !important; padding: 27px 10px 10px !important;
-    right: var(--xlw-safe-edge) !important; bottom: max(10px, env(safe-area-inset-bottom)) !important;
-    transform: none !important; gap: 8px !important;
-  }
-  html body.xlw-royal-ui #stableActionPanel::before { font-size: 8px !important; top: 10px !important; left: 13px !important; }
-  html body.xlw-royal-ui #stableActionPanel .stable-action-choice-tip { font-size: 8px !important; letter-spacing: 0 !important; }
-  html body.xlw-royal-ui #stableActionPanel .stable-action-choice-group { gap: 7px !important; }
-  html body.xlw-royal-ui #stableActionPanel .stable-action-row { gap: 6px !important; }
-  html body.xlw-royal-ui #stableActionPanel :is(.stable-action-btn, #stableActionEnd, #stableActionMulliganConfirm,
-    #stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel) { min-height: 34px !important; padding: 7px 4px !important; font-size: 11px !important; }
-  html body.xlw-royal-ui #stableActionPanel :is(#stableActionTactical, #stableActionAttack) { min-height: 49px !important; gap: 4px !important; }
-  html body.xlw-royal-ui #stableActionPanel .btn-icon { width: 17px !important; height: 17px !important; }
-  html body.xlw-royal-ui #stableActionPanel .btn-text { font-size: 10px !important; }
-  html body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd, #stableActionMulliganConfirm, .primary) { min-height: 55px !important; padding-left: 29px !important; }
-  html body.xlw-royal-ui #stableActionPanel :is(#stableActionEnd, #stableActionMulliganConfirm, .primary)::before { width: 18px !important; height: 25px !important; left: 9px !important; top: calc(50% - 12.5px) !important; }
-  html body.xlw-royal-ui #stableActionPanel #stableActionEnd .btn-main-text { font-size: 12px !important; letter-spacing: .5px !important; }
-  html body.xlw-royal-ui #stableActionPanel #stableActionEnd .btn-sub-turn { font-size: 7px !important; letter-spacing: 1.5px !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard {
-    top: 7px !important; left: calc(var(--xlw-rail) + 24px) !important;
-    width: min(320px, calc(100vw - var(--xlw-rail) - 320px)) !important;
-    max-width: none !important; min-height: 32px !important; padding: 5px 20px !important;
-    transform: none !important;
-  }
-  html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-title { font-size: 8px !important; gap: 7px !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard #phaseTextHard { font-size: 13px !important; letter-spacing: 1px !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-help { font-size: 9px !important; line-height: 1.3 !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard::before,
-  html body.xlw-royal-ui #phaseDisplayPanelHard::after { width: 9px !important; height: 9px !important; top: calc(50% - 4.5px) !important; }
-  html body.xlw-royal-ui #xlwFixedTopRightActionBar { top: 7px !important; right: 8px !important; gap: 3px !important; padding: 3px !important; }
-  html body.xlw-royal-ui #xlwFixedTopRightActionBar :is(button, #scoreBtn, #xlwSfxToggleBtn,
-    #xlwReturnTitleBtn, #xlwPuzzleResetTopbarBtn, #xlwPuzzleTopbarBtn) { padding: 4px 7px !important; height: 27px !important; min-height: 27px !important; font-size: 9px !important; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.xlw-royal-ui :is(#stableActionPanel, #scoreBadgeFixed, #phaseDisplayPanelHard, #xlwFixedTopRightActionBar) *,
-  body.xlw-royal-ui :is(#stableActionPanel, #scoreBadgeFixed, #phaseDisplayPanelHard)::before {
-    animation: none !important; transition: none !important;
-  }
-}
-
-/* Astral Forge v2: keep the central play area free of persistent HUD overlays. */
-:root { --xlw-command-edge: max(12px, env(safe-area-inset-right)); }
-html body.xlw-royal-ui #stableActionPanel,
-html body.xlw-royal-ui #xlwFixedTopRightActionBar { right: var(--xlw-command-edge) !important; }
-html body.xlw-royal-ui #phaseDisplayPanelHard {
-  left: auto !important; right: var(--xlw-command-edge) !important; top: 72px !important;
-  width: var(--xlw-rail) !important; max-width: none !important;
-  min-height: 92px !important; height: auto !important;
-  transform: none !important; padding: 15px 22px !important; gap: 7px !important;
-  border-radius: 7px !important;
-  border-top-color: var(--phase-light) !important;
-  background: radial-gradient(ellipse at 50% -40%, #62768d3b, transparent 80%),
-    linear-gradient(160deg, #1b293b, #0b1423) !important;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard[data-side='player'] { --phase-light: #9ce6ee; }
-body.xlw-royal-ui #phaseDisplayPanelHard[data-side='enemy'] { --phase-light: #f0a4b0; }
-body.xlw-royal-ui #phaseDisplayPanelHard[data-side='waiting'] { --phase-light: #d8c292; }
-html body.xlw-royal-ui #phaseDisplayPanelHard .phase-turn-owner {
-  display: inline-flex; align-items: center; align-self: center; gap: 6px;
-  width: max-content; flex: 0 0 auto;
-  color: var(--phase-light); border: 1px solid currentColor;
-  border-radius: 3px; padding: 3px 8px;
-  font-size: 10px; font-weight: 600; line-height: 1.2; letter-spacing: 2px;
-  background: #07101c80;
-}
-body.xlw-royal-ui #phaseDisplayPanelHard .phase-turn-owner::before {
-  content: ''; width: 4px; height: 4px; border-radius: 50%;
-  background: currentColor; box-shadow: 0 0 7px currentColor;
-}
-html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-title { gap: 8px !important; }
-html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-help {
-  font-size: 10.5px !important; line-height: 1.65 !important; color: #b9c6d6 !important;
 }
 
 /* The hand has its own top-centre space, independent of the phase plaque. */
@@ -619,30 +130,6 @@ body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back {
   box-shadow: 0 3px 7px #0007 !important;
 }
 body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back:first-child { margin-left: 0 !important; }
-
-/* Turn ownership is encoded by both colour and explicit text, never colour alone. */
-body.xlw-royal-ui #xlw-phase-banner[data-side] {
-  --banner-light: #a6ecf2;
-  --banner-edge: #66cbd1;
-  --banner-wash: #103d50f5;
-  color: var(--banner-light) !important;
-  border-color: var(--banner-edge) !important;
-  background: linear-gradient(90deg, transparent, var(--banner-wash) 28% 72%, transparent) !important;
-  text-shadow: 0 3px 2px #020813, 0 0 18px #65dce440 !important;
-  box-shadow: 0 10px 30px #0006, inset 0 1px 0 #ffffff12 !important;
-  padding: 20px 0 23px !important;
-}
-body.xlw-royal-ui #xlw-phase-banner[data-side='enemy'] {
-  --banner-light: #ffd2dc; --banner-edge: #e28a9c; --banner-wash: #4e172cf5;
-  text-shadow: 0 3px 2px #17050c, 0 0 18px #eb829340 !important;
-}
-body.xlw-royal-ui #xlw-phase-banner[data-side]::before {
-  content: '我方回合  /  YOUR TURN'; display: block;
-  font: 500 10px/1.5 'Outfit', 'Microsoft JhengHei', sans-serif;
-  letter-spacing: 4px; margin-bottom: 7px; color: var(--banner-light);
-  text-shadow: none;
-}
-body.xlw-royal-ui #xlw-phase-banner[data-side='enemy']::before { content: '對手回合  /  ENEMY TURN'; }
 
 /* Stable, uncropped card inspection: size the frame to the actual image, not 5:7. */
 html body.xlw-royal-ui #xlwLeftCardPanel {
@@ -693,20 +180,6 @@ body.xlw-royal-ui #xlwLeftCardPanel #leftPanelImg {
 body.xlw-royal-ui #xlwLeftCardPanel > .xlw-holo-foil { display: none !important; }
 
 @media (max-width: 1100px), (pointer: coarse) {
-  html body.xlw-royal-ui #stableActionPanel,
-  html body.xlw-royal-ui #xlwFixedTopRightActionBar { right: max(8px, env(safe-area-inset-right)) !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard {
-    top: 49px !important; right: max(8px, env(safe-area-inset-right)) !important;
-    left: auto !important; width: var(--xlw-rail) !important;
-    min-height: 45px !important; padding: 8px 18px !important;
-    flex-direction: row !important; flex-wrap: wrap !important; gap: 6px !important;
-  }
-  html body.xlw-royal-ui #phaseDisplayPanelHard .phase-turn-owner {
-    font-size: 8px !important; letter-spacing: 0 !important; padding: 2px 4px !important; gap: 3px !important;
-  }
-  html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-title { font-size: 0 !important; gap: 0 !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard #phaseTextHard { font-size: 11px !important; letter-spacing: 0 !important; }
-  html body.xlw-royal-ui #phaseDisplayPanelHard .phase-hard-help { display: none !important; }
   html body.xlw-royal-ui #xlwEnemyFloatingHand { top: 5px !important; }
   html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-count-badge { font-size: 7px !important; margin-bottom: 2px !important; }
   html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back { width: 22px !important; height: 31px !important; margin-left: -8px !important; }
@@ -726,8 +199,6 @@ body.xlw-royal-ui #xlwLeftCardPanel > .xlw-holo-foil { display: none !important;
   html body.xlw-royal-ui #xlwLeftCardPanel .detail-img-wrap {
     max-width: min(100%, calc((var(--xlw-ui-height, 100dvh) - 110px) * var(--xlw-detail-aspect, .68))) !important;
   }
-  body.xlw-royal-ui #xlw-phase-banner[data-side] { font-size: 24px !important; padding: 13px 0 16px !important; letter-spacing: 3px !important; }
-  body.xlw-royal-ui #xlw-phase-banner[data-side]::before { font-size: 8px; letter-spacing: 2px; margin-bottom: 3px; }
 }
 
 /* Inspection content determines the drawer height; no empty black column. */
@@ -752,17 +223,6 @@ body.xlw-royal-ui #xlwLeftCardPanel .inspector-section-block {
 body.xlw-royal-ui #xlwLeftCardPanel .inspector-section-title { color: #c6d7e2 !important; }
 body.xlw-royal-ui #xlwLeftCardPanel .inspector-note-item { background: #8fcfd60a !important; border-left-color: #82c1cd !important; }
 
-
-/* Astral Forge v3: fit only the visible battlefield; no blurred wrapper slab. */
-html body.xlw-royal-ui .hand-panel {
-  position: fixed !important; top: auto !important; bottom: max(4px, env(safe-area-inset-bottom)) !important;
-  left: 50% !important; transform: translateX(-50%) !important; margin: 0 !important;
-}
-@media (min-width: 1401px) {
-  html body.xlw-royal-ui .hand-panel {
-    width: calc(var(--xlw-ui-width, 100vw) - 2 * var(--xlw-rail) - 72px) !important;
-  }
-}
 html body.xlw-royal-ui .game-shell > :not(.board-wrap) { pointer-events: auto; }
 html body.xlw-royal-ui .game-shell,
 html body.xlw-royal-ui .board-wrap {
@@ -785,30 +245,11 @@ html body.xlw-royal-ui #boardWrap {
   pointer-events: none; transition: none !important;
 }
 body.xlw-royal-ui #boardWrap :is(.slot, .zone, .battle-cell) { pointer-events: auto; }
-
-/* Crisp laminated edges and a short solid sidewall give depth without moving slots. */
-body.xlw-royal-ui :is(#boardWrap, #hand) .card {
-  border: 1px solid #ddca9d !important;
-  border-top-color: #fff1d0 !important; border-left-color: #f4e5c1 !important;
-  border-right-color: #675944 !important; border-bottom-color: #5e503e !important;
-  box-shadow: 1px 1px 0 #c8b68b, 2px 2px 0 #756347, 3px 3px 0 #241f1a,
-    4px 5px 0 #090e17, 6px 9px 10px #020610b3, 9px 15px 20px #02061066,
-    inset 0 1px 0 #fff6da9c !important;
-}
-body.xlw-royal-ui :is(#boardWrap, #hand) .card::after {
-  background: linear-gradient(125deg, #ffffff28, #ffffff06 32%, transparent 52%, #00000012 85%, #00000040) !important;
-  box-shadow: inset 0 0 0 1px #fff2d72b, inset 0 2px 1px #ffffff5c,
-    inset -2px -2px 2px #00000066 !important;
-}
-body.xlw-royal-ui #boardWrap .slot:not(.has-card) {
-  font-size: 26px !important; letter-spacing: 0 !important; white-space: nowrap !important;
-}
 body.xlw-royal-ui #boardWrap .zone { font-size: 20px !important; letter-spacing: 0 !important; }
 body.xlw-royal-ui #boardWrap :is(.mini-meta-name, .mini-meta-stats, .forest-3d-overlay span, .grave-3d-overlay span) {
   font-size: var(--xlw-fit-font, 14px) !important; line-height: 1.25 !important;
   white-space: nowrap !important; letter-spacing: 0 !important;
 }
-body.xlw-royal-ui #boardWrap .mini-meta { padding: 3px !important; }
 
 /* Two solid, stitched playmats, each with its own illuminated rim and rubber base. */
 body.xlw-royal-ui #boardWrap .board-playmat {
@@ -831,12 +272,6 @@ body.xlw-royal-ui #boardWrap .board-playmat::before {
   background: linear-gradient(135deg, #fff5de18, transparent 38% 66%, #02091433) !important;
   box-shadow: inset 0 0 0 7px #07101c33, inset 0 0 0 8px #fff0cf24 !important;
 }
-@media (hover: hover) and (pointer: fine) {
-  body.xlw-royal-ui :is(#boardWrap, #hand) .card:hover {
-    box-shadow: 1px 1px 0 #e5d5af, 2px 3px 0 #8c7551, 3px 5px 0 #28221a,
-      5px 9px 0 #080e18, 9px 17px 17px #020610a8, 0 0 16px #c5e8ec59 !important;
-  }
-}
 
 
 /* Astral Forge v4: reference-size field, shallow hand overlap, no empty glass header. */
@@ -857,12 +292,6 @@ html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-count-badge {
 html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back {
   width: 26px !important; height: 36px !important; margin-left: -9px !important;
 }
-html body.xlw-royal-ui .hand-panel {
-  background: transparent !important; background-color: transparent !important;
-  border: 0 !important; box-shadow: none !important;
-  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-  overflow: visible !important;
-}
 @media (max-width: 1100px), (pointer: coarse) {
   html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back {
     width: 14px !important; height: 20px !important; margin-left: -5px !important;
@@ -872,35 +301,12 @@ html body.xlw-royal-ui .hand-panel {
   }
 }
 html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back:first-child { margin-left: 0 !important; }
-
-
-/* Astral Forge v5: a single laminated card, with both fans centred on rear lane 3. */
-html body.xlw-royal-ui .hand-panel { left: var(--xlw-player-hand-center, 50%) !important; }
 html body.xlw-royal-ui #xlwEnemyFloatingHand { left: var(--xlw-enemy-hand-center, 50%) !important; }
-body.xlw-royal-ui .hand-title { position: absolute !important; left: 0 !important; bottom: 10px; pointer-events: none; }
-body.xlw-royal-ui #hand { width: 100% !important; box-sizing: border-box !important; }
-html body.xlw-royal-ui #hand > .card:first-child { margin-left: 0 !important; }
-html body.xlw-royal-ui #hand .card {
-  border: 1px solid #d4c197 !important;
-  border-top-color: #f0e3c1 !important; border-bottom-color: #8c7855 !important;
-  box-shadow: 0 2px 3px #02071280, 0 7px 12px #02071259,
-    inset 0 1px 0 #fff3d74d !important;
-}
-html body.xlw-royal-ui #hand .card img { filter: none !important; }
-html body.xlw-royal-ui #hand .card::after {
-  background: linear-gradient(125deg, #fff9e31a, transparent 38% 74%, #02071314) !important;
-  box-shadow: inset 0 1px 0 #fff3d738 !important;
-}
 html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back {
   width: 30px !important; height: 42px !important; margin-left: -10px !important;
   box-shadow: 0 2px 4px #02071280 !important;
 }
-@media (hover: hover) and (pointer: fine) {
-  html body.xlw-royal-ui #hand .card:hover {
-    box-shadow: 0 4px 6px #02071280, 0 12px 20px #02071280,
-      0 0 12px #a6e3e92b, inset 0 1px 0 #fff3d74d !important;
-  }
-}
+
 @media (max-width: 1100px), (pointer: coarse) {
   html body.xlw-royal-ui #xlwEnemyFloatingHand .floating-enemy-card-back {
     width: 17px !important; height: 24px !important; margin-left: -6px !important;
@@ -961,70 +367,10 @@ body.xlw-royal-ui #boardWrap .board-playmat::before {
   box-shadow: inset 0 0 0 7px #07101c33, inset 0 0 0 8px #fff0cf24 !important;
 }
 /* v7 / 4: feedback uses existing legality classes and validated attack declarations. */
-body.xlw-royal-ui #xlwAttackRoutes {position:absolute;left:0;top:0;overflow:visible;z-index:24;pointer-events:none;}
 body.xlw-royal-ui .xlw-action-label {position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);z-index:30;pointer-events:none;
   padding:2px 6px;border:1px solid #8cdbd8;border-radius:4px;background:#09212ded;color:#b9f1eb;font:700 18px/1.2 'Microsoft JhengHei',sans-serif;white-space:nowrap;text-shadow:none;}
 body.xlw-royal-ui .xlw-hand-front-illegal .xlw-action-label {border-color:#bd758b;color:#e7b5c1;background:#2a1522ed;}
-body.xlw-royal-ui .slot.xlw-route-target {outline:2px dashed #efd397;outline-offset:3px;}
-body.xlw-royal-ui .xlw-route-target .xlw-action-label {color:#f4dfad;border-color:#bca16a;background:#282218f0;}
-body.xlw-royal-ui #xlwActionFeedback {position:fixed;left:var(--xlw-player-hand-center,50%);bottom:150px;transform:translateX(-50%);z-index:9700;
-  width:max-content;max-width:min(520px,calc(var(--xlw-ui-width,100vw) - 2 * var(--xlw-rail) - 42px));box-sizing:border-box;
-  padding:9px 14px;border:1px solid #729ead;border-left:3px solid #a2dfe5;border-radius:6px;background:#0b1a2af2;color:#e6f2f4;
-  font:500 12px/1.6 'Microsoft JhengHei',sans-serif;text-align:center;pointer-events:none;box-shadow:0 5px 18px #02061080;}
-body.xlw-royal-ui #xlwActionFeedback[hidden] {display:none !important;}
-.xlw-royal-ui #xlwCardEffectFeedback {
-  position: fixed;
-  left: clamp(8px, 5vw, 76px);
-  top: 42%;
-  width: clamp(102px, 13vw, 192px);
-  box-sizing: border-box;
-  z-index: 9701;
-  pointer-events: none;
-  border: 1px solid #c99d62;
-  border-left: 3px solid #ffdc92;
-  border-radius: 8px;
-  background: #122030f7;
-  color: #f0e9da;
-  padding: 7px 9px;
-  box-shadow: 0 4px 16px #0009;
-  line-height: 1.4;
-}
-#xlwCardEffectFeedback[hidden] { display: none; }
-#xlwCardEffectFeedback strong, #xlwCardEffectFeedback span { display: block; overflow-wrap: anywhere; }
-#xlwCardEffectFeedback strong { color: #ffdd9c; font-size: clamp(12px, 1.2vw, 17px); }
-#xlwCardEffectFeedback span { font-size: clamp(10px, 1vw, 14px); }
-.xlw-attack-restriction {
-  color: #ffdb8b;
-  background: #381e20;
-  border: 1px solid #b17b51;
-  border-radius: 5px;
-  padding: 3px 6px;
-  font-size: clamp(10px, 1.2vw, 15px);
-  line-height: 1.25;
-}
-.xlw-attack-restriction[hidden] { display: none; }
-body.xlw-royal-ui #xlwActionFeedback[data-tone='warning'] {border-color:#c09863;border-left-color:#edc487;color:#f7dfb4;}
-body.xlw-royal-ui #xlwActionFeedback[data-tone='success'] {border-color:#75b7ad;color:#b3ebdc;}
-/* v7 / 5: use the existing badge footprint, so score feedback cannot shrink the field. */
-body.xlw-royal-ui #scoreBadgeFixed .score-lead-badge.xlw-score-delta {font-size:12px !important;font-weight:700 !important;color:#b7f1dc !important;border-color:#75bca9 !important;}
-body.xlw-royal-ui #scoreBadgeFixed .score-lead-badge.xlw-score-delta[data-direction='down'] {color:#efb8c7 !important;border-color:#b7788d !important;}
-body.xlw-royal-ui #scoreBadgeFixed .xlw-score-source-line {font-size:10px;line-height:1.1;color:#e9d9b5;white-space:nowrap;}
-body.xlw-royal-ui #scoreBadgeFixed .xlw-score-source {gap:1px !important;padding:2px !important;}
-body.xlw-royal-ui #scoreBadgeFixed .score-bonus-badge[role='button'] {cursor:pointer;}
-body.xlw-royal-ui #scoreBadgeFixed .score-bonus-badge[role='button']:focus-visible {outline:2px solid #b1dfe9;outline-offset:2px;}
-/* v7 / 7: persistent state occupies the existing turn-owner plaque. */
-body.xlw-royal-ui #phaseTurnOwner[data-connection='thinking'],body.xlw-royal-ui #phaseTurnOwner[data-connection='waiting'] {color:#dbc58d !important;}
-body.xlw-royal-ui #phaseTurnOwner:is([data-connection='reconnecting'],[data-connection='syncing']) {color:#edc58b !important;}
-body.xlw-royal-ui #phaseTurnOwner[data-connection='paused'] {color:#f0a5b8 !important;}
-body.xlw-royal-ui #scoreBadgeFixed .score-badge-card.xlw-near-goal {border-top-color:#e7ce91 !important;box-shadow:inset 0 1px 0 #ffdfa340,0 0 14px #d9bb5330 !important;}
 body.xlw-royal-ui #boardWrap .slot.xlw-goal-contributor:not(.xlw-route-target) {outline:1px solid #e3c98d99;outline-offset:2px;}
-@media (max-width:1400px) {body.xlw-royal-ui #xlwActionFeedback {bottom:100px;}}
-@media (max-width:1100px),(pointer:coarse) {
-  body.xlw-royal-ui #xlwActionFeedback {bottom:100px;padding:6px 10px;font-size:10px;line-height:1.45;}
-  body.xlw-royal-ui #scoreBadgeFixed .score-lead-badge.xlw-score-delta {font-size:10px !important;}
-  body.xlw-royal-ui #scoreBadgeFixed .xlw-score-source-line {font-size:8px;}
-  html body.xlw-royal-ui #scoreBadgeFixed .xlw-score-source .bonus-lbl {font-size:7px !important;line-height:1 !important;}
-}
 
 /* Tutorial dialogue follows its content; reserve space for the mentor as well. */
 .xlw-tutorial-box,
@@ -1106,12 +452,6 @@ body.xlw-royal-ui #boardWrap .slot.xlw-goal-contributor:not(.xlw-route-target) {
 .xlw-yuki-caption { min-width:0; padding:5px 28px; }
 .xlw-yuki-skip { width:36px; height:36px; display:grid; place-items:center; padding:8px; }
 .xlw-yuki-skip svg { display:block; pointer-events:none; }
-
-/* The transparent hand rail must not intercept the command buttons beneath it. */
-html body.xlw-royal-ui .hand-panel,
-html body.xlw-royal-ui #hand { pointer-events: none !important; }
-html body.xlw-royal-ui #hand .card { pointer-events: auto !important; }
-html body.xlw-royal-ui #stableActionPanel { z-index: 10030 !important; }
 
 /* Qin's terracotta legions emerge behind the transparent emperor performer. */
 .xlw-emperor-summon .xlw-yuki-halo {background:radial-gradient(ellipse,#e7b35b36,transparent 66%);box-shadow:0 0 80px #b3833430;}
@@ -1292,7 +632,6 @@ body.xlw-royal-ui .prebattle-container { width: min(460px, calc(100 * var(--xvw,
 .steam-battery-cell:nth-child(6) { border-style: dashed; }
 
 /* Compress the bevel on press without changing the button box. */
-body.xlw-royal-ui #xlwFixedTopRightActionBar button:active:not(:disabled),
 :is(.xlw-order-choice, .xlw-dialog-secondary, #xlwAudioSettings button, .xlw-mulligan-close-btn,
     .xlw-mulligan-nav-btn, .xlw-mulligan-done-btn, body.xlw-royal-ui #prebattleConfirmBtn,
     body.xlw-royal-ui #xlwConfirmYes, body.xlw-royal-ui #xlwConfirmNo, body.xlw-royal-ui .xlw-choice-btn:not(.xlw-card-search-option)):active:not(:disabled) {
@@ -1313,74 +652,6 @@ html body.xlw-royal-ui.xlw-game-started {
   --arena-command: clamp(132px, 15vw, 190px);
   --arena-bottom: max(12px, env(safe-area-inset-bottom));
 }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed {
-  inset: auto !important; width: 0 !important; height: 0 !important; min-width: 0 !important;
-  border: 0 !important; padding: 0 !important; background: none !important;
-  box-shadow: none !important; transform: none !important; overflow: visible !important;
-  pointer-events: none;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed::before,
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed::after,
-html body.xlw-royal-ui.xlw-game-started .score-board-header-left { display: none !important; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed :is(.score-board-header, .score-badge-section) { display: contents !important; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed :is(.score-badge-card, .score-board-turn-badge, .xlw-arena-score-note) {
-  position: fixed !important; margin: 0 !important; pointer-events: auto;
-  box-sizing: border-box;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed :is(.score-badge-card.player, .score-badge-card.enemy) {
-  width: var(--arena-score) !important; padding: 5px 8px !important; gap: 2px !important;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.player {
-  bottom: var(--arena-bottom); left: var(--arena-edge);
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.enemy {
-  top: 58px; right: var(--arena-edge);
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-board-turn-badge {
-  left: var(--arena-edge); top: 12px;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-gem-val { font-size: clamp(20px, 2.6vw, 34px) !important; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-bonus-badge { min-width: 0 !important; padding: 2px 4px !important; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.puzzle-goal-badge {
-  width: 155px; left: var(--arena-edge); top: 46px;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .call-game-warning-badge {
-  width: 156px; left: var(--arena-edge); bottom: calc(var(--arena-bottom) + 86px);
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .xlw-arena-score-note {
-  width: 128px; left: var(--arena-edge); top: 132px;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard {
-  inset: auto var(--arena-edge) 53% auto !important;
-  width: var(--arena-command) !important; min-height: 0 !important;
-  padding: 6px 8px !important; border-radius: 24px !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard .phase-hard-help { display: none !important; }
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel {
-  inset: auto var(--arena-edge) var(--arena-bottom) auto !important;
-  width: var(--arena-command) !important; min-width: 0 !important; height: auto !important;
-  transform: none !important; gap: 5px !important; padding: 0 !important;
-  background: none !important; border: 0 !important; box-shadow: none !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel::before,
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel::after,
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel .stable-action-choice-tip,
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel #stableActionCancel:disabled { display: none !important; }
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel .stable-action-choice-group {
-  border: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel) {
-  min-height: 34px !important; padding: 3px !important; gap: 2px !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack, #stableActionConfirm, #stableActionCancel) .btn-icon {
-  width: 13px !important; height: 13px !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel:not([data-tribute]) #stableActionConfirm:disabled { display:none !important; }
-@media (max-height: 450px), (max-width: 500px) and (orientation: portrait) {
-  html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.enemy { top: 42px; }
-  html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard { bottom: 51% !important; }
-}
-
 /* The observatory floor sits under the printed mats and the existing hit areas. */
 html body.xlw-royal-ui.xlw-game-started #xlwStarlightAtmosphere {
   background:
@@ -1405,21 +676,6 @@ html body.xlw-royal-ui.xlw-game-started #xlwStarlightAtmosphere .arena-celestial
   filter: drop-shadow(0 19px 17px #02050cbd);
 }
 .xlw-game-started .xlw-arena-floor { display: block; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-line-strip::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -9px -12px;
-  border-radius: 15px;
-  border: 1px solid #b99f6e;
-  background: linear-gradient(#293742, #121c29);
-  box-shadow: 0 5px #111721, 0 9px 12px #050a12aa, inset 0 1px #e4c59270;
-  pointer-events: none;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .slot:not(.has-card) {
-  background-color: #14213126;
-  text-shadow: 0 1px 3px #03070e, 0 0 5px #03070e;
-}
 
 .xlw-stellar-background {
   display: none;
@@ -1473,35 +729,6 @@ html body.xlw-royal-ui.xlw-game-started #boardWrap .xlw-arena-floor {
   filter: saturate(.60) brightness(.80) drop-shadow(0 24px 19px #02050ce0);
 }
 html body.xlw-royal-ui.xlw-game-started #boardWrap .board-playmat { visibility: hidden !important; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-line-strip::before {
-  border-color: #807051;
-  background: linear-gradient(#0c1421 0 13%, #2c3a4a 14%, #182334 34%, #0b121d 88%, #70604a 100%);
-  box-shadow: 0 0 0 3px #0a1019, 0 7px 0 3px #030810, inset 0 2px #c5b28b65;
-}
-html body.xlw-royal-ui.xlw-game-started .battle-cell:not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell) {
-  --dial-light: #9a835f;
-  border: 1px solid var(--dial-light) !important;
-  border-radius: 12px;
-  color: #e8d7ac !important;
-  font-size: 25px !important;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 2px #030609;
-  background:
-    radial-gradient(ellipse at 50% 48%, #15253a 0 24%, #786244 25% 26%, #0b1423 28% 34%, transparent 36%),
-    repeating-conic-gradient(from -5deg at center, #ab946f4d 0 2deg, transparent 2deg 15deg),
-    linear-gradient(#304053, #111a28 25%, #182536 70%, #0a101b) !important;
-  box-shadow: inset 0 2px 1px #bbc3c753, inset 0 -3px #070d16, 0 3px 4px #050911 !important;
-}
-html body.xlw-royal-ui.xlw-game-started .battle-cell.line-has-attacker:not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell) {
-  --dial-light: #b7f2ff;
-  color: #e4fbff !important;
-  box-shadow: inset 0 0 16px #5dd4e58f, 0 0 16px #68d8ef99 !important;
-}
-html body.xlw-royal-ui.xlw-game-started .battle-cell[data-observatory-impact] {
-  outline: 3px solid #ffdb98;
-  outline-offset: 2px;
-  filter: drop-shadow(0 0 9px #ffbf63);
-}
 html body.xlw-royal-ui.xlw-game-started #xlwStarlightAtmosphere {
   background:
     radial-gradient(ellipse at 16% 69%, #17374b 0%, transparent 42%),
@@ -1512,9 +739,6 @@ html body.xlw-royal-ui.xlw-game-started #xlwStarlightAtmosphere .arena-celestial
 .xlw-stellar-background svg { top: 45%; filter: drop-shadow(0 0 6px #80d8ff90); }
 .xlw-stellar-background svg + svg { top: 57%; filter: drop-shadow(0 0 6px #cf9cfa88); }
 .xlw-stellar-background path { opacity: .54; }
-@media (prefers-reduced-motion: reduce) {
-  html body.xlw-royal-ui.xlw-game-started .battle-cell { transition: none !important; }
-}
 
 
 /* The star-ring altar keeps the playable grid and its hit areas in place. */
@@ -1528,120 +752,7 @@ html body.xlw-royal-ui.xlw-game-started #boardWrap .board-playmat::before {
 }
 .xlw-game-started #boardWrap :is(.enemy-back, .enemy-front) { --altar-trim: #a68065; }
 .xlw-game-started #boardWrap :is(.player-back, .player-front) { --altar-trim: #6093a4; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot {
-  border-color: var(--altar-trim);
-  background-image:
-    radial-gradient(ellipse, #999ec004 30%, #070e1d87),
-    repeating-linear-gradient(126deg, #9ca9bd07 0 1px, transparent 1px 8px),
-    linear-gradient(145deg, #29384b, #161f2e);
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card) {
-  font-size: 16px !important;
-  color: #bac5d4 !important;
-}
-.xlw-game-started #boardWrap .slot:not(.has-card)::before {
-  content: "";
-  position: absolute;
-  inset: 9px;
-  border: 1px solid var(--altar-trim);
-  border-radius: 6px;
-  opacity: .32;
-  pointer-events: none;
-}
-.xlw-game-started #boardWrap .slot:not(.has-card):is(.xlw-hand-front-legal, .xlw-direct-board-target)::before {
-  opacity: .9;
-  border-color: #b5f4ff;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .slot.xlw-hand-front-legal {
-  border-color: #9ae8ff !important;
-  box-shadow: inset 0 0 17px #57d6ec82, 0 0 16px #69ddff9e !important;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-line-strip::before {
-  inset: 50% 0 auto;
-  height: 7px;
-  transform: translateY(-50%);
-  background: linear-gradient(#c3a782, #4a3e38 50%, #151c28);
-  border: 0;
-  box-shadow: 0 2px 4px #03070b;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell:not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell) {
-  --altar-star: #d5b685;
-  position: relative;
-  isolation: isolate;
-  border: 0 !important;
-  background: none !important;
-  box-shadow: none !important;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell:not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 50% auto auto 50%;
-  width: 59px;
-  height: 51px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2px solid var(--altar-star);
-  background: radial-gradient(ellipse at 50% 26%, #344258, #090f1a 76%);
-  box-shadow: inset 0 2px #ffe4b24a, 0 3px 6px #02050b;
-  pointer-events: none;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell.line-has-attacker,
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell[data-observatory-impact] {
-  --altar-star: #93edff;
-  filter: drop-shadow(0 0 8px #72dbffc0);
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell[data-observatory-impact] {
-  --altar-star: #ffe0a1;
-  filter: drop-shadow(0 0 9px #ffc878);
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.enemy {
-  right: auto;
-  left: var(--arena-edge);
-  top: 19%;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.player {
-  bottom: 17%;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-gem-val {
-  font-size: clamp(23px, 3vw, 41px) !important;
-}
 html body.xlw-royal-ui.xlw-game-started .xlw-stellar-background svg { opacity: .45; }
-
-html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(1):is(.xlw-hand-front-legal, .xlw-defense-target, .xlw-route-target, .xlw-direct-board-target))
-  .battle-cell:nth-child(1):not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell, [data-observatory-impact]) {
-  --altar-star: #a6eeff;
-  color: #e9fbff !important;
-  filter: drop-shadow(0 0 8px #78deffac);
-}
-
-html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(2):is(.xlw-hand-front-legal, .xlw-defense-target, .xlw-route-target, .xlw-direct-board-target))
-  .battle-cell:nth-child(2):not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell, [data-observatory-impact]) {
-  --altar-star: #a6eeff;
-  color: #e9fbff !important;
-  filter: drop-shadow(0 0 8px #78deffac);
-}
-
-html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(3):is(.xlw-hand-front-legal, .xlw-defense-target, .xlw-route-target, .xlw-direct-board-target))
-  .battle-cell:nth-child(3):not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell, [data-observatory-impact]) {
-  --altar-star: #a6eeff;
-  color: #e9fbff !important;
-  filter: drop-shadow(0 0 8px #78deffac);
-}
-
-html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(4):is(.xlw-hand-front-legal, .xlw-defense-target, .xlw-route-target, .xlw-direct-board-target))
-  .battle-cell:nth-child(4):not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell, [data-observatory-impact]) {
-  --altar-star: #a6eeff;
-  color: #e9fbff !important;
-  filter: drop-shadow(0 0 8px #78deffac);
-}
-
-html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(5):is(.xlw-hand-front-legal, .xlw-defense-target, .xlw-route-target, .xlw-direct-board-target))
-  .battle-cell:nth-child(5):not(.xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell, [data-observatory-impact]) {
-  --altar-star: #a6eeff;
-  color: #e9fbff !important;
-  filter: drop-shadow(0 0 8px #78deffac);
-}
 
 /* Short, local feedback on the altar surface. */
 .xlw-altar-handoff {
@@ -1733,51 +844,8 @@ html body.xlw-royal-ui.xlw-game-started #boardWrap:has(.row .slot:nth-child(5):i
 .xlw-altar-frost { color: #93d9f1; filter: drop-shadow(0 0 6px #53bfff85); }
 .xlw-altar-ember { color: #ed9464; filter: drop-shadow(0 0 6px #fd724e85); }
 .xlw-altar-ornaments g { stroke: currentColor; fill: currentColor; }
-
-html body.xlw-royal-ui.xlw-game-started #hand .card:is(.selected-hand-summon, .tribute-selected) {
-  translate: 0 clamp(-15px, -2.5vh, -8px);
-  z-index: 6800 !important;
-  border-color: #b8f3ff !important;
-  box-shadow: 0 0 0 1px #83dbff, 0 0 12px #70d8ffb0, 0 9px 16px #020712d4 !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack, #stableActionCancel):not(.active, :focus-visible) {
-  filter: saturate(.55) brightness(.9);
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel:has(#stableActionConfirm:not(:disabled)) #stableActionEnd:not(:disabled) {
-  filter: saturate(.55) brightness(.84);
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionConfirm:not(:disabled), #stableActionEnd.deck-draw-pulse:not(:disabled)) {
-  border-color: #beeefa !important;
-  color: #f3fcff !important;
-  background: linear-gradient(160deg, #32647a, #132e43 62%, #0a1727) !important;
-  box-shadow: inset 0 1px #cbf5fa9c, 0 3px #101624, 0 0 12px #7fd7ee61 !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard {
-  box-shadow: inset 0 0 0 2px #152033, inset 0 0 10px #060d19,
-    0 3px #0b101b, 0 0 12px color-mix(in srgb, var(--phase-light) 25%, transparent) !important;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-bonus-badge {
-  font-size: .78em !important;
-  opacity: .82;
-}
-
-/* Recessed star engraving and colored metal inlay. */
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::after {
-  content: "";
-  position: absolute;
-  inset: 32% 30%;
-  pointer-events: none;
-  background: linear-gradient(145deg, #070e1b 15%, #526680 95%);
-  clip-path: polygon(50% 0, 59% 37%, 100% 50%, 59% 61%, 50% 100%, 39% 61%, 0 50%, 39% 38%);
-  opacity: .64;
-}
 .xlw-game-started #boardWrap :is(.enemy-back, .enemy-front) { --altar-trim: #ac8065; }
 .xlw-game-started #boardWrap :is(.player-back, .player-front) { --altar-trim: #559aab; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::before {
-  inset: 5px;
-  opacity: .65;
-  box-shadow: inset 0 1px #d8c0a65c, 0 1px #050914;
-}
 #xlwAltarPlacementGuide {
   position: fixed;
   inset: 0;
@@ -1809,132 +877,16 @@ html body.xlw-royal-ui.xlw-game-started #boardWrap :is(.row, .battle-line-strip)
 html body.xlw-royal-ui.xlw-game-started #boardWrap .enemy-front { top: 324px !important; }
 html body.xlw-royal-ui.xlw-game-started #boardWrap .player-front { top: 596px !important; }
 html body.xlw-royal-ui.xlw-game-started #boardWrap .player-back { top: 746px !important; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot {
-  width: var(--altar-slot-width);
-  box-sizing: border-box;
-  background:
-    radial-gradient(ellipse at 28% 13%, #65788d45, transparent 65%),
-    repeating-linear-gradient(132deg, #b2c3cb06 0 1px, transparent 2px 6px),
-    linear-gradient(153deg, #354257, #202b3b 54%, #2b394d);
-  box-shadow: inset 0 0 0 3px #0b111d, inset 0 -6px 13px #080e19b3, 0 3px 5px #080c14;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::after {
-  inset: 32% 31%;
-  background: linear-gradient(145deg, #121d2c 30%, #748aa0 94%);
-  opacity: .88;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::before {
-  border-color: var(--altar-trim);
-  box-shadow: inset 0 0 0 1px #ded5bc4d, 0 0 0 2px #111a27;
-}
-html body.xlw-royal-ui.xlw-game-started #boardWrap .slot:is(.xlw-hand-front-legal, .xlw-direct-board-target):not(.has-card)::before {
-  border-color: #c6f6ff;
-}
 html body.xlw-royal-ui.xlw-game-started #boardWrap .xlw-arena-floor {
   background:
     url("/static/custom_bg/orbital-arena-frame.webp") center / 100% 100% no-repeat,
     radial-gradient(ellipse, #25374c, #0a1323 83%) center / 90% 91% no-repeat;
   filter: drop-shadow(0 17px 17px #020817bb);
 }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card:is(.enemy, .player) {
-  border: 1px solid #b59a71 !important;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 2px #191d29, inset 0 0 0 3px #b59a7159,
-    0 3px #211d20, 0 7px 12px #03060d99 !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard {
-  border: 1px solid var(--phase-light, #b49e7e) !important;
-  border-radius: 10px !important;
-  background: radial-gradient(ellipse at 50% -10%, #355067, #101b2a 80%) !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard .phase-hard-title {
-  display: grid;
-  justify-items: center;
-  gap: 4px !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard #phaseTextHard {
-  font-size: clamp(13px, 1.7vw, 22px) !important;
-}
-
-/* Opening hand and matte altar finish. */
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card) {
-  background: radial-gradient(ellipse at 28% 16%, #26374c, #142132 88%);
-  border-width: 1px;
-  box-shadow: inset 0 1px #c7d9ee12, 0 2px 3px #04091080;
-}
 .xlw-game-started #boardWrap :is(.enemy-back, .enemy-front) { --altar-trim: #786660; }
 .xlw-game-started #boardWrap :is(.player-back, .player-front) { --altar-trim: #526d79; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::before { content: none; }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .row .slot:not(.has-card)::after {
-  background: #d1e5fa;
-  opacity: .10;
-}
 html body.xlw-royal-ui.xlw-game-started .xlw-stellar-background svg { opacity: .25; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-bonus-badge { opacity: .82; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-gem-val {
-  font-size: clamp(25px, 3.3vw, 46px) !important;
-}
-html body.xlw-royal-ui.xlw-mulligan-active #phaseDisplayPanelHard { visibility: hidden !important; }
-html body.xlw-royal-ui.xlw-game-started.xlw-mulligan-active #stableActionPanel {
-  bottom: 28% !important;
-  padding: clamp(7px, 1.05vw, 15px) !important;
-  background: linear-gradient(145deg, #18283aed, #0d1929f5) !important;
-  border: 1px solid #43576b !important;
-  border-radius: 12px !important;
-  box-shadow: 0 7px 18px #05091075 !important;
-}
-.xlw-mulligan-intro { padding: 2px 2px 7px; color: #f3f7fb; }
-.xlw-mulligan-intro h2 { margin: 0 0 6px; font-size: clamp(15px, 1.7vw, 25px); }
-.xlw-mulligan-intro p { margin: 0; padding-top: 6px; border-top: 1px solid #a2b4c64a; color: #aebdcb; font-size: clamp(10px, 1vw, 14px); }
-html body.xlw-royal-ui.xlw-mulligan-active #stableActionPanel #stableActionMulliganConfirm {
-  background: linear-gradient(#205160, #102f3c) !important;
-  border: 1px solid #66949e !important;
-  padding: 6px !important;
-  color: #fff !important;
-  min-height: 44px !important;
-  box-shadow: inset 0 1px #bbdce32b, 0 3px #091823 !important;
-}
-html body.xlw-royal-ui.xlw-mulligan-active #stableActionPanel #stableActionMulliganConfirm::before { display: none !important; }
-html body.xlw-royal-ui.xlw-mulligan-active #stableActionPanel .secondary {
-  background: #142130 !important;
-  border: 1px solid #657582 !important;
-  color: #bdc8d1 !important;
-  box-shadow: none !important;
-}
-html body.xlw-royal-ui #hand[data-mulligan] { gap: clamp(4px, .65vw, 10px) !important; }
-html body.xlw-royal-ui #hand[data-mulligan] > .card {
-  margin-left: 0 !important;
-  transform: rotate(var(--mulligan-tilt, 0deg)) !important;
-  filter: none !important;
-}
-#hand[data-mulligan] > .card:nth-child(1) { --mulligan-tilt: -4deg; }
-#hand[data-mulligan] > .card:nth-child(2) { --mulligan-tilt: -1.5deg; }
-#hand[data-mulligan] > .card:nth-child(3) { --mulligan-tilt: 1.5deg; }
-#hand[data-mulligan] > .card:nth-child(4) { --mulligan-tilt: 4deg; }
-html body.xlw-royal-ui #hand[data-mulligan] > .card.mulligan-selected {
-  border-color: #bbf1f9 !important;
-  box-shadow: 0 0 0 1px #83cee6, 0 0 9px #79dfff82 !important;
-}
-html body.xlw-royal-ui #hand[data-mulligan] .mulligan-status-badge {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  inset: 3px 3px auto auto;
-  padding: 0;
-  transform: none;
-  border: 1px solid #c4d4db;
-  border-radius: 50%;
-  background: #111d2e;
-  color: #e7fcff;
-  box-shadow: 0 1px 3px #02090f;
-  line-height: 1;
-}
-html body.xlw-royal-ui #hand[data-mulligan] .mulligan-selected .mulligan-status-badge { background: #266273; }
-html body.xlw-royal-ui #hand[data-mulligan] .mulligan-card-inspect-btn { left: 3px; right: auto; }
-@media (max-width: 1000px), (pointer: coarse) {
-  html body.xlw-royal-ui #hand[data-mulligan] > .card { --mulligan-tilt: 0deg; }
-}
+
 html body.xlw-royal-ui.xlw-game-started #boardWrap :is(#enemyField, #enemyForest, #playerGrave, #playerDeck, #playerRace) {
   left: calc(159px + var(--altar-grid-width) + 16px) !important;
   right: auto !important;
@@ -1943,8 +895,6 @@ html body.xlw-royal-ui.xlw-game-started #boardWrap :is(#playerExile, #playerExtr
   left: calc(159px + var(--altar-grid-width) + var(--cw) + 30px) !important;
   right: auto !important;
 }
-html body.xlw-royal-ui.xlw-mulligan-active :is(#xlwActionFeedback, .hand-title) { display: none !important; }
-html body.xlw-royal-ui.xlw-mulligan-active #stableActionPanel .secondary { border-bottom-width: 1px !important; }
 
 /* Carry the engraved star trails out past the frame into the surrounding sky. */
 .xlw-frame-orbits {
@@ -2002,88 +952,12 @@ html body.xlw-royal-ui.xlw-game-started {
   --duel-copper: #897763;
   --duel-ivory: #eee8da;
 }
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard {
-  background: var(--duel-plaque) !important;
-  border: 1px solid var(--duel-copper) !important;
-  box-shadow: 0 3px 7px #050a126b !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard::before,
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard::after { display: none !important; }
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard .phase-hard-title {
-  font-size: 0 !important;
-  justify-content: center;
-  gap: 0 !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard #phaseTextHard {
-  color: var(--duel-ivory) !important;
-  text-shadow: none !important;
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard .phase-turn-owner {
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-size: clamp(9px, .85vw, 13px);
-}
-html body.xlw-royal-ui.xlw-game-started #phaseDisplayPanelHard .phase-turn-owner::before {
-  box-shadow: none;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel .stable-action-row {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack, #stableActionEnd:not(.deck-draw-pulse)) {
-  border: 1px solid var(--duel-copper) !important;
-  border-radius: 9px !important;
-  color: var(--duel-ivory) !important;
-  background: var(--duel-plaque) !important;
-  box-shadow: inset 0 1px #fff1, 0 3px 6px #070b11a0 !important;
-  text-shadow: none !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack) {
-  width: 100% !important;
-  min-height: 36px !important;
-  font-weight: 600 !important;
-}
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel :is(#stableActionTactical, #stableActionAttack).active:not(:disabled),
-html body.xlw-royal-ui.xlw-game-started #stableActionPanel #stableActionEnd:not(.deck-draw-pulse, :disabled) {
-  background: #29474b !important;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card:is(.enemy, .player),
-html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar button {
-  background: var(--duel-plaque) !important;
-  border: 1px solid var(--duel-copper) !important;
-  box-shadow: inset 0 1px #fff1, 0 3px 7px #070b116e !important;
-}
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.enemy { border-left-color: #ba8e87 !important; }
-html body.xlw-royal-ui.xlw-game-started #scoreBadgeFixed .score-badge-card.player { border-left-color: #80a8ac !important; }
 .xlw-game-started #xlwStarlightAtmosphere::after {
   background:
     radial-gradient(ellipse at 6% 78%, #0d192a9c, transparent 24%),
     radial-gradient(ellipse at 93% 4%, #0d192a91, transparent 25%) !important;
 }
-html body.xlw-royal-ui.xlw-game-started #boardWrap .battle-cell:not(.line-has-attacker, [data-observatory-impact], .xlw-trophy-lane, .greyed-battle-cell, .countdown-threat-cell, .timer-active-cell)::before {
-  border-color: var(--altar-star, #9e8965);
-}
 
-html body.xlw-royal-ui #hand:not([data-mulligan]) { overflow: visible !important; }
-html body.xlw-royal-ui #hand[data-dense] {
-  gap: clamp(2px, calc((var(--xlw-ui-width, 100vw) - 850px) / 80), 9px) !important;
-  padding-block: 11px 3px !important;
-}
-html body.xlw-royal-ui #hand[data-dense] > .card { margin-left: 0 !important; }
-html body.xlw-royal-ui #hand:not([data-mulligan]) .card:focus-visible {
-  outline: 2px solid #b6edf3;
-  outline-offset: 2px;
-}
-@media (hover: hover) and (pointer: fine) {
-  html body.xlw-royal-ui #hand:not([data-mulligan]) .card:is(:hover, :focus-visible) {
-    translate: 0 -12px;
-    z-index: 6900 !important;
-  }
-  html body.xlw-royal-ui #hand:not([data-mulligan]) .card:is(:hover, :focus-visible) .mini-meta-name {
-    white-space: normal !important;
-    overflow-wrap: anywhere;
-  }
-}
 .xlw-hand-quick-name {
   position: absolute;
   bottom: calc(100% + 3px);
@@ -2100,48 +974,12 @@ html body.xlw-royal-ui #hand:not([data-mulligan]) .card:focus-visible {
   pointer-events: none;
 }
 
-/* Keep printed header values visible when a unit card's artwork is cropped. */
-html body.xlw-royal-ui #boardWrap .row .slot .card > img:first-child {
-  object-position: center top;
-}
-
-/* Keep contextual notices in the command rail, away from board hit targets. */
-body.xlw-royal-ui.xlw-game-started #xlwActionFeedback {
-  left: auto;
-  right: var(--xlw-notice-right, 12px);
-  top: var(--xlw-notice-top, 33%);
-  bottom: auto;
-  transform: none;
-  width: var(--xlw-notice-width, 150px);
-  max-width: none;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-html body.xlw-royal-ui .hand-panel:has(#hand[data-dense]) {
-  left: var(--xlw-dense-hand-center, 50%) !important;
-  width: var(--xlw-dense-hand-width, 66vw) !important;
-}
-html body.xlw-royal-ui #hand[data-dense]:not([data-mulligan]) {
-  justify-content: safe center !important;
-  overflow-x: auto !important;
-  padding-inline: 8px !important;
-  touch-action: pan-x;
-  scrollbar-width: none;
-  pointer-events: auto !important;
-}
-html body.xlw-royal-ui #hand[data-dense]::-webkit-scrollbar { display: none; }
-html body.xlw-royal-ui #hand[data-dense] > .card { flex-shrink: 0; touch-action: pan-x; }
-
 /* Match the observatory wall and side rails to the reference battle framing. */
 html body.xlw-royal-ui.xlw-game-started {
   --arena-edge: max(5.5%, env(safe-area-inset-left), env(safe-area-inset-right));
   --arena-bottom: max(5%, env(safe-area-inset-bottom));
   --xlw-rock-left: 8%;
   --xlw-rock-width: 82%;
-}
-html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar {
-  right: var(--arena-edge) !important;
 }
 
 .xlw-reaction-overlay {position:fixed;inset:0;z-index:1000000;background:#050c17dc;display:grid;place-items:center;padding:10px;box-sizing:border-box;}
@@ -2220,17 +1058,12 @@ html body.xlw-royal-ui.xlw-game-started #xlwFixedTopRightActionBar {
 #xlwMechanicalDock {position:fixed;z-index:9704;transform:translateY(-50%);pointer-events:none;}
 #xlwMechanicalDock[hidden] {display:none!important;}
 #xlwMechanicalDock .xlw-mechanical-entry {display:flex;flex-direction:column;gap:4px;pointer-events:none;}
-#xlwMechanicalDock #stableActionMechanical {pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:38px;padding:7px 4px;border:1px solid #9a8769!important;background:#22343e!important;color:#eee8da!important;border-radius:8px!important;font:600 clamp(10px,1vw,14px)/1.2 system-ui;box-shadow:inset 0 1px #ffffff18,0 3px 8px #0008;}
-#xlwMechanicalDock #stableActionMechanical:disabled {opacity:.5;cursor:default;}
 #xlwMechanicalDock #xlwMechanicalEntryHint {color:#c0c5c9;font:clamp(8px,.75vw,11px)/1.4 system-ui;text-align:center;text-shadow:0 1px 3px #000;}
 
 .xlw-fusion-pair-choice {display:flex!important;align-items:center;justify-content:center;gap:12px;}
 .xlw-fusion-pair-choice>span {display:flex;flex-direction:column;align-items:center;gap:5px;max-width:43%;}
 .xlw-fusion-pair-choice img {height:100px;max-height:24vh;width:auto;}
 .xlw-fusion-pair-choice>b {font-size:30px;color:#bde7ed;}
-.xlw-mecha-middle {position:absolute;left:0;width:calc(100% + 26px);height:28%;z-index:8;pointer-events:auto;overflow:hidden;border:1px solid #b7a27c;border-radius:3px;background:#253643;box-shadow:0 1px 4px #0008;}
-.xlw-mecha-middle img {position:absolute;left:50%;top:50%;width:140%;height:auto;transform:translate(-50%,-50%) rotate(90deg);opacity:.45;}
-.xlw-mecha-middle span {position:absolute;right:1px;top:0;bottom:0;display:flex;align-items:center;background:#18232cf5;color:#ffe2a1;font:bold 13px/1 system-ui;padding:0 3px;}
 
 /* A persistent side workflow leaves every battlefield slot unobstructed. */
 .xlw-mechanical-flow, #xlwDirectTargetPromptBar.xlw-mechanical-flow {
