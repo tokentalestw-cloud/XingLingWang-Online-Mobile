@@ -1133,93 +1133,29 @@ function populateLobbyDecksDropdown() {
   } else if (presetKeys.length > 0) {
     deckSelect.value = presetKeys[0];
   }
-
-  // 自動在背景以最高優先級解碼選取牌組與額外牌組之牌面，進入對決瞬間 0ms 渲染
-  const selectedDeckKey = deckSelect.value;
-  if (selectedDeckKey && decks && Array.isArray(decks[selectedDeckKey])) {
-    const cardIdSet = new Set(decks[selectedDeckKey]);
-    const extraKey = selectedDeckKey + "_extra";
-    if (Array.isArray(decks[extraKey])) {
-      decks[extraKey].forEach(id => cardIdSet.add(id));
-    }
-    const cardsToPreload = (allCards || []).filter(c => c && cardIdSet.has(c.id));
-    preloadCardImages(cardsToPreload, "high");
-  }
 }
 
 function populateAiDecksDropdown() {
-  const aiFactionSelect = document.getElementById("aiFactionSelect");
-  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
-  const aiDeckSelect = document.getElementById("aiDeckSelect");
-  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
-  if (!aiDeckSelect && !modalAiDeckSelect) return;
-
-  const currentFaction = (modalAiFactionSelect && modalAiFactionSelect.value) || (aiFactionSelect && aiFactionSelect.value) || "隨機";
-  const curVal = (modalAiDeckSelect && modalAiDeckSelect.value) || (aiDeckSelect && aiDeckSelect.value) || "隨機";
-
-  let optionsHtml = "";
-
-  if (!currentFaction || currentFaction === "隨機") {
-    optionsHtml += '<option value="隨機">🎲 隨機牌組 (全牌組隨機)</option>';
-    const allKeys = Object.keys(decks || {}).filter(key => !key.endsWith("_extra") && key !== "中立單位");
-    allKeys.forEach(key => {
-      optionsHtml += `<option value="${key}">${key}</option>`;
-    });
-  } else {
-    optionsHtml += `<option value="隨機">🎲 隨機牌組 (${currentFaction} 隨機)</option>`;
-    const factionKeys = Object.keys(decks || {}).filter(key => 
-      !key.endsWith("_extra") && 
-      key !== "中立單位" && 
-      (key.startsWith(currentFaction + "_") || key === currentFaction || (typeof normDeckName === "function" ? normDeckName(key) === currentFaction : key.includes(currentFaction)))
-    );
-
-    factionKeys.forEach(key => {
-      optionsHtml += `<option value="${key}">${key}</option>`;
-    });
+  const controls = [$("aiDeckSelect"),$("modalAiDeckSelect")].filter(Boolean);
+  const race = $("modalAiFactionSelect")?.value || $("aiFactionSelect")?.value || "隨機";
+  const key = $("modalAiDeckSelect")?.value || $("aiDeckSelect")?.value || "隨機";
+  const keys = Object.keys(decks || {}).filter(k => !k.endsWith("_extra") && k !== "中立單位" &&
+    (race === "隨機" || k === race || k.startsWith(race + "_") || normDeckName(k) === race));
+  for (const select of controls) {
+    select.replaceChildren(new Option("隨機牌組","隨機"), ...keys.map(k=>new Option(k,k)));
+    select.value = keys.includes(key) ? key : "隨機";
   }
-
-  [aiDeckSelect, modalAiDeckSelect].forEach(sel => {
-    if (sel) {
-      sel.innerHTML = optionsHtml;
-      if (curVal && Array.from(sel.options).some(o => o.value === curVal)) {
-        sel.value = curVal;
-      } else {
-        sel.value = "隨機";
-      }
-    }
-  });
 }
 window.populateAiDecksDropdown = populateAiDecksDropdown;
 
 function populateAiFactionsDropdown(factionOrder = []) {
-  const aiFactionSelect = document.getElementById("aiFactionSelect");
-  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
-  if (!aiFactionSelect && !modalAiFactionSelect) return;
-
-  const curVal = (modalAiFactionSelect && modalAiFactionSelect.value) || (aiFactionSelect && aiFactionSelect.value) || "隨機";
-
-  const factions = (Array.isArray(factionOrder) && factionOrder.length > 0) ? factionOrder : [
-    "藝術品", "喵喵賊", "妖怪村莊", "獸人", "虛擬世界",
-    "勇者公會", "妖精", "山羊族", "機械軍團", "歡樂島", "特殊旅人",
-    "甜點王國", "發電獸", "碳碳族", "蒸汽世界", "進化野人", "馬戲團", "骷髏人", "植物園"
-  ];
-
-  let optionsHtml = '<option value="隨機">🎲 隨機種族</option>';
-  factions.forEach(fac => {
-    optionsHtml += `<option value="${fac}">${fac}</option>`;
-  });
-
-  [aiFactionSelect, modalAiFactionSelect].forEach(sel => {
-    if (sel) {
-      sel.innerHTML = optionsHtml;
-      if (curVal && (curVal === "隨機" || factions.includes(curVal))) {
-        sel.value = curVal;
-      } else {
-        sel.value = "隨機";
-      }
-    }
-  });
-
+  const race = $("modalAiFactionSelect")?.value || $("aiFactionSelect")?.value;
+  const factions = Array.isArray(factionOrder) && factionOrder.length
+    ? factionOrder : Array.from($("factionSelect")?.options || [], o=>o.value);
+  for (const select of [$("aiFactionSelect"),$("modalAiFactionSelect")].filter(Boolean)) {
+    select.replaceChildren(new Option("隨機種族","隨機"), ...factions.map(r=>new Option(r,r)));
+    select.value = factions.includes(race) ? race : "隨機";
+  }
   populateAiDecksDropdown();
 }
 window.populateAiFactionsDropdown = populateAiFactionsDropdown;
@@ -48111,7 +48047,7 @@ function setupWebSocketEvents() {
     } else if (data.action === "leave_room" || data.type === "opponent_left") {
       logBattle("🚪 對手已主動退出並離開房間！");
       setStatus("對手已離開房間，對決結束。點擊右上角「首頁」可隨時返回！");
-      alert("對手已主動離開房間！對決結束。");
+      void showXLWConfirm("對決結束", "對手已主動離開房間。", "知道了", null);
       if (typeof window.xlwLeaveOnlineRoom === "function") {
         window.xlwLeaveOnlineRoom(false);
       }
@@ -48150,6 +48086,7 @@ function setupWebSocketEvents() {
       sendFullGameStateToOpponent(true);
     } else if (data.action === "multi_deck_selected") {
       window.XLW_opponentMultiDeckSelected = true;
+      window.XLWPrep?.peerReady();
       if (typeof window.checkMultiplayerDecksReady === 'function') {
         window.checkMultiplayerDecksReady();
       }
@@ -48477,7 +48414,7 @@ function setupWebSocketEvents() {
       logBattle(data.message);
       setStatus(data.message);
       if (!data.temporary) {
-        alert(data.message);
+        void showXLWConfirm("連線中斷", data.message, "知道了", null);
       } else {
         setStatus("對手暫時斷線，正在等待其重新連線...");
       }
@@ -58904,84 +58841,19 @@ window.xlwChooseMode = function(mode) {
   const modal = document.getElementById("xlwPreBattleDeckSelectOverlay");
   if (!modal) return;
   
-  // Populate Factions
-  const factionSelect = document.getElementById("factionSelect");
-  const modalFactionSelect = document.getElementById("modalFactionSelect");
-  if (factionSelect && modalFactionSelect) {
-    modalFactionSelect.innerHTML = factionSelect.innerHTML;
-    modalFactionSelect.value = factionSelect.value;
-  }
-  
-  // Populate Decks
-  const deckSelect = document.getElementById("deckSelect");
-  const modalDeckSelect = document.getElementById("modalDeckSelect");
-  if (deckSelect && modalDeckSelect) {
-    modalDeckSelect.innerHTML = deckSelect.innerHTML;
-    modalDeckSelect.value = deckSelect.value;
-  }
-  
-  // Populate Opponent Factions & Decks
+  // Keep the original selects as the game-facing model for manual and saved decks.
+  if (modal.style.display !== "none") return;
   populateAiFactionsDropdown();
-
-  const aiFactionSelect = document.getElementById("aiFactionSelect");
-  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
-  const aiDeckSelect = document.getElementById("aiDeckSelect");
-  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
-
-  if (modalAiFactionSelect && aiFactionSelect) {
-    modalAiFactionSelect.value = aiFactionSelect.value;
-  }
-  if (modalAiDeckSelect && aiDeckSelect) {
-    modalAiDeckSelect.value = aiDeckSelect.value;
-  }
-
-  if (modalAiFactionSelect && modalAiDeckSelect && aiFactionSelect && aiDeckSelect) {
-    modalAiFactionSelect.onchange = () => {
-      aiFactionSelect.value = modalAiFactionSelect.value;
-      populateAiDecksDropdown();
-    };
-    modalAiDeckSelect.onchange = () => {
-      aiDeckSelect.value = modalAiDeckSelect.value;
-    };
-    aiFactionSelect.onchange = () => {
-      modalAiFactionSelect.value = aiFactionSelect.value;
-      populateAiDecksDropdown();
-    };
-    aiDeckSelect.onchange = () => {
-      modalAiDeckSelect.value = aiDeckSelect.value;
-    };
-  }
-  
-  // Set up event listeners for faction selection changes
-  if (modalFactionSelect && modalDeckSelect && factionSelect && deckSelect) {
-    modalFactionSelect.onchange = () => {
-      factionSelect.value = modalFactionSelect.value;
-      // Trigger base select change to update deck dropdown
-      const event = new Event('change');
-      factionSelect.dispatchEvent(event);
-      // Wait a fraction of a millisecond and copy options
-      setTimeout(() => {
-        modalDeckSelect.innerHTML = deckSelect.innerHTML;
-        modalDeckSelect.value = deckSelect.value;
-      }, 10);
-    };
-  }
-  
-  // Toggle enemy selection group (Hidden for online multi-player)
-  const enemyGroup = document.getElementById("prebattleEnemyGroup");
-  if (enemyGroup) {
-    if (mode === 'single') {
-      enemyGroup.style.setProperty("display", "block", "important");
-    } else {
-      enemyGroup.style.setProperty("display", "none", "important");
-    }
-  }
-  
-  // Show the modal
-  modal.style.setProperty("display", "flex", "important");
+  window.XLWPrep.open();
+  modal.style.display = "flex";
 };
 
 window.xlwConfirmPreBattle = function() {
+  const screen = $("xlwPreBattleDeckSelectOverlay");
+  const confirm = $("prebattleConfirmBtn");
+  if (!screen || screen.style.display === "none" || confirm.disabled || !$("prepBrowser").hidden) return;
+  if (!window.XLWPrep.validate()) return;
+  confirm.disabled = true;
   if (typeof window.xlwRequestFullScreen === 'function') {
     window.xlwRequestFullScreen();
   }
@@ -59007,33 +58879,11 @@ window.xlwConfirmPreBattle = function() {
     }, 450);
   }
   
-  // Apply final selections to original selectors
-  const modalFactionSelect = document.getElementById("modalFactionSelect");
-  const factionSelect = document.getElementById("factionSelect");
-  if (modalFactionSelect && factionSelect) {
-    factionSelect.value = modalFactionSelect.value;
-  }
-  
-  const modalDeckSelect = document.getElementById("modalDeckSelect");
-  const deckSelect = document.getElementById("deckSelect");
-  if (modalDeckSelect && deckSelect) {
-    deckSelect.value = modalDeckSelect.value;
-  }
-  
-  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
-  const aiFactionSelect = document.getElementById("aiFactionSelect");
-  if (modalAiFactionSelect && aiFactionSelect) {
-    aiFactionSelect.value = modalAiFactionSelect.value;
-  }
-
-  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
-  const aiDeckSelect = document.getElementById("aiDeckSelect");
-  if (modalAiDeckSelect && aiDeckSelect) {
-    aiDeckSelect.value = modalAiDeckSelect.value;
-  }
-  
+  $("factionSelect").value = $("modalFactionSelect").value;
+  $("deckSelect").value = $("modalDeckSelect").value;
+  $("aiFactionSelect").value = $("modalAiFactionSelect").value;
+  $("aiDeckSelect").value = $("modalAiDeckSelect").value;
   const mode = window.XLW_ACTIVE_MODE;
-  if(['single','multi_deck_select'].includes(mode)){const name=$('deckSelect')?.value||'';if(!window.xlwValidateGodDeck(strictSourceCards(name),name))return;}
   if (mode === 'single') {
     if (typeof newGame === 'function') {
       newGame();
@@ -60419,12 +60269,20 @@ function renderEnemyFloatingHand() {
 }
 
 window.checkMultiplayerDecksReady = function() {
+  if (window.XLW_gameInProgress) return;
   if (window.XLW_myMultiDeckSelected && window.XLW_opponentMultiDeckSelected) {
+    window.Observatory?.waitingForDeck(false);
+    const leave = $("xlwReturnTitleBtn");
+    if (leave) {
+      leave.textContent = "離開房間";
+      leave.title = "離開連線房間並返回首頁";
+    }
     setStatus("雙方皆已確認牌組！開始洗混決定卡，選擇先後攻決定權...");
     const modal = document.getElementById("xlwPreBattleDeckSelectOverlay");
     if (modal) modal.style.setProperty("display", "none", "important");
     newGameMultiplayer();
   } else if (window.XLW_myMultiDeckSelected) {
+    window.Observatory?.waitingForDeck(true);
     setStatus("等待對手選擇牌組中...");
   }
 };
@@ -60470,11 +60328,14 @@ window.xlwOpenPuzzleStageSelect = function() {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "xlw-puzzle-modal-overlay";
+  overlay.className = "sky-screen sky-pop puzzle-window";
+  overlay.dataset.skyDialog = "";
+  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
   overlay.innerHTML = `
-    <div class="xlw-stage-select-box">
-      <div class="puzzle-modal-title" style="color: #c084fc;">🧩 殘局挑戰 — 關卡選擇</div>
-      <div style="font-size: 13px; color: #a855f7; font-weight: bold; margin-bottom: 6px;">一回合逆轉絕殺！考驗你的局勢洞察與極限算計</div>
+    <div class="sky-panel sky-window">
+      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局挑戰 — 關卡選擇</header>
+      <div class="sky-window-body">
+      <div class="stage-intro">一回合逆轉絕殺！考驗你的局勢洞察與極限算計</div>
 
       <div class="stage-select-grid">
         <!-- 第 1 關 -->
@@ -60485,62 +60346,63 @@ window.xlwOpenPuzzleStageSelect = function() {
               <span class="stage-card-badge active">當前推薦</span>
             </div>
             <div class="stage-card-desc">
-              ⚔️ 陣營：<b>野人獸人 VS 藝術品</b><br>
-              📊 局勢：初始比分 <b>14★ : 26★</b>（落後 12★）<br>
-              🎯 目標：破解敵方【大鵰像】光環，一回合反超比分達到 <b>21★ : 20★</b> 達成 Call Game 絕殺！
+              陣營：<b>野人獸人 VS 藝術品</b><br>
+              局勢：初始比分 <b>14★ : 26★</b>（落後 12★）<br>
+              目標：破解敵方【大鵰像】光環，一回合反超比分達到 <b>21★ : 20★</b> 達成 Call Game 絕殺！
             </div>
           </div>
-          <button class="stage-card-btn enter" onclick="window.xlwStartPuzzleStage(1)">進入挑戰 ➔</button>
+          <button class="sky-button primary stage-card-btn enter" onclick="window.xlwStartPuzzleStage(1)">進入挑戰 ${Observatory.icon("chevron")}</button>
         </div>
 
         <!-- 第 2 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title" style="color: #94a3b8;">
+            <div class="stage-card-title">
               <span>第 2 關：【雷霆伏擊】</span>
-              <span class="stage-card-badge locked">🔒 敬請期待</span>
+              <span class="stage-card-badge locked">敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              ⚡ 陣營：發電獸 VS 碳碳族<br>
-              🎯 考驗利用超導電弧蓄能連鎖，瞬間引爆敵方前排。
+              陣營：發電獸 VS 碳碳族<br>
+              考驗利用超導電弧蓄能連鎖，瞬間引爆敵方前排。
             </div>
           </div>
-          <button class="stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
         </div>
 
         <!-- 第 3 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title" style="color: #94a3b8;">
+            <div class="stage-card-title">
               <span>第 3 關：【百鬼夜行】</span>
-              <span class="stage-card-badge locked">🔒 敬請期待</span>
+              <span class="stage-card-badge locked">敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              🏮 陣營：妖怪村莊 VS 勇者公會<br>
-              🎯 考驗墓地還魂推擠連鎖與毛線怪牽制絕技。
+              陣營：妖怪村莊 VS 勇者公會<br>
+              考驗墓地還魂推擠連鎖與毛線怪牽制絕技。
             </div>
           </div>
-          <button class="stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
         </div>
 
         <!-- 第 4 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title" style="color: #94a3b8;">
+            <div class="stage-card-title">
               <span>第 4 關：【怪盜秘術】</span>
-              <span class="stage-card-badge locked">🔒 敬請期待</span>
+              <span class="stage-card-badge locked">敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              🐾 陣營：喵喵賊 VS 虛擬世界<br>
-              🎯 考驗偷襲潛伏與偷天換日星數反轉奇蹟。
+              陣營：喵喵賊 VS 虛擬世界<br>
+              考驗偷襲潛伏與偷天換日星數反轉奇蹟。
             </div>
           </div>
-          <button class="stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
         </div>
       </div>
 
-      <div class="puzzle-modal-btn-row">
-        <button class="puzzle-modal-btn secondary" onclick="document.getElementById('xlwPuzzleModal').remove()">關閉</button>
+      </div>
+      <div class="sky-window-foot">
+        <button class="sky-button secondary" data-sky-close onclick="Observatory.dialog.dismiss(this.closest('.sky-pop'))">關閉</button>
       </div>
     </div>
   `;
