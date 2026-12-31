@@ -30,6 +30,14 @@ FIXTURE = """count=>{
 }"""
 MEASURE = """()=>{
  const all=sel=>Array.from(document.querySelectorAll(sel)).filter(el=>el.getClientRects().length && getComputedStyle(el).visibility!=='hidden');
+ if(document.querySelector('#xlwOpeningHand')){
+   const cards=all('.opening-card');
+   const faulty=cards.filter(e=>{
+     const r=e.getBoundingClientRect();
+     return !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+   return {faults:faulty.map(e=>['hit',e.dataset.index]),hand:cards.length,slots:all('.slot').length,units:0};
+ }
  const pieces=all('.slot,.battle-cell,.zone,#hand>.card,.score-badge-card,#phaseDisplayPanelHard,#stableActionPanel button,#xlwFixedTopRightActionBar,#hudNotices>div');
  const name=el=>el.id||(el.dataset.zone ? el.dataset.zone+el.dataset.index : el.className);
  const faults=[];
@@ -65,13 +73,16 @@ def enter(browser, touch, size, url, errors):
     page.route('**/api/battle-traces**',lambda r:r.fulfill(status=204))
     page.goto(url,wait_until='domcontentloaded')
     page.click('#xlwWelcomeAiBtn')
-    page.select_option('#modalAiFactionSelect','獸人')
+    page.click('#prepEnemyFaction')
+    page.click('[data-faction="獸人"]')
+    page.click('[data-deck-key="獸人_獸人預組"]')
     page.click('#prebattleConfirmBtn')
     page.locator('.xlw-order-card:enabled').first.click()
     decision=page.locator('#xlwOrderActions .xlw-order-choice')
     if decision.count():
         decision.first.click()
-    page.wait_for_selector('#hand .card')
+    page.wait_for_selector('#xlwOpeningHand .opening-card')
+    page.wait_for_selector('#hand .card',state='attached')
     page.wait_for_timeout(700)
     return page
 
