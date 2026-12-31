@@ -32,8 +32,8 @@
   background:linear-gradient(transparent,#ffd88e66,transparent),linear-gradient(90deg,transparent,#ffebae,transparent);
   mask:linear-gradient(transparent,#000,transparent); z-index:-1;
 }
-.battle-cell[data-state="attacking"] .lane-ring {animation:seal-spin 5s linear infinite}
-.battle-cell[data-state="resolving"]::after {animation:light-flow .62s ease-out infinite}
+.battle-cell[data-state="attacking"] .lane-ring {animation:seal-spin calc(5s / var(--battle-speed,1)) linear infinite}
+.battle-cell[data-state="resolving"]::after {animation:light-flow calc(.62s / var(--battle-speed,1)) ease-out infinite}
 @keyframes seal-spin {to {transform:rotate(1turn)}}
 @keyframes light-flow {from{opacity:0;transform:translateY(24%)}45%{opacity:1}to{opacity:0;transform:translateY(-24%)}}
 
@@ -69,7 +69,7 @@
 #xlwAttackRoutes .player {color:var(--ally-color)}
 #xlwAttackRoutes .trail {stroke:#071020cc;stroke-width:7}
 #xlwAttackRoutes .beam {stroke:currentColor;stroke-width:3.5}
-#xlwAttackRoutes .spark {stroke:#fffbe1;stroke-width:6;animation:trail-spark .75s linear infinite}
+#xlwAttackRoutes .spark {stroke:#fffbe1;stroke-width:6;animation:trail-spark calc(.75s / var(--battle-speed,1)) linear infinite}
 #xlwAttackRoutes .tip {fill:currentColor;stroke:#fffbdb;stroke-width:1.8}
 @keyframes trail-spark {to {stroke-dashoffset:-37}}
 

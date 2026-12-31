@@ -75,16 +75,18 @@
 
   function celebrate(card, gain) {
     const value = card.querySelector('.score-gem-val');
-    if (!value.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const motion = global.Observatory?.settings?.();
+    const speed = motion?.speed || 1;
+    if (!value.animate || motion?.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     value.animate([{transform:'scale(.93)'},{transform:'scale(1.13)', color: '#fff0b0'},{transform:'scale(1)'}],
-      {duration:380, easing:'ease-out'});
-    if (!gain || navigator.hardwareConcurrency <= 2) return;
+      {duration:380/speed, easing:'ease-out'});
+    if (!gain || motion?.lowPower || motion?.particles==='off' || navigator.hardwareConcurrency <= 2) return;
     const star = card.querySelector('.hud-flying-star');
     star.animate([
       {opacity:0, transform:'translate(370%,10%) scale(.45)'},
       {opacity:1, transform:'translate(190%,-85%) scale(1.1)', offset:.42},
       {opacity:0, transform:'translate(0,0) scale(.75)'}
-    ], {duration:520, easing:'ease-out'});
+    ], {duration:520/speed, easing:'ease-out'});
   }
 
   function scoreBoard(root, {turn, active, player, enemy, quiet, extras}) {

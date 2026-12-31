@@ -1,8 +1,8 @@
 /* One explicit, dismissible record window; no permanent text over the battlefield. */
 (function(global){
   'use strict';
-  let overlay=null,content=null,summary=null,previousFocus=null,pending=false;
-  function close(){if(!overlay)return;overlay.remove();overlay=null;previousFocus?.focus?.();}
+  let overlay=null,content=null,summary=null,pending=false;
+  function close(){if(!overlay)return;global.Observatory.dialog.dismiss(overlay);overlay=content=summary=null;}
   function render(){
     if(!overlay)return;
     const data=global.xlwReadBattleRecord?.() || {logs:[]};
@@ -30,24 +30,29 @@
   }
   function open(){
     if(overlay){refresh();return;}
-    previousFocus=document.activeElement;
     overlay=document.createElement('div');overlay.id='xlwBattleRecord';
-    const panel=document.createElement('section');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','xlwBattleRecordTitle');
+    overlay.className='sky-screen sky-pop obs-record';overlay.dataset.skyDialog='';
+    const panel=document.createElement('section');panel.className='sky-window sky-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','xlwBattleRecordTitle');
     const header=document.createElement('header'),title=document.createElement('h2'),button=document.createElement('button');
     title.id='xlwBattleRecordTitle';title.textContent='對戰記錄';button.type='button';button.textContent='關閉';button.onclick=close;
     const diagnosticButton=document.createElement('button');diagnosticButton.type='button';diagnosticButton.textContent='匯出診斷';diagnosticButton.onclick=()=>global.XLWDuelDiagnostics?.download();
-    header.append(title,diagnosticButton,button);summary=document.createElement('p');summary.className='battle-record-summary';
+    header.className='sky-window-head';button.className='sky-button';button.dataset.skyClose='';header.append(title,button);
+    summary=document.createElement('p');summary.className='battle-record-summary';
     const download=document.createElement('button');
     download.type='button';download.textContent='匯出本機歷局紀錄（JSON）';
     download.onclick=()=>global.XLWTrace?.exportAll(download);
     content=document.createElement('div');content.className='battle-record-content';content.tabIndex=0;
-    panel.append(header,summary,download,content);overlay.appendChild(panel);
+    const footer=document.createElement('footer');
+    footer.className='sky-window-foot';
+    diagnosticButton.className=download.className='sky-button';
+    footer.append(diagnosticButton,download);
+    content.classList.add('sky-window-body');
+    panel.append(header,summary,content,footer);
+    overlay.appendChild(panel);
     overlay.onclick=event=>{if(event.target===overlay)close();};
-    overlay.onkeydown=event=>{
-      if(event.key==='Escape'){event.stopPropagation();close();}
-      if(event.key==='Tab'){event.preventDefault();const nodes=[diagnosticButton,button,download,content];const i=nodes.indexOf(document.activeElement);nodes[(i+(event.shiftKey?3:1))%4].focus();}
-    };
-    document.body.appendChild(overlay);render();button.focus();
+    document.body.appendChild(overlay);
+    render();
+    global.Observatory.dialog.open(overlay,{close,focus:button});
   }
   function merge(local,incoming){
     const counts=new Map();

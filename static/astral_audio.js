@@ -102,11 +102,19 @@
     }
     return {musicInput:buses.music,play,stop,stopCue(type){for(const e of [...active])if(e.type===type)release(e,false);const family=BANK[type]?.family;if(families.get(family)?.type===type)families.delete(family);last.delete(type);},stopPreview(){for(const e of [...active])if(e.preview)release(e,false);for(const key of [...families.keys()])if(key.startsWith('preview:'))families.delete(key);for(const key of [...last.keys()])if(key.startsWith('preview:'))last.delete(key);},setVolume,setBank,get activeVoices(){return active.size;},get diagnostics(){return {...stats,byType:{...stats.byType},activeVoices:active.size,spriteReady:!!buffer,trim};}};
   }
-  function read(key,fallback){try{return global.localStorage?.getItem(key)??fallback;}catch(_){return fallback;}}
+  // Existing players retain their audio preferences. New settings live in a
+  // single versioned UI record, separate from decks and online sessions.
+  let savedAudio;
+  try {savedAudio=JSON.parse(global.localStorage?.getItem('xlw.observatory.settings.v1') || 'null')?.audio;} catch {}
+  function read(key,fallback){
+    const value=savedAudio?.[key.slice('xlw_sfx_'.length)];
+    if (['string','boolean','number'].includes(typeof value)) return String(value);
+    try{return global.localStorage?.getItem(key)??fallback;}catch(_){return fallback;}
+  }
   const settings={enabled:read('xlw_sfx_enabled','true')!=='false',volume:clamp(read('xlw_sfx_volume',.65)),battle:clamp(read('xlw_sfx_battle',.85),.85),ui:clamp(read('xlw_sfx_ui',.55),.55),music:clamp(read('xlw_sfx_music',.32),.32),musicEnabled:read('xlw_sfx_musicEnabled','true')!=='false',mode:read('xlw_sfx_mode','standard')==='soft'?'soft':'standard'};
   let ctx,engine,resumeAt=0,previousBattle=null,assetPromise=null,assetBuffer=null,assetState='idle',resumePromise=null,pending=null,epoch=0,lastGesture=-Infinity,nextAssetAttempt=0;
   const clockWarnings=new Set(),arrivalKeys=new Map();let arrivalSerial=0;const clockNow=()=>global.performance?.now?.()??Date.now();
-  function save(){try{for(const [name,value]of Object.entries(settings))global.localStorage?.setItem('xlw_sfx_'+name,String(value));}catch(_){}updateButton();}
+  function save(){global.Observatory?.saveSettings?.();updateButton();}
   function updateButton(){const b=global.document?.getElementById('xlwSfxToggleBtn');if(b){b.textContent=!settings.enabled||settings.volume===0?'聲音：關 ▾':ctx?.state==='running'?'聲音：開 ▾':'點此啟用聲音';b.setAttribute('aria-label','音效設定');b.setAttribute('aria-haspopup','dialog');}}
   function prepare(){
     if(assetBuffer){engine?.setBank(assetBuffer);return Promise.resolve(true);}if(assetPromise)return assetPromise;if(clockNow()<nextAssetAttempt)return Promise.resolve(false);
@@ -173,10 +181,14 @@
   function stop(immediate=true){epoch++;pending=null;engine?.stop(immediate);}
   function toggle(){settings.enabled=!settings.enabled;save();if(!settings.enabled)stop(false);else unlock();engine?.setVolume();global.XLWMusic?.sync();if(settings.enabled)play('select');}
   function openSettings(){
-    unlock();const existing=document.getElementById('xlwAudioSettings');if(existing){engine?.stopPreview();existing.remove();return;}
-    const panel=document.createElement('div');panel.id='xlwAudioSettings';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','xlwAudioTitle');
-    panel.innerHTML=`<div class="xlw-audio-card"><div class="xlw-audio-heading"><strong id="xlwAudioTitle">星靈音效</strong><button type="button" data-close aria-label="關閉音效設定">✕</button></div><button type="button" data-enable-all>啟用聲音與背景樂</button><label class="xlw-audio-enable"><span>啟用聲音</span><input type="checkbox" data-enabled></label><label>總音量 <output data-output="volume"></output><input aria-label="總音量" type="range" min="0" max="100" data-volume="volume"></label><label>戰鬥與卡牌 <output data-output="battle"></output><input aria-label="戰鬥與卡牌音量" type="range" min="0" max="100" data-volume="battle"></label><label class="xlw-audio-enable"><span>對戰背景樂</span><input type="checkbox" data-music-enabled></label><label>背景樂音量 <output data-output="music"></output><input aria-label="背景樂音量" type="range" min="0" max="100" data-volume="music"></label><label>操作提示 <output data-output="ui"></output><input aria-label="操作提示音量" type="range" min="0" max="100" data-volume="ui"></label><label class="xlw-audio-mode">聽感模式<select aria-label="聽感模式" data-mode><option value="standard">標準・清晰衝擊</option><option value="soft">柔和・降低刺激</option></select></label><div class="xlw-audio-preview"><select aria-label="試聽音效" data-sound><option value="summon">召喚</option><option value="attack">戰鬥</option><option value="spell">魔法</option><option value="counter">反制</option><option value="shield">防禦</option><option value="yuki">雪女</option><option value="emperor">始皇帝</option><option value="candy">糖果女孩</option><option value="annie">小哀妮</option><option value="victory">勝利</option></select><button type="button" data-preview>試聽</button></div><div class="xlw-audio-footer"><span>設定會自動保存</span><button type="button" data-reset>恢復預設</button></div></div>`;
-    const close=()=>{engine?.stopPreview();panel.remove();document.getElementById('xlwSfxToggleBtn')?.focus();};panel.querySelector('[data-close]').onclick=close;panel.onclick=e=>{if(e.target===panel)close();};
+    unlock();
+    const existing=document.getElementById('xlwAudioSettings');
+    if(existing){existing.querySelector('[data-close]').click();return;}
+    if(!global.Observatory?.buildSettings)return;
+    const panel=document.createElement('div');
+    panel.id='xlwAudioSettings';
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','xlwAudioTitle');
+    global.Observatory.buildSettings(panel,()=>{engine?.stopPreview();global.Observatory.dialog.dismiss(panel);});
     const fill=()=>{panel.querySelector('[data-enabled]').checked=settings.enabled;panel.querySelector('[data-music-enabled]').checked=settings.musicEnabled;panel.querySelector('[data-mode]').value=settings.mode;for(const input of panel.querySelectorAll('[data-volume]')){input.value=Math.round(settings[input.dataset.volume]*100);panel.querySelector(`[data-output="${input.dataset.volume}"]`).textContent=input.value+'%';}};
     panel.querySelector('[data-enable-all]').onclick=()=>{try{if(global.navigator?.audioSession)global.navigator.audioSession.type='playback';}catch(_){}Object.assign(settings,{enabled:true,musicEnabled:true,volume:settings.volume||.65,music:settings.music||.32,battle:settings.battle||.85,ui:settings.ui||.55});save();unlock();engine?.setVolume();global.XLWMusic?.sync();fill();play('confirm');};
     const enabled=panel.querySelector('[data-enabled]');enabled.onchange=()=>{if(enabled.checked!==settings.enabled)toggle();};
@@ -185,8 +197,9 @@
     panel.querySelector('[data-mode]').onchange=event=>{settings.mode=event.target.value==='soft'?'soft':'standard';save();engine?.setVolume();play('select');};
     panel.querySelector('[data-preview]').onclick=()=>{unlock();engine?.stopPreview();play(panel.querySelector('[data-sound]').value,{preview:true});};
     panel.querySelector('[data-reset]').onclick=()=>{Object.assign(settings,{enabled:true,volume:.65,battle:.85,ui:.55,music:.32,musicEnabled:true,mode:'standard'});save();engine?.setVolume();unlock();fill();global.XLWMusic?.sync();play('select');};
-    panel.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const nodes=[...panel.querySelectorAll('button,input,select')],first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};
-    fill();document.body.appendChild(panel);panel.querySelector('[data-close]').focus();
+    fill();
+    document.body.appendChild(panel);
+    global.Observatory.dialog.open(panel,{focus:panel.querySelector('[data-close]')});
   }
   global.XLWAudio={get audioContext(){return ctx;},get musicInput(){return engine?.musicInput;},createEngine,bank:BANK,sprite:SPRITE,settings,observeBattle,observeEvents,arrival,activation,observeClock,status,prepare,stopCue(type){if(pending?.type===type)pending=null;engine?.stopCue(type);},resetBattle(){global.XLWMusic?.reset();previousBattle=null;clockWarnings.clear();arrivalKeys.clear();stop();},stop,get diagnostics(){return {state:ctx?.state||'locked',asset:assetState,pending:pending?1:0,...(engine?.diagnostics||{activeVoices:0})};}};
   global.xlwPlaySFX=play;global.xlwToggleSFX=toggle;global.xlwOpenAudioSettings=openSettings;

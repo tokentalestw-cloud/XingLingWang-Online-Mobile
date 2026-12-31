@@ -28481,7 +28481,7 @@ window.xlwResolveSavageAttack = async function(unit, zone, idx, options = {}) {
     const frontAlly = zone === side+'back' ? field[side+'front'][idx] : null;
     const firstOppZone = field[other+'front'][idx] ? other+'front' : (field[other+'back'][idx] ? other+'back' : null);
     if (frontAlly && window.xlwIsUnitBarbarian(frontAlly) && firstOppZone && field[firstOppZone][idx]) {
-      const doHomeRun = await confirm("【第四棒野人】全壘打強擊", `是否破壞前方的我方野人【${frontAlly.card.name}】，並直接擊碎對面敵方【${field[firstOppZone][idx].card.name}】？`);
+      const doHomeRun = await showXLWConfirm("【第四棒野人】全壘打強擊", `是否破壞前方的我方野人【${frontAlly.card.name}】，並直接擊碎對面敵方【${field[firstOppZone][idx].card.name}】？`);
       if (doHomeRun) {
         await destroyUnit(side+'front', idx, own?"player":"enemy", false);
         if (field[firstOppZone][idx]) {
@@ -29235,7 +29235,7 @@ async function xlwCheckVirtualDefenseRedirectEffects() {
     }
 
     if (ourUnits.length === 0) {
-      alert("我方場上沒有其他合適的防守單位可供重定向！");
+      await showXLWConfirm("無法重定向", "我方場上沒有其他合適的防守單位可供重定向。", "知道了", null);
       continue;
     }
 
@@ -51018,91 +51018,65 @@ async function playTributeSummonAnimation(zone, idx, isRealTribute = false) {
 
 // 啟動對戰引擎
 // ===== 23. 喵喵賊 偷襲效果與連動確認彈窗引擎 =====
+// The message text can contain game-authored bold names and line breaks.
+// Card names, user deck names and server messages must never become live HTML.
+function xlwDialogFrame(kind, title, message) {
+  const overlay = document.createElement("div");
+  overlay.className = "sky-screen sky-pop";
+  overlay.classList.add(kind);
+  overlay.dataset.skyDialog = "";
+  overlay.setAttribute("aria-label", title);
+  const box = document.createElement("section");
+  box.className = "sky-panel sky-window";
+  const header = document.createElement("header");
+  header.className = "sky-window-head";
+  header.textContent = title;
+  box.append(header);
+  if (message) {
+    const body = document.createElement("div");
+    body.className = "sky-message";
+    body.tabIndex = 0;
+    for (const segment of String(message).split(/(<b>[^<]*<\/b>|<br\s*\/?>)/gi)) {
+      if (/^<b>/i.test(segment)) {
+        const name = document.createElement("b");
+        name.textContent = segment.slice(3,-4);
+        body.append(name);
+      } else body.append(/^<br/i.test(segment) ? "\n" : segment);
+    }
+    box.append(body);
+  }
+  overlay.append(box);
+  return {overlay,box};
+}
+
 function showXLWConfirm(title, message, confirmText = "要", cancelText = "不要") {
   if(window.XLW_turnClock?.autoResolving)return Promise.resolve(false);
-  return new Promise((resolve) => {
-    // 創建奢華遮罩層
-    const overlay = document.createElement("div");
-    overlay.className = "xlw-premium-confirm-overlay";
-    overlay.style.cssText = `
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.85);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 2000050;
-      backdrop-filter: blur(8px);
-    `;
-
-    // 創建玻璃擬態對話盒
-    const box = document.createElement("div");
-    box.style.cssText = `
-      background: linear-gradient(135deg, #1d1816 0%, #110e0d 100%);
-      border: 2px solid var(--gold-accent);
-      border-radius: 16px;
-      width: 420px;
-      max-width: calc(90 * var(--xvw, 1vw));
-      padding: 24px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.95), 0 0 20px rgba(205, 170, 82, 0.4);
-      text-align: center;
-      transform: scale(0.85);
-      animation: xlwPopupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-    `;
-
-    box.innerHTML = `
-      <div style="font-size: 20px; font-weight: 900; color: #ffd76a; text-shadow: 0 0 10px rgba(255, 215, 106, 0.6); margin-bottom: 12px;">${title}</div>
-      <div style="font-size: 14px; color: #c4b9a6; line-height: 1.6; margin-bottom: 24px;">${message}</div>
-      <div style="display: flex; gap: 16px; justify-content: center;">
-        <button id="xlwConfirmYes" style="padding: 10px 24px; font-size: 13px; min-width: 120px; border-radius: 8px; font-weight: bold; cursor: pointer; background: linear-gradient(135deg, #cdaa52 0%, #a0823d 100%); color: #120e07; border: 1px solid #ffe6aa; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: all 0.2s ease;">${confirmText}</button>
-        <button id="xlwConfirmNo" style="padding: 10px 24px; font-size: 13px; min-width: 120px; border-radius: 8px; font-weight: bold; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.05); color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: all 0.2s ease;">${cancelText}</button>
-      </div>
-    `;
-
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-
-    const yesBtn = overlay.querySelector("#xlwConfirmYes");
-    const noBtn = overlay.querySelector("#xlwConfirmNo");
-    if (cancelText === null) noBtn.remove();
-
-    yesBtn.onmouseenter = () => {
-      yesBtn.style.background = "#ffd76a";
-      yesBtn.style.boxShadow = "0 0 8px rgba(255, 215, 106, 0.6)";
-    };
-    yesBtn.onmouseleave = () => {
-      yesBtn.style.background = "linear-gradient(135deg, #cdaa52 0%, #a0823d 100%)";
-      yesBtn.style.boxShadow = "0 2px 5px rgba(0, 0, 0, 0.4)";
-    };
-
-    noBtn.onmouseenter = () => {
-      noBtn.style.background = "rgba(255, 255, 255, 0.15)";
-    };
-    noBtn.onmouseleave = () => {
-      noBtn.style.background = "rgba(255, 255, 255, 0.05)";
-    };
-
-    // 事件監聽
+  return new Promise(resolve => {
+    const {overlay,box} = xlwDialogFrame("xlw-premium-confirm-overlay",title,message);
+    const actions = document.createElement("footer");
+    actions.className = "sky-window-foot";
     let settled = false;
-    overlay._xlwTimeout=()=>overlay._xlwCancel();
-    overlay._xlwCancel = () => {
+    const finish = result => {
       if (settled) return;
       settled = true;
-      try { overlay.remove(); } catch (e) {}
-      resolve(false);
+      window.Observatory.dialog.dismiss(overlay);
+      resolve(result);
     };
-    yesBtn.onclick = () => {
-      if (settled) return;
-      settled = true;
-      overlay.remove();
-      resolve(true);
+    overlay._xlwCancel = overlay._xlwTimeout = () => finish(false);
+    const addAction = (label, yes) => {
+      const button = document.createElement("button");
+      button.id = yes ? "xlwConfirmYes" : "xlwConfirmNo";
+      button.className = yes ? "sky-button primary" : "sky-button";
+      button.textContent = label;
+      button.onclick = () => finish(yes);
+      if (!yes) button.dataset.skyClose = "";
+      actions.append(button);
     };
-    noBtn.onclick = () => {
-      if (settled) return;
-      settled = true;
-      overlay.remove();
-      resolve(false);
-    };
+    if (cancelText !== null) addAction(cancelText, false);
+    addAction(confirmText, true);
+    box.append(actions);
+    document.body.append(overlay);
+    window.Observatory.dialog.open(overlay, {focus:actions.firstElementChild});
   });
 }
 
@@ -51420,85 +51394,37 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
     if (config.boardOnly) { resolve(null); return; }
 
-    // 2. FALLBACK: Standard Modal Overlay
-    const overlay = document.createElement("div");
-    overlay.className = "xlw-premium-choice-overlay";
-    const preventOverlayClose = Boolean(config && config.preventOverlayClose);
-    const preventExternalCancel = Boolean(config && config.preventExternalCancel);
-    if (preventExternalCancel) {
-      overlay.dataset.preventExternalCancel = "true";
-    }
-    overlay.style.cssText = `
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.85);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 2000050;
-      backdrop-filter: blur(8px);
-      padding: 12px;
-      box-sizing: border-box;
-      pointer-events: auto;
-    `;
-
-    const box = document.createElement("div");
-    box.style.cssText = `
-      background: linear-gradient(135deg, #1d1816 0%, #110e0d 100%);
-      border: 2px solid var(--gold-accent);
-      border-radius: 16px;
-      width: 480px;
-      max-width: calc(92 * var(--xvw, 1vw));
-      max-height: 90vh;
-      max-height: 90dvh;
-      overflow-y: auto;
-      padding: 20px 24px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.95), 0 0 20px rgba(205, 170, 82, 0.4);
-      text-align: center;
-      box-sizing: border-box;
-      transform: scale(0.85);
-      animation: xlwPopupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-    `;
-
+    // Card and effect dialogs share their material and dismissal semantics.
+    const {overlay,box} = xlwDialogFrame("xlw-premium-choice-overlay",title,message);
+    const preventExternalCancel = Boolean(config.preventExternalCancel);
+    const preventOverlayClose = Boolean(config.required || config.preventOverlayClose || preventExternalCancel);
+    if (preventExternalCancel) overlay.dataset.preventExternalCancel = "true";
     const images = options.map(xlwChoiceCardImage);
     const isCardSearch = config.multiSelect || config.confirmCard ||
       (/墓地|牌組|牌庫|額外區|檢索/.test(title + message) && (images.some(Boolean)||options.some(option=>option.card)));
     if(isCardSearch){box.classList.add("xlw-card-search-box");overlay.classList.add("xlw-card-search-overlay");}
     if(effectOrder)box.classList.add("xlw-effect-order-picker");
     if(config.emperorPicker)box.classList.add("xlw-emperor-picker");
-    let buttonsHTML = "";
-    options.forEach((opt, idx) => {
-      const isEnd = opt.value === "end_effects";
-      const btnStyle = isEnd
-        ? "background: rgba(255, 255, 255, 0.05); color: #c4b9a6; border: 1px solid rgba(255, 255, 255, 0.15);"
-        : "background: rgba(205, 170, 82, 0.15); color: #ffd76a; border: 1.5px solid var(--gold-accent);";
-      buttonsHTML += `
-        <button class="xlw-choice-btn${isCardSearch ? " xlw-card-search-option" : ""}" data-opt-idx="${idx}" data-value="${opt.value}" style="width: 100%; padding: 12px; font-size: 14px; margin-bottom: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s ease; ${btnStyle}">
-          ${config.iconChoices || images[idx] ? "" : opt.text}
-        </button>
-      `;
+    const list = document.createElement("div");
+    list.className = isCardSearch ? "xlw-card-search-grid" : "sky-choice-list";
+    options.forEach((option, idx) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.optIdx = String(idx);
+      button.dataset.value = String(option.value);
+      button.className = "xlw-choice-btn " + (isCardSearch ? "xlw-card-search-option" : "sky-button");
+      if (option.value === "end_effects") button.classList.add("end-choice");
+      if (!config.iconChoices && !images[idx]) button.textContent = option.text;
+      list.appendChild(button);
     });
-
-    box.innerHTML = `
-      <div style="font-size: 20px; font-weight: 900; color: #ffd76a; text-shadow: 0 0 10px rgba(255, 215, 106, 0.6); margin-bottom: 12px;">${title}</div>
-      ${message ? `<div style="font-size: 14px; color: #c4b9a6; line-height: 1.6; margin-bottom: 20px;">${message}</div>` : ""}
-      <div style="display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; padding-right: 4px;">
-        ${buttonsHTML}
-      </div>
-    `;
-
-    if(isCardSearch){
-      const list=box.querySelector('.xlw-choice-btn')?.parentElement;
-      if(list)list.classList.add('xlw-card-search-grid');
-    }
-    overlay.appendChild(box);
+    box.appendChild(list);
     document.body.appendChild(overlay);
 
     let settled = false;
     const cleanup = (val) => {
       if (settled) return;
       settled = true;
-      try { overlay.remove(); } catch (e) {}
+      window.Observatory.dialog.dismiss(overlay);
       resolve(val);
     };
     overlay._xlwTimeout=()=>cleanup(config.multiSelect?[]:xlwTimeoutChoice(options));
@@ -51520,7 +51446,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     if (isCardSearch) {
       const controls = document.createElement("div");
       controls.className = "xlw-card-search-controls";
-      controls.innerHTML = '<button type="button" data-cancel>取消</button><button type="button" data-preview disabled>放大檢視</button><button type="button" data-confirm disabled>確認選牌</button>';
+      controls.innerHTML = '<button type="button" class="sky-button" data-cancel>取消</button><button type="button" class="sky-button" data-preview disabled>放大檢視</button><button type="button" class="sky-button primary" data-confirm disabled>確認選牌</button>';
       if(config.multiSelect){selectionStatus=document.createElement('div');selectionStatus.className='xlw-card-search-total';selectionStatus.setAttribute('role','status');selectionStatus.textContent='已選 0 張・星數 0／'+config.targetTotal+'★';box.appendChild(selectionStatus);}
       box.appendChild(controls);
       confirmCardButton = controls.querySelector("[data-confirm]");
@@ -51555,7 +51481,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
     if(/Call Game/.test(title)){
       overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
-      overlay.style.zIndex='2147483000';
+      overlay.dataset.nativeEscape='true';
       overlay.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cleanup('0');}};
       box.querySelector('.xlw-choice-btn[data-value="0"]')?.focus();
     }
@@ -51568,7 +51494,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         btn.setAttribute("aria-label", option.text);
         btn.title = option.text;
         const icon = document.createElement("span");
-        icon.textContent = option.icon;
+        icon.textContent = option.icon || "";
         icon.setAttribute("aria-hidden", "true");
         icon.style.fontSize = "23px";
         if (option.icon) btn.appendChild(icon);
@@ -51577,9 +51503,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
           preview.src = image;
           preview.alt = "";
           if(isCardSearch){preview.loading='lazy';preview.decoding='async';}
-          preview.style.cssText = isCardSearch
-            ? "height:clamp(82px, 28vh, 144px);width:auto;vertical-align:middle"
-            : "height:64px;width:auto;vertical-align:middle;margin-left:8px";
+          preview.onerror = () => { preview.onerror=null; preview.src="/static/card_back.jpeg"; };
           btn.appendChild(preview);
         }
       }
@@ -51623,19 +51547,9 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         btn.onpointercancel=()=>{dragged=true;};
       }
       btn.onclick = (e) => {e.stopPropagation();if(isCardSearch&&dragged){e.preventDefault();return;}handleChoose();};
-      if (!isCardSearch) btn.ontouchend = (e) => {
-        e.preventDefault();e.stopPropagation();
-        handleChoose();
-      };
-      btn.onmouseenter = () => {
-        btn.style.filter = "brightness(1.2)";
-        btn.style.transform = "translateY(-1px)";
-      };
-      btn.onmouseleave = () => {
-        btn.style.filter = "none";
-        btn.style.transform = "none";
-      };
     });
+    const escape = preventOverlayClose ? null : () => cleanup(null);
+    window.Observatory.dialog.open(overlay, {close:escape,focus:list.querySelector('button')});
   });
 }
 
@@ -51883,11 +51797,13 @@ function renderGraveyard(zoneId, graveList, label) {
 function xlwPileDialog(title, count) {
   const overlay = document.createElement("div");
   overlay.className = "xlw-graveyard-detail-overlay";
+  overlay.dataset.skyDialog = "";
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-label", title);
   const box = document.createElement("section");
+  box.className = "sky-window";
   const header = document.createElement("header");
-  header.innerHTML = '<span></span><button type="button" id="closeGraveModal" aria-label="關閉">×</button>';
+  header.innerHTML = '<span></span><button type="button" data-sky-close id="closeGraveModal" aria-label="關閉">×</button>';
   header.firstElementChild.textContent = title + " · " + count + " 張";
   box.appendChild(header);
   const listContainer = document.createElement("div");
@@ -51896,7 +51812,7 @@ function xlwPileDialog(title, count) {
   overlay.appendChild(box);
   const close = () => {
     window.xlwCloseLeftPanel();
-    overlay.remove();
+    window.Observatory.dialog.dismiss(overlay);
   };
   header.lastElementChild.onclick = close;
   overlay.onclick = e => { if (e.target === overlay) close(); };
@@ -52305,7 +52221,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
       
       <div style="display: flex; flex-direction: row; gap: 8px; justify-content: center;">
         <button onclick="document.getElementById('xlwResultPanel').classList.remove('show'); const hp = document.querySelector('.hand-panel'); if(hp){hp.style.removeProperty('z-index'); hp.style.pointerEvents='';} const h = document.getElementById('hand'); if(h){h.style.removeProperty('z-index'); h.style.pointerEvents='';} document.querySelectorAll('#reopenResultBtn').forEach(b=>b.remove()); const ob = document.createElement('button'); ob.innerHTML='顯示結局面版'; ob.onclick=()=>{ob.remove(); document.getElementById('xlwResultPanel').classList.add('show'); if(hp){hp.style.setProperty('z-index','1','important'); hp.style.pointerEvents='none';} if(h){h.style.setProperty('z-index','1','important'); h.style.pointerEvents='none';}}; ob.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;padding:8px 12px;background:#1a1a1a;color:#ffd76a;border:1px solid #ffd76a;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,0.8);font-size:13px;cursor:pointer;'; ob.id='reopenResultBtn'; document.body.appendChild(ob); this.parentElement.parentElement.parentElement.querySelector('#reopenResultBtn')?.remove();" style="flex: 1; background: rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; white-space: nowrap;">檢視結局狀態</button>
-        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">🏠 返回首頁</button>
+        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">返回首頁</button>
       </div>
     </div>
   `;
@@ -52607,7 +52523,7 @@ function executeGameOverCalculations(isCallGame = false) {
       
       <div style="display: flex; flex-direction: row; gap: 8px; justify-content: center;">
         <button onclick="document.getElementById('xlwResultPanel').classList.remove('show'); const hp = document.querySelector('.hand-panel'); if(hp){hp.style.removeProperty('z-index'); hp.style.pointerEvents='';} const h = document.getElementById('hand'); if(h){h.style.removeProperty('z-index'); h.style.pointerEvents='';} document.querySelectorAll('#reopenResultBtn').forEach(b=>b.remove()); const ob = document.createElement('button'); ob.innerHTML='顯示結局面版'; ob.onclick=()=>{ob.remove(); document.getElementById('xlwResultPanel').classList.add('show'); if(hp){hp.style.setProperty('z-index','1','important'); hp.style.pointerEvents='none';} if(h){h.style.setProperty('z-index','1','important'); h.style.pointerEvents='none';}}; ob.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;padding:8px 12px;background:#1a1a1a;color:#ffd76a;border:1px solid #ffd76a;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,0.8);font-size:13px;cursor:pointer;'; ob.id='reopenResultBtn'; document.body.appendChild(ob); this.parentElement.parentElement.parentElement.querySelector('#reopenResultBtn')?.remove();" style="flex: 1; background: rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; white-space: nowrap;">檢視結局狀態</button>
-        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">🏠 返回首頁</button>
+        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">返回首頁</button>
       </div>
     </div>
   `;
@@ -55089,8 +55005,14 @@ window.xlwClearOnlineSession = function() {
 
 window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   if (promptConfirm && (isMultiplayer || room_id)) {
-    const ok = window.confirm("確定要離開當前連線房間並返回首頁嗎？\n（離開後將結束本局連線並清除房間紀錄）");
-    if (!ok) return false;
+    if (window.XLW_leavePromptOpen) return false;
+    const activeRoom = room_id;
+    window.XLW_leavePromptOpen = true;
+    void showXLWConfirm("離開房間", "離開後將結束本局連線並清除房間紀錄。確定要返回首頁嗎？", "離開房間", "繼續對戰")
+      .then(leave => {
+        if (leave && activeRoom === room_id) window.xlwLeaveOnlineRoom(false);
+      }).finally(() => { window.XLW_leavePromptOpen = false; });
+    return false;
   }
   
   console.log("Leaving online room cleanly...", room_id, player_id);
@@ -55141,6 +55063,7 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   player_id = null;
   player_role = null;
   window.XLW_gameInProgress = false;
+  window.XLWTurnOrder?.hide();
   xlwResetEndGameState();
   opponent_joined = false;
   opponent_mulligan_done = false;
@@ -55162,6 +55085,8 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   if (typeof hideMultiplayerLobby === 'function') hideMultiplayerLobby();
 
   // 6. 恢復首頁歡迎畫面與按鈕文字
+  window.Observatory?.waitingForDeck(false);
+  window.XLWPrep?.hide();
   const returnBtn = document.getElementById("xlwReturnTitleBtn");
   if (returnBtn) {
     returnBtn.innerHTML = "首頁";
@@ -55187,12 +55112,12 @@ window.xlwResumeSavedOnlineRoom = function() {
   try {
     const rawSession = sessionStorage.getItem("XLW_ONLINE_SESSION") || localStorage.getItem("XLW_ONLINE_SESSION");
     if (!rawSession) {
-      alert("沒有找到可回歸的連線房間紀錄。");
+      void showXLWConfirm("無法返回房間","沒有找到可回歸的連線房間紀錄。","知道了",null);
       return;
     }
     const sess = JSON.parse(rawSession);
     if (!sess || !sess.room_id || !sess.player_id || !sess.role) {
-      alert("連線房間紀錄無效。");
+      void showXLWConfirm("無法返回房間","連線房間紀錄無效。","知道了",null);
       return;
     }
     room_id = sess.room_id;
@@ -55217,7 +55142,7 @@ window.xlwResumeSavedOnlineRoom = function() {
     setStatus(`已連回房間 ${room_id}！正在同步對戰狀態...`);
   } catch (e) {
     console.error("xlwResumeSavedOnlineRoom failed:", e);
-    alert("回歸房間失敗: " + e.message);
+    void showXLWConfirm("無法返回房間",e.message,"知道了",null);
   }
 };
 
@@ -60720,22 +60645,26 @@ window.xlwShowPuzzleIntroModal = function() {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "xlw-puzzle-modal-overlay";
+  overlay.className = "sky-screen sky-pop puzzle-window";
+  overlay.dataset.skyDialog = "";
+  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
   overlay.innerHTML = `
-    <div class="xlw-puzzle-modal-box">
-      <div class="puzzle-modal-title" style="color: #c084fc;">🧩 殘局第 1 關：【破陣之刃】</div>
-      <div style="font-size: 13px; color: #a855f7; font-weight: bold; margin-bottom: 12px;">野人獸人 VS 藝術品</div>
+    <div class="sky-panel sky-window">
+      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局第 1 關：【破陣之刃】</header>
+      <div class="sky-window-body">
+      <div class="stage-intro">野人獸人 VS 藝術品</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #ffd76a; font-weight: bold; margin-bottom: 8px;">⚔️ 當前戰況分析：</div>
+        <div style="color: #ffd76a; font-weight: bold; margin-bottom: 8px;">當前戰況分析：</div>
         • <b>比分懸殊</b>：敵方目前以 <span style="color:#f87171; font-weight:bold;">26★</span> 遙遙領先我方的 <span style="color:#4ade80; font-weight:bold;">14★</span>（落後整整 12★）！<br>
         • <b>銅牆鐵壁</b>：敵方戰線 4 的【大鵰像】為戰線 3 的【呐喊的人】提供了 +2 攻擊力光環（高達 6 ATK），正面強攻將無功而返！<br>
         • <b>破局生機</b>：敵方戰線 2 的【兩位陌生人】已呈疲勞橫置狀態；我方手牌中握有可強制拉移敵陣的【獸人跳戰者】與【阿庫瑪的戰錘】！<br><br>
-        <span style="color: #38bdf8; font-weight: bold;">🎯 勝利條件：</span> 在本回合內進行特定的一系列精確操作，發起進攻，剛好以 <b>21★ 對 20★</b> 反超 1 分並達到 Call Game（≥ 20 分）判定直接獲勝！
+        <span style="color: #38bdf8; font-weight: bold;">勝利條件：</span> 在本回合內進行特定的一系列精確操作，發起進攻，剛好以 <b>21★ 對 20★</b> 反超 1 分並達到 Call Game（≥ 20 分）判定直接獲勝！
       </div>
 
-      <div class="puzzle-modal-btn-row">
-        <button class="puzzle-modal-btn primary" onclick="document.getElementById('xlwPuzzleModal').remove();">開始挑戰 ➔</button>
+      </div>
+      <div class="sky-window-foot">
+        <button class="sky-button primary" onclick="Observatory.dialog.dismiss(this.closest('.sky-pop'))">開始挑戰</button>
       </div>
     </div>
   `;
@@ -60879,10 +60808,13 @@ window.xlwShowPuzzleSuccessModal = function(playerStars, enemyStars) {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "xlw-puzzle-modal-overlay";
+  overlay.className = "sky-screen sky-pop puzzle-window";
+  overlay.dataset.skyDialog = "";
+  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
   overlay.innerHTML = `
-    <div class="xlw-puzzle-modal-box" style="border-color: #ffd76a;">
-      <div class="puzzle-modal-title victory">🏆 殘局破解成功！</div>
+    <div class="sky-panel sky-window">
+      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局破解成功！</header>
+      <div class="sky-window-body">
 
       <div class="puzzle-score-board victory">
         <div class="puzzle-score-col player">
@@ -60895,20 +60827,21 @@ window.xlwShowPuzzleSuccessModal = function(playerStars, enemyStars) {
           <div class="score-num">${enemyStars}★</div>
         </div>
       </div>
-      <div class="puzzle-score-diff victory">✨ 剛好逆轉反超 +${diff} 分！達成 20★ Call Game 獲勝！</div>
+      <div class="puzzle-score-diff victory">剛好逆轉反超 +${diff} 分！達成 20★ Call Game 獲勝！</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #4ade80; font-weight: bold; margin-bottom: 8px;">🎉 破局拆招大揭密：</div>
+        <div style="color: #4ade80; font-weight: bold; margin-bottom: 8px;">破局拆招大揭密：</div>
         1. <b>空位破陣</b>：召喚【獸人跳戰者】至戰線 5 前排，發動立即效果將敵方【大鵰像】強制拉至戰線 5！大鵰像遠離戰線 3 的【呐喊的人】，其攻擊力瞬間由 6 點回跌為 <b>4 點</b>，且不會影響戰線 2 的【兩位陌生人】！<br>
         2. <b>戰錘突破</b>：對戰線 3 的【突擊獸人】裝備【阿庫瑪的戰錘】，使其進攻攻擊力提升至 5 點，正面擊潰 4 攻擊力的【呐喊的人】，斬獲自帶獎勵(+2★)、戰錘(+1★)與相鄰盾牌獸人(+1★)共計 <b>+4★ 巨額獎勵</b>！<br>
         3. <b>背刺絕殺</b>：戰線 2 的【背刺獸人】突襲橫置的【兩位陌生人】(5 ATK > 4 ATK)，將其送入墓地並斬獲 <b>+2★ 獎勵</b>！<br><br>
         經過精妙算計，我方從 14★ 極限飆升至 21★（滿足 Call Game ≥ 20★ 條件！），敵方被削弱至 20★，以無懈可擊的 <b>21★ 比 20★</b> 剛好反超 1 分，完成驚天逆轉！
       </div>
 
-      <div class="puzzle-modal-btn-row">
-        <button class="puzzle-modal-btn secondary" onclick="window.xlwResetPuzzle()">🔄 再玩一次</button>
-        <button class="puzzle-modal-btn secondary" onclick="window.xlwOpenPuzzleStageSelect()">📋 關卡選擇</button>
-        <button class="puzzle-modal-btn primary" onclick="window.xlwReturnToTitle()">🏠 返回首頁</button>
+      </div>
+      <div class="sky-window-foot">
+        <button class="sky-button secondary" onclick="window.xlwResetPuzzle()">再玩一次</button>
+        <button class="sky-button secondary" onclick="window.xlwOpenPuzzleStageSelect()">關卡選擇</button>
+        <button class="sky-button primary" onclick="window.xlwReturnToTitle()">返回首頁</button>
       </div>
     </div>
   `;
@@ -60926,10 +60859,13 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "xlw-puzzle-modal-overlay";
+  overlay.className = "sky-screen sky-pop puzzle-window";
+  overlay.dataset.skyDialog = "";
+  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
   overlay.innerHTML = `
-    <div class="xlw-puzzle-modal-box" style="border-color: #f87171;">
-      <div class="puzzle-modal-title defeat">❌ 殘局挑戰失敗！</div>
+    <div class="sky-panel sky-window">
+      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局挑戰失敗！</header>
+      <div class="sky-window-body">
 
       <div class="puzzle-score-board defeat">
         <div class="puzzle-score-col player">
@@ -60942,10 +60878,10 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
           <div class="score-num">${enemyStars}★</div>
         </div>
       </div>
-      <div class="puzzle-score-diff defeat">💣 距離反超還差 ${neededDiff} 分，再接再厲！</div>
+      <div class="puzzle-score-diff defeat">距離反超還差 ${neededDiff} 分，再接再厲！</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #f87171; font-weight: bold; margin-bottom: 8px;">💡 戰術提示錦囊：</div>
+        <div style="color: #f87171; font-weight: bold; margin-bottom: 8px;">戰術提示錦囊：</div>
         • 敵方【大鵰像】在戰線 4 時，會賦予戰線 3 的【呐喊的人】+2 攻擊力（達 6 ATK），正面硬碰我方必敗！<br>
         • 將【獸人跳戰者】召喚至戰線 5 前排，可將【大鵰像】拉至戰線 5，遠離【呐喊的人】與【兩位陌生人】！<br>
         • 【阿庫瑪的戰錘】能為【突擊獸人】提供 +1 攻擊力，並在戰鬥勝利時額外獎勵 +1★！<br>
@@ -60953,10 +60889,11 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
         • 記得完成佈置後宣告「進攻」並「結束回合」進行對決！
       </div>
 
-      <div class="puzzle-modal-btn-row">
-        <button class="puzzle-modal-btn primary" onclick="window.xlwResetPuzzle()">🔄 重新嘗試</button>
-        <button class="puzzle-modal-btn secondary" onclick="window.xlwOpenPuzzleStageSelect()">📋 關卡選擇</button>
-        <button class="puzzle-modal-btn secondary" onclick="window.xlwReturnToTitle()">🏠 返回首頁</button>
+      </div>
+      <div class="sky-window-foot">
+        <button class="sky-button primary" onclick="window.xlwResetPuzzle()">重新嘗試</button>
+        <button class="sky-button secondary" onclick="window.xlwOpenPuzzleStageSelect()">關卡選擇</button>
+        <button class="sky-button secondary" onclick="window.xlwReturnToTitle()">返回首頁</button>
       </div>
     </div>
   `;
