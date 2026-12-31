@@ -8,3 +8,14 @@ test('Emperor can activate again next own turn, but not twice in the same turn',
 const statScope={require,__dirname:path.join(process.cwd(),'tests')};vm.runInNewContext(fs.readFileSync('tests/test_unit_stat_scope.cjs','utf8').split('module.exports =')[0],statScope);
 for(const side of ['player','enemy'])for(const layout of [[1],[2],[1,1],[3],[2,1],[1,1,1]])test('every Mace grants total field count, independently per equipped copy: '+side+'/'+layout,()=>{const g=statScope.fixture(),zone=side+'_front',total=layout.reduce((n,x)=>n+x,0);layout.forEach((n,i)=>{const u={card:{id:'R-ORC-0040',name:'嗜血獸人',attack:5,score:3},equipments:Array(n).fill('血戰幫狼牙棒')};g.field[zone][i]=u;assert.ok(u);});layout.forEach((n,i)=>assert.equal(g.getUnitAtk(g.field[zone][i],zone,i),5+n*total));});
 for(const id of ['SR-ART-0025','SSR-ART-0025'])test('Banana printed value stays minus one even for a stale zero-score instance: '+id,()=>{const g=statScope.fixture(),u={card:{id,name:'牆壁上的香蕉',score:0},bonusScore:2};g.field.player_front[0]=u;assert.equal(g.getUnitStars(u,'player_front',0),1);delete u.bonusScore;assert.equal(g.getUnitStars(u,'player_front',0),-1);});
+
+for(const side of ['player','enemy'])for(const id of ['R-EWD-0021','SSR-EWD-0021'])test(`Baby Savage signed board score, including stale instances: ${side}/${id}`,()=>{
+ const g=statScope.fixture(),zone=side+'_front',u={card:structuredClone(cards.find(c=>c.id===id))};
+ g.field[zone][0]=u;
+ vm.runInContext(cut('window.xlwPrintedCardStars =','// 單位星數分數')+cut('function calculateTotalStars(','function calculateUnitCount('),g);
+ assert.equal(g.getUnitStars(u,zone,0),-3);
+ assert.equal(g.calculateTotalStars(side==='player'),-3);
+ u.card.score=3;assert.equal(g.getUnitStars(u,zone,0),-3);
+ u.bonusScore=1;assert.equal(g.calculateTotalStars(side==='player'),-2);
+ g.field[zone][0]=null;assert.equal(g.calculateTotalStars(side==='player'),0);
+});

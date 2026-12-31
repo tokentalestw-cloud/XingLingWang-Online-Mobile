@@ -50,8 +50,8 @@ test('same-name participants are allowed together once, but cannot participate a
 });
 test('manual mechanical phase visits lanes/front-back in order and can end without visiting later lanes',async()=>{
  const {g}=fixture(),a=unit('a'),b=unit('b'),c=unit('c');g.field.player_back[0]=a;g.field.player_front[1]=b;g.field.player_front[4]=c;
- const seen=[];g.showXLWChoiceModal=async(title,message,options)=>{seen.push(message);return 'end';};
- assert.equal(await g.xlwBeginMechanicalPhase(),true);assert.equal(seen.length,1);assert.match(seen[0],/1號戰線後排/);
+ const seen=[];g.showXLWChoiceModal=async(title,message,options)=>{seen.push(options[0].boardTarget);return 'end';};
+ assert.equal(await g.xlwBeginMechanicalPhase(),true);assert.equal(seen.length,1);assert.equal(seen[0].zone,'player_back');assert.equal(seen[0].idx,0);
  assert.equal(await g.xlwBeginMechanicalPhase(),false);assert.equal(g.XLW_mechPhase,null);
 });
 test('mecha fusion requires a third movable unit and captures it without granting its combine effect',async()=>{
@@ -305,10 +305,10 @@ test('disassembly cancellation and a stale field do not discard cards or split u
   assert.equal(await g.xlwActivateDisassemblyField(),false);assert.equal(g.hand.length,1);assert.equal(u.devourCards.length,1);assert.equal(g.XLW_castSpellBusy,false);
  }
 });
-test('manual fusion chooses mode before units and cannot reverse the lane-ordered initiator',async()=>{
+test('manual fusion chooses initiator before mode and cannot reverse the lane-ordered initiator',async()=>{
  for(const mode of ['combine','mecha']){const {g}=fixture(),a=unit('a'),b=unit('b');a.card.keywords.push('機甲合體');b.card.art_subtype='機甲';g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.player_front[2]=unit('third');const seen=[];
   g.showXLWChoiceModal=async(title,message,options)=>{seen.push(title);return title==='機械合體階段'?mode:0;};
-  await g.xlwBeginMechanicalPhase();assert.equal(seen[0],'機械合體階段');assert.match(seen[1],/發動單位/);assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
+  await g.xlwBeginMechanicalPhase();assert.match(seen[0],/發動單位/);assert.equal(seen[1],'機械合體階段');assert.match(seen[2],/目標/);const result=g.field.player_front[1];assert.equal(result.fusionOrigin.source,'a');assert.equal(result.fusionType,mode==='mecha'?'mecha':'mechanical');assert.ok(!seen.includes('確認合體方向'));
  }
 });
 
@@ -365,3 +365,53 @@ for(const mecha of [false,true])for(const own of [false,true])test('sniper hand 
 test('stacked Shiny Lamp debuffs expire once at the source owners next main phase',()=>{const {g}=fixture(),u=unit('victim',{atkModifier:-2,shinyLampDebuffUntil:6,shinyLampEffects:[{owner:'player',expires:6,value:1},{owner:'player',expires:6,value:1}]});g.field.enemy_front[0]=u;g.turn=6;g.xlwClearShinyLampDebuffs(false);assert.equal(u.atkModifier,-2);g.xlwClearShinyLampDebuffs(true);assert.equal(u.atkModifier,0);g.xlwClearShinyLampDebuffs(true);assert.equal(u.atkModifier,0);});
 
 for(const partner of ['SR-RBT-0023','R-RBT-0027'])test('real split reentering the original cell clears buffs and never receives completion effects: '+partner,async()=>{const {g}=fixture();vm.runInContext(slice('async function xlwSeparateSingleFusedUnit(','// 單位真實攻擊力'),g);const a=unit('C-RBT-0064'),b=unit(partner);g.field.player_front[0]=a;g.field.player_front[1]=b;g.field.enemy_front[1]=unit('victim');g.xlwFusionSeparationSlots=()=>g.field.player_front.flatMap((u,idx)=>u?[]:[{zone:'player_front',idx}]);g.showXLWChoiceModal=async(t,m,options)=>options.find(o=>o.boardTarget.idx===1)?.value??0;const calls=[];g.destroyUnit=async(z,i)=>{calls.push(z);g.field[z][i]=null;};g.getUnitStars=()=>4;await g.xlwExecuteMechCombine(a,b,'player_front',0,'player_front',1,true);assert.ok(g.field.player_front[1]);assert.equal(g.field.player_front[1].isCombined,undefined);assert.equal(g.field.player_front[1].atkModifier,undefined);assert.ok(!calls.includes('player_front'));assert.equal(!!g.field.enemy_front[1],partner==='R-RBT-0027');});
+
+for(const mecha of [false,true])for(const action of ['move','swap','settled','sniper'])test('one Ronin stack after '+action+' mecha='+mecha,async()=>{
+ const {g}=fixture(),z='player_front',row=g.field[z];
+ Object.assign(g,{phase:'戰術佈陣',hasFriendlyDessertQueen:()=>false});
+ vm.runInContext(slice('function moveFieldUnit(','function selectPlayerAttacker('),g);
+ const a=unit(action==='sniper'?'SR-RBT-0075':'partner'),b=unit('SR-RBT-0069'),c=unit('captive'),other=unit('SR-RBT-0071');
+ a.card.keywords.push('機甲合體');a.card.score=3;b.card.attack=7;b.card.art_subtype='機甲';
+ b.card.name='星兔浪人號-S';b.card._xlwInstanceId='ronin-1';a.card._xlwInstanceId='partner-1';
+ other.isCombined=true;other.devourCards=[{card:card('other-bottom')}];
+ row[0]=b;row[1]=a;row[2]=other;if(mecha)row[4]=c;
+ g.xlwChooseFactionAction=async(local,key,title,msg,options)=>{
+  if(key.endsWith(':third'))return options.find(o=>o.boardTarget.idx===4).value;
+  if(key.endsWith(':expose'))return 'stars';
+  if(title.includes('合體後移動'))return options.find(o=>o.boardTarget?.zone===z&&o.boardTarget.idx===3).value;
+  return options[0].value;
+ };
+ const resolve=g.xlwResolveMechanicalEffects;
+ g.xlwResolveMechanicalEffects=async(ctx,local,cards,react)=>{
+  if(react&&action==='move')g.moveFieldUnit(z,0,z,3);
+  if(react&&action==='swap')g.swapFieldUnits(z,0,z,2);
+  return resolve(ctx,local,cards,react);
+ };
+ assert.equal(await g.xlwExecuteMechCombine(a,b,z,1,z,0,true,{mecha}),true);
+ if(action==='settled')g.moveFieldUnit(z,0,z,3);
+ const stack=row[action==='swap'?2:3];
+ assert.equal(row.filter(u=>u?.card._xlwInstanceId==='ronin-1').length,1);
+ assert.equal(stack.card._xlwInstanceId,'ronin-1');
+ assert.equal(stack.devourCards[0].card._xlwInstanceId,'partner-1');
+ assert.equal(stack.devourCards[0].value,3);
+ assert.equal(stack.kidnappedCards?.length||0,mecha?1:0);
+ assert.equal(row[action==='swap'?0:2],other);
+ assert.equal(g.graveyard.length,0);
+});
+
+test('manual fusion can start at lane two front, then only later sources are offered',async()=>{
+ const {g}=fixture(),front=g.field.player_front,back=g.field.player_back;
+ front[0]=unit('early');back[0]=unit('earlier');front[1]=unit('chosen');back[1]=unit('next');front[2]=unit('material');back[4]=unit('last');
+ const lists=[];
+ g.showXLWChoiceModal=async(title,msg,opts)=>{
+  if(title.includes('發動單位')){
+   lists.push(Array.from(opts.filter(o=>o.boardTarget),o=>o.text));
+   return lists.length===1?2:'end';
+  }
+  if(title==='機械合體階段')return 'combine';
+  return opts.find(o=>o.text==='material').value;
+ };
+ await g.xlwBeginMechanicalPhase();
+ assert.deepEqual(lists,[['early','earlier','chosen','next','material','last'],['next','last']]);
+ assert.equal(front[0].card.id,'early');assert.equal(front[2].fusionOrigin.source,'chosen');
+});

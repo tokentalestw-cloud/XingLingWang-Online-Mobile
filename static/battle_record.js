@@ -37,12 +37,15 @@
     title.id='xlwBattleRecordTitle';title.textContent='對戰記錄';button.type='button';button.textContent='關閉';button.onclick=close;
     const diagnosticButton=document.createElement('button');diagnosticButton.type='button';diagnosticButton.textContent='匯出診斷';diagnosticButton.onclick=()=>global.XLWDuelDiagnostics?.download();
     header.append(title,diagnosticButton,button);summary=document.createElement('p');summary.className='battle-record-summary';
+    const download=document.createElement('button');
+    download.type='button';download.textContent='匯出本機歷局紀錄（JSON）';
+    download.onclick=()=>global.XLWTrace?.exportAll(download);
     content=document.createElement('div');content.className='battle-record-content';content.tabIndex=0;
-    panel.append(header,summary,content);overlay.appendChild(panel);
+    panel.append(header,summary,download,content);overlay.appendChild(panel);
     overlay.onclick=event=>{if(event.target===overlay)close();};
     overlay.onkeydown=event=>{
       if(event.key==='Escape'){event.stopPropagation();close();}
-      if(event.key==='Tab'){event.preventDefault();const nodes=[diagnosticButton,button,content];const i=nodes.indexOf(document.activeElement);nodes[(i+(event.shiftKey?2:1))%3].focus();}
+      if(event.key==='Tab'){event.preventDefault();const nodes=[diagnosticButton,button,download,content];const i=nodes.indexOf(document.activeElement);nodes[(i+(event.shiftKey?3:1))%4].focus();}
     };
     document.body.appendChild(overlay);render();button.focus();
   }
@@ -54,6 +57,7 @@
       const line=String(raw).replace(/我方|對手|敵方/g,word=>word==='我方'?'對手':'我方');
       if(counts.get(line))counts.set(line,counts.get(line)-1);else fresh.push(line);
     }
+    global.XLWTrace?.incoming?.(fresh.slice().reverse());
     return [...fresh,...local].slice(0,500);
   }
   global.XLWBattleRecord={open,close,refresh,merge};

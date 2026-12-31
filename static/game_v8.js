@@ -3395,6 +3395,24 @@ window.hasOphiuchusOnField = function(isPlayer) {
   return false;
 };
 
+async function xlwAiSmallTrap(zone,idx){
+  if(isMultiplayer||!zone.startsWith("player_")||window.XLW_playerSummonCountThisTurn<2)return;
+  const held=window.XLW_ENEMY?.hand||[];
+  const trap=held.find(c=>c?.id==="R-NMG-0018"||c?.id==="NMG-0018-2"||c?.name==="小陷阱");
+  if(!trap)return;
+  const eligible=(u,z,i)=>u?.card&&u.summonedTurn===turn&&Number(u.card.attack??u.card.atk)<=3&&!isUnitMagicImmune(u,z,i,trap);
+  const targets=["player_front","player_back"].flatMap(z=>field[z].flatMap((u,i)=>eligible(u,z,i)?[{u,z,i}]:[]));
+  if(!targets.length)return;
+  const {u,z,i}=targets.sort((a,b)=>getUnitStars(b.u,b.z,b.i)-getUnitStars(a.u,a.z,a.i))[0];
+  const spent=window.XLWDuelConsistency.takeKnownCard(held,trap);
+  if(spent)await aiCastSpell(spent,async()=>{
+    if(field[z][i]!==u||!eligible(u,z,i))return;
+    logBattle("對手發動【小陷阱】，破壞【"+u.card.name+"】！");
+    await destroyUnit(z,i,"player",false);
+    render();
+  });
+}
+
 window.checkForPlayerSummonCounters = async function(summonedCard, zone, idx, isMultiplayerMode) {
   window.XLWSummonReaction?.ensure(summonedCard);
   const counterCards = [];
@@ -5591,9 +5609,12 @@ async function cleanUnitLeavingField(unit, zone, {releaseOnly = false} = {}) {
     const slots=front.length?front:(field[prefix+"back"]||[]).flatMap((u,idx)=>u?[]:[{zone:prefix+"back",idx}]);
     if(!slots.length || (typeof xlwBlueStarRequirement==="function"&&xlwBlueStarRequirement(card,owner==="player"))){grave.push(card);continue;}
     const options=slots.map((slot,value)=>({text:`${slot.zone.endsWith("front")?"前排":"後排"}${slot.idx+1}`,value,boardTarget:{...slot,summon:true}}));
-    const pick=await choose(owner==="player",key+":slot","釋放被綁架卡牌","請選擇橫放召喚位置。",options,{boardOnly:true});
+    const remoteMecha=card._xlwMechaCaptive && owner==="enemy" && isMultiplayer;
+    const pick=await choose(owner==="player",key+":slot","釋放被綁架卡牌",`請選擇【${card.name||card.id}】橫放召喚位置。`,
+      remoteMecha?options.map(({text,value})=>({text,value})):options,remoteMecha?{actionChoices:true}:{boardOnly:true});
     const slot=slots[pick];
     if(!slot||field[slot.zone][slot.idx]){grave.push(card);continue;}
+    delete card._xlwMechaCaptive;
     field[slot.zone][slot.idx]={card,tapped:true,attacking:false,target:null,summonedTurn:turn,summonedZone:slot.zone,equipments:[]};
     logBattle(`【${card.name||card.id}】被釋放，橫放召喚至${slot.idx+1}號戰線。`);
     await window.xlwResolvePG2Summon?.(card,slot.zone,slot.idx,owner==="player");
@@ -7122,28 +7143,41 @@ window.xlwBeginMechanicalPhase = async function(){
   window.XLW_mechanicalManualTurn=turn;window.XLW_mechPhase=state;
   render();
   try{
-    mechanicalSlots: for(let idx=0;idx<5;idx++)for(const zone of ["player_front","player_back"]){
-      const unit=field[zone]?.[idx];
-      if(!unit?.card||xlwFused(unit)||state.names.has(xlwFusionName(unit.card))||state.slots.has(zone+":"+idx)||
-          !window.xlwHasMechCombine(unit.card)||window.xlwIsUnitUnmovable?.(unit,zone,idx,"mechanical")||window.isUnitSilenced?.(unit,zone,idx))continue;
-      const targets=xlwMechanicalTargets(unit,zone,idx,state);if(!targets.length)continue;
+    let next=0;
+    while(window.XLW_mechPhase===state && state.turn===turn && isMyTurn && next<10){
+      const available=[];
+      for(let rank=next;rank<10;rank++){
+        const idx=Math.floor(rank/2),zone=rank%2?'player_back':'player_front',unit=field[zone]?.[idx];
+        if(unit?.card&&!xlwFused(unit)&&!state.names.has(xlwFusionName(unit.card))&&!state.slots.has(zone+":"+idx)&&
+          window.xlwHasMechCombine(unit.card)&&!window.xlwIsUnitUnmovable?.(unit,zone,idx,"mechanical")&&
+          !window.isUnitSilenced?.(unit,zone,idx)&&xlwMechanicalTargets(unit,zone,idx,state).length)
+          available.push({unit,zone,idx,rank});
+      }
+      if(!available.length)break;
+      state.current=null;
+      const optionsForSource=available.map(({unit,zone,idx},value)=>({text:unit.card.name,value,boardTarget:{zone,idx}}));
+      optionsForSource.push({text:"結束合體",value:"end"});
+      const source=await showXLWChoiceModal("合體：選擇發動單位","點選亮起的單位，可直接跳過較早戰線。",optionsForSource,
+        {boardOnly:true,mechanicalDock:true,mechanicalStart:next,required:true});
+      if(!Number.isInteger(source)||!available[source]||window.XLW_mechPhase!==state||state.turn!==turn)break;
+      const {unit,zone,idx,rank}=available[source];
+      if(field[zone]?.[idx]!==unit)continue;
+      const targets=xlwMechanicalTargets(unit,zone,idx,state);
       const mechaTargets=targets.filter(target=>xlwMechaAbility(unit,zone,idx)&&target.zone.startsWith('player_')&&xlwMechaType(target.unit,target.zone,target.idx)&&
         ['player_front','player_back'].some(z=>(field[z]||[]).some((u,i)=>u&&u!==unit&&u!==target.unit&&!window.xlwIsUnitUnmovable?.(u,z,i))));
       const choices=[{text:"機械合體",value:"combine"},...(mechaTargets.length?[{text:"機甲合體",value:"mecha"}]:[]),{text:"跳過此位置",value:"skip"},{text:"結束機械合體階段",value:"end"}];
       state.current={zone,idx,name:unit.card.name};
       const pick=await showXLWChoiceModal("機械合體階段",`${idx+1}號戰線${zone.endsWith("front")?"前排":"後排"}：【${unit.card.name}】`,choices,{mechanicalDock:true,actionChoices:true,preventOverlayClose:true,preventExternalCancel:true});
-      if(pick==="end")break mechanicalSlots;
-      if(pick!=="combine"&&pick!=="mecha")continue;
+      if(pick==="end"||pick==null)break;
+      if(pick==="skip"){next=rank+1;continue;}
+      if(pick!=="combine"&&pick!=="mecha"||field[zone]?.[idx]!==unit)continue;
       const mode=pick==='mecha',pool=mode?mechaTargets:targets;
-      const initiator=await showXLWChoiceModal(mode?'機甲合體：發動單位':'機械合體：發動單位',"依戰線順序發動，請點選目前發動單位。",[
-        {text:unit.card.name,value:0,boardTarget:{zone,idx}}
-      ],{boardOnly:true,required:true,mechanicalDock:true});
-      if(initiator!==0||field[zone]?.[idx]!==unit)continue;
       const options=pool.map((target,value)=>({text:target.unit.card.name,value,boardTarget:{zone:target.zone,idx:target.idx}}));
       const selected=await showXLWChoiceModal(mode?"機甲合體目標":"機械合體目標",`【${unit.card.name}】發動，請點選目標；合體後留在目標原格。`,options,{boardOnly:true,required:true,mechanicalDock:true});
       const target=pool[selected];if(!Number.isInteger(selected)||!target)continue;
       state.current.target={zone:target.zone,idx:target.idx,name:target.unit.card.name};
       const combined=await window.xlwExecuteMechCombine(unit,target.unit,zone,idx,target.zone,target.idx,true,{state,mecha:mode});
+      if(combined)next=rank+1;
       state.lastResult=combined?`已完成：${unit.card.name} ＋ ${target.unit.card.name} → ${target.idx+1}號${target.zone.endsWith("front")?"前排":"後排"}`:"上一組未完成，盤面已更新";
       render();if(isMultiplayer)sendFullGameStateToOpponent(false);
     }
@@ -7193,22 +7227,42 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   if(sourceZone)field[sourceZone][sourceIdx]=null;
   field[targetZone][targetIdx]=result;
   const fusedResultLive=()=>field[targetZone]?.[targetIdx]===result&&result.isCombined===true&&(result.devourCards||[]).length>0;
-  const context={key,sourceUnit,targetUnit,sourceCard,targetCard,targetZone,targetIdx,targetUnit:result,mecha,third,
+  const context={key,sourceUnit,sourceCard,targetCard,targetZone,targetIdx,targetUnit:result,mecha,third,
     combinedCards:[sourceCard,targetCard],destroyAfterEntry:false,separateAfterEntry:false,breakAfterEntry:false};
+  // The provisional result is visible while reactions await input. A tactical move
+  // or swap can change its cell before the materials finish leaving the board.
+  const followResult=()=>{
+    if(fusedResultLive())return true;
+    if(!result.isCombined||!result.devourCards?.length)return false;
+    const side=targetZone.startsWith("player_")?"player_":"enemy_";
+    for(const zone of [side+"front",side+"back"]){
+      const idx=field[zone]?.indexOf(result)??-1;
+      if(idx<0)continue;
+      context.targetZone=targetZone=zone;
+      context.targetIdx=targetIdx=idx;
+      return true;
+    }
+    return false;
+  };
   await window.xlwResolveMechanicalEffects(context,isPlayer,[],true);
+  if(!followResult())return false;
   const effects=[{card:sourceCard,local:isPlayer,muted:sourceMuted},{card:targetCard,local:targetZone.startsWith("player_"),muted:targetMuted}].filter(e=>!e.muted);
   if(effects.length===2&&effects[0].local===effects[1].local&&effects.every(e=>/(?:機械|機甲)?合體時/.test(e.card.effect_text||""))){
     const first=await choose(effects[0].local,":order","合體時效果順序","點選先發動的卡牌標示1，另一張自動標示2；確認順序後開始結算。",effects.map((e,value)=>({text:e.card.name,value,card:e.card})),{confirmCard:true});
     if(first===1)effects.reverse();
   }
-  for(const effect of effects)await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  for(const effect of effects){
+    if(!followResult())return false;
+    await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  }
+  if(!followResult())return false;
   if(third&&(field[third.zone]?.[third.idx]!==third.unit||window.xlwIsUnitUnmovable?.(third.unit,third.zone,third.idx))){
     if(field[targetZone]?.[targetIdx]===result)field[targetZone][targetIdx]=targetUnit;
     if(sourceZone&&!field[sourceZone][sourceIdx])field[sourceZone][sourceIdx]=sourceUnit;
     return false;
   }
   // Leaving sources discard granted spells; their captives return before the new combined entry.
-  if(field[targetZone]?.[targetIdx]===result)field[targetZone][targetIdx]=null;
+  field[targetZone][targetIdx]=null;
   await xlwDiscardFusionMagic(sourceUnit,sourceZone||actorPrefix+"front");
   await xlwDiscardFusionMagic(targetUnit,targetZone);
   await cleanUnitLeavingField(sourceUnit,sourceZone||actorPrefix+"front");
@@ -7237,21 +7291,20 @@ window.xlwExecuteMechCombine = async function(sourceUnit,targetUnit,sourceZone,s
   await window.xlwResolveScrapAfterCombine(context,isPlayer);
   if(mecha)for(const maid of maidReactors){await window.xlwSummonLittleTraveler?.(isPlayer);logBattle(`【${maid.card.name}】回應其他單位機甲合體，召喚小旅人。`);}
   context.effectStage='after';
-  for(const effect of effects)if(fusedResultLive()){
+  for(const effect of effects)if(followResult()){
     await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
-    targetZone=context.targetZone;targetIdx=context.targetIdx;
-    if(context.separateAfterEntry&&fusedResultLive())await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
+    if(context.separateAfterEntry&&followResult())await xlwSeparateSingleFusedUnit(targetZone,targetIdx,destinationLocal);
   }
   context.effectStage='complete';
-  for(const effect of effects)if(fusedResultLive())await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
-  if(context.destroyAfterEntry&&fusedResultLive())await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
-  if(context.megaBumperCard&&fusedResultLive()){
+  for(const effect of effects)if(followResult())await window.xlwResolveMechanicalEffects(context,effect.local,[effect.card],false);
+  if(context.destroyAfterEntry&&followResult())await destroyUnit(targetZone,targetIdx,destinationLocal?"player":"enemy",false);
+  if(context.megaBumperCard&&followResult()){
     // Official fusion rule 11: when some material leaves, all remaining material enters grave.
     const pieces=[result.card,...(result.devourCards||[]).map(p=>p.card)];
     field[targetZone][targetIdx]=null;await cleanUnitLeavingField(result,targetZone);
     (destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= [])).push(...pieces);
   }
-  if(context.breakAfterEntry&&field[targetZone][targetIdx]===result){
+  if(context.breakAfterEntry&&followResult()){
     field[targetZone][targetIdx]=null;const grave=destinationLocal?graveyard:(window.XLW_ENEMY.grave ||= []);
     grave.push(result.card,...result.devourCards.map(p=>p.card));await cleanUnitLeavingField(result,targetZone);
   }
@@ -7665,7 +7718,21 @@ window.xlwResolveMechanicalEffects = async function(context,isPlayer,triggerCard
   render();return true;
 };
 
-async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
+// Resolve after exhaustion. A replacement in the old cell never inherits the trigger.
+async function xlwRoninVictory(unit,zone,idx) {
+  const present=()=>field[zone]?.[idx]===unit && unit.card?.id==="SR-RBT-0069" &&
+    unit.devourCards?.some(d=>d?.card?.id) && !window.isUnitSilenced?.(unit,zone,idx);
+  if(!present())return 0;
+  const local=zone.startsWith("player_");
+  const key=xlwFactionDecisionKey(unit,zone,"ronin:"+idx,unit._roninSerial=(unit._roninSerial||0)+1);
+  const yes=await window.xlwChooseFactionAction(local,key,"星兔浪人號-S｜戰鬥成功",
+    "是否分開此單位？分開的兩張卡轉正，被綁架單位橫放召喚。",
+    [{text:"分開",value:1},{text:"不分開",value:0}],{actionChoices:true});
+  if(yes!==1||!present())return 0;
+  return xlwSeparateSingleFusedUnit(zone,idx,local,key);
+}
+
+async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true, roninKey = null) {
   if (typeof field === "undefined" || !field || !field[origZone]) return 0;
   const u = field[origZone][origIdx];
   if (!u || !u.devourCards || u.devourCards.length === 0) return 0;
@@ -7673,8 +7740,10 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
   const sidePrefix = isPlayer ? "player_" : "enemy_";
   const wasBananaBoat = u.card && (u.card.id?.includes("CND-0035") || u.card.name?.includes("香蕉船"));
   await xlwDiscardFusionMagic(u,origZone);
-  if(field[origZone][origIdx]===u)field[origZone][origIdx]=null;
-  await cleanUnitLeavingField(u,origZone);
+  if(field[origZone][origIdx]!==u)return 0;
+  field[origZone][origIdx]=null;
+  // Place the two materials before a captive can occupy the last open cell.
+  if(!roninKey)await cleanUnitLeavingField(u,origZone);
   const devouredList = u.devourCards.filter(piece => piece?.card?.id);
   u.devourCards = [];
   u.isCombined = false;delete u.fusionType;delete u.fusionOrigin;if(u._xlwMechaProtection){delete u.indestructible;delete u._xlwMechaProtection;}if(u._xlwFusionEffectImmune){delete u.effectImmune;delete u._xlwFusionEffectImmune;}
@@ -7731,13 +7800,17 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
     }
 
     let chosenSlot = null;
-    if (isPlayer) {
+    if (isPlayer || roninKey) {
       const choices = legalSlots.map((s, cIdx) => ({
         text: `${s.zone.includes("front") ? "前排" : "後排"}${s.idx + 1}`,
         value: cIdx,
         boardTarget: {zone: s.zone, idx: s.idx, summon: true}
       }));
-      let chosenIdx = await showXLWChoiceModal(`【合體分開】選擇放置位置 (${uIdx + 1}/${unitsToPlace.length})`, `原【${item.displayName}】分開：請選擇放置的戰場位置：`, choices, {boardOnly: true});
+      const chooseSlot=roninKey
+        ? (...args)=>window.xlwChooseFactionAction(isPlayer,roninKey+":place:"+uIdx,...args)
+        : showXLWChoiceModal;
+      const remote=roninKey && !isPlayer && isMultiplayer;
+      let chosenIdx = await chooseSlot(`【合體分開】選擇放置位置 (${uIdx + 1}/${unitsToPlace.length})`, `原【${item.displayName}】分開：請選擇放置的戰場位置：`, remote?choices.map(({text,value})=>({text,value})):choices, remote?{actionChoices:true}:{boardOnly:true});
       if (chosenIdx === null || chosenIdx === undefined || chosenIdx < 0 || chosenIdx >= legalSlots.length) {
         chosenIdx = 0;
       }
@@ -7748,7 +7821,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
 
     const liveSlots=freeSlots();
     if(!liveSlots.some(s=>s.zone===chosenSlot.zone&&s.idx===chosenSlot.idx))chosenSlot=liveSlots[0];
-    if (!chosenSlot) {
+    if (!chosenSlot || field[chosenSlot.zone][chosenSlot.idx] != null) {
       await returnToHand();
       continue;
     }
@@ -7792,6 +7865,7 @@ async function xlwSeparateSingleFusedUnit(origZone, origIdx, isPlayer = true) {
     }
   }
 
+  if(roninKey)await cleanUnitLeavingField(u,origZone);
   render();
   if (isMultiplayer && ws) sendFullGameStateToOpponent();
   return unitsToPlace.length;
@@ -8937,7 +9011,7 @@ function getUnitAtk(unit, zone, lane, isBeingAttacked = false) {
     const isPlayerSide = zone.startsWith("player_");
     const fCard = window.xlwGetFactionFieldCard?.(isPlayerSide);
     if (fCard && (fCard.id?.includes("EWD-0045") || fCard.name?.includes("野神殿的後花園"))) {
-      const underList = isPlayerSide ? (window.XLW_playerShrineUnderCards || []) : (window.XLW_enemyShrineUnderCards || []);
+      const underList = fCard.templeStoredCards || [];
       baseAtk += underList.length * 2;
     }
   }
@@ -9031,7 +9105,8 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
   }
   const isThinker = c.id?.includes("ART-0003") || /[沉沈]思的男人/.test(c.name || "");
   const isBanana=c.id?.includes('ART-0025')||c.name==='牆壁上的香蕉';
-  let baseStars = (isThinker ? -2 : isBanana ? -1 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
+  const isBabySavage = /(?:^|-)EWD-0021(?:-|$)/.test(c.id || '');
+  let baseStars = (isThinker ? -2 : isBanana ? -1 : isBabySavage ? -3 : Number(c.score ?? c.stars ?? 0)) + Number(unit.bonusScore ?? 0);
 
   // 🎪 加油小丑 (CCS-0035): X = 你轉盤的數量
   if (c.id === "CCS-0035" || c.name?.includes("加油小丑")) {
@@ -9109,7 +9184,7 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     const isPlayerSide = zone.startsWith("player_");
     const fCard = window.xlwGetFactionFieldCard?.(isPlayerSide);
     if (fCard && (fCard.id?.includes("EWD-0045") || fCard.name?.includes("野神殿的後花園"))) {
-      const underList = isPlayerSide ? (window.XLW_playerShrineUnderCards || []) : (window.XLW_enemyShrineUnderCards || []);
+      const underList = fCard.templeStoredCards || [];
       baseStars += underList.length * 2;
     }
   }
@@ -9539,7 +9614,7 @@ function getUnitStars(unit, zone, lane, skipFairyReductionAwards = false, record
     reduce(1);
   }
 
-  return isThinker || isBanana ? baseStars : Math.max(0, baseStars);
+  return isThinker || isBanana || isBabySavage ? baseStars : Math.max(0, baseStars);
 }
 
 function unitName(unit) {
@@ -9649,6 +9724,9 @@ window.xlwSetFactionFieldCard = function(card, isPlayer = true) {
   const previous = window.xlwGetFactionFieldCard(isPlayer);
   if (previous) {
     const sheltered = previous.id === "R-EWD-0062" ? previous.shelteredCards || [] : [];
+    sheltered.push(...(previous.templeStoredCards || []));
+    delete previous.templeStoredCards;
+    delete previous.templeStoreTurn;
     delete previous.shelteredCards;
     delete previous.caveUsedTurn;
     if (isPlayer) graveyard.push(previous, ...sheltered);
@@ -12254,6 +12332,54 @@ window.xlwResolveSavageAfterDestruction = async function(destroyedUnit, zone) {
   }
 };
 
+// 超級賽野人III: 僅在自己場上的 II 實際被破壞後，從自己的手牌額外打出。
+window.xlwIsSavageIII = card => /(?:^|-)EWD-0028(?:-|$)/.test(card?.id || '') || card?.name === '超級賽野人III';
+window.xlwSavageIIIAllowed = function(card, own, permit) {
+  const event=permit&&window.XLW_savageIIIPermits?.get(permit);
+  return !!(event&&event.own===own&&event.turn===turn&&event.field===field&&
+    window.XLW_activeDestructions?.has(event.dead)&&
+    (event.card===card||(event.card._xlwInstanceId&&event.card._xlwInstanceId===card?._xlwInstanceId)));
+};
+window.xlwResolveSavageIII = async function(dead,zone,idx) {
+  if(!dead?.card||!(/(?:^|-)EWD-0025(?:-|$)/.test(dead.card.id||'')||dead.card.name==='超級賽野人II'))return false;
+  if(!window.XLW_activeDestructions?.has(dead)||Object.values(field).some(row=>Array.isArray(row)&&row.includes(dead)))return false;
+  const handled=window.XLW_savageIIIHandled ||= new WeakSet();
+  if(handled.has(dead))return false;
+  handled.add(dead);
+  const own=zone.startsWith('player_'), startedTurn=turn, startedField=field;
+  const pile=()=>own?hand:window.XLW_ENEMY?.hand;
+  const slots=()=>own?window.xlwGetEmptyPlayerSlots():window.xlwGetEmptyEnemySlots();
+  const current=()=>turn===startedTurn&&field===startedField&&window.XLW_activeDestructions?.has(dead);
+  if(!pile()?.some(window.xlwIsSavageIII)||!slots().length)return false;
+  window.XLWDuelConsistency.identify(pile());
+  const candidates=pile().filter(window.xlwIsSavageIII);
+  const visit=dead.card._xlwSavageIIIVisit=(Number(dead.card._xlwSavageIIIVisit)||0)+1;
+  const key=xlwFactionDecisionKey(dead,zone,'savage-iii',idx+':'+visit);
+  const pick=own||isMultiplayer?await window.xlwChooseFactionAction(own,key,'超級賽野人III：額外打出',
+    '你場上的超級賽野人II已被破壞，是否從手牌額外打出一張超級賽野人III？',
+    [{text:'不發動',value:-1},...candidates.map((card,value)=>({text:card.name,card,value}))],{forceChoice:true,confirmCard:true}):0;
+  const chosen=Number.isInteger(pick)&&pick>=0?candidates[pick]:null;
+  const live=chosen&&window.XLWDuelConsistency.findKnownCard(pile()||[],chosen);
+  if(!current()||!live||!window.xlwIsSavageIII(live)||!slots().length)return false;
+  const permit={}, permits=window.XLW_savageIIIPermits ||= new WeakMap();
+  permits.set(permit,{dead,own,card:live,turn:startedTurn,field:startedField});
+  try {
+    return await window.xlwSpecialSummonUnit(live,own,{
+      sourcePile:pile, savageIII:permit, asPlay:true,
+      validatePlacement:slot=>{
+        const allowed=slots(),front=allowed.filter(s=>s.zone.endsWith('front'));
+        return current()&&!!window.XLWDuelConsistency.findKnownCard(pile()||[],live)&&
+          !!slot&&(front.length?front:allowed).some(s=>s.zone===slot.zone&&s.idx===slot.idx);
+      },
+      ...((own||isMultiplayer)?{choosePlacement:async choices=>{
+        const n=await window.xlwChooseFactionAction(own,key+':slot','超級賽野人III：選擇位置',
+          '點選亮起的合法位置（前排優先）。',choices.map((slot,value)=>({text:live.name,card:live,value,boardTarget:{...slot,summon:true}})),{boardOnly:true,forceChoice:true,placementCard:live});
+        return choices[n]||null;
+      }}:{})
+    });
+  } finally { permits.delete(permit); }
+};
+
 // Both human seats choose destruction targets; validate the physical card again after the reply.
 window.xlwResolveSkullDestruction = async function(sourceUnit,sourceZone,isPlayer,reason) {
   const opposing=isPlayer?'enemy_':'player_';
@@ -13044,6 +13170,32 @@ window.xlwResolveDessertGeneral = function(card,zone,idx,isPlayer){
 };
 // End Dessert General retrieval.
 
+
+// Libra's reward is a single settlement of the two board totals, shared by
+// normal, special and AI summons. Online the summoning client owns the change.
+window.xlwResolveLibraReward = function(card, zone, idx, isPlayer) {
+  const isLibra = c => c?.id === "SSSR-NMS-0068" || c?.name?.includes("天秤座");
+  if (!isLibra(card) || (isMultiplayer && !isPlayer)) return false;
+  const unit = field[zone]?.[idx];
+  if (!isLibra(unit?.card) || unit.xlwLibraRewardResolved || unit.xlwImmediateNegated ||
+      (card._xlwInstanceId && unit.card._xlwInstanceId !== card._xlwInstanceId) ||
+      window.isUnitSilenced(unit, zone, idx) || window.xlwIsImmediateEffectBlocked(card, isPlayer)) return false;
+  const stars = side => [side + "_front", side + "_back"].reduce((total, row) =>
+    total + field[row].reduce((sum, u, i) => sum + (u ? getUnitStars(u, row, i) : 0), 0), 0);
+  const playerStars = stars("player"), enemyStars = stars("enemy");
+  let toPlayer = Math.floor(enemyStars / 2), toEnemy = Math.floor(playerStars / 2);
+  if (isPlayer) toPlayer = window.xlwRewardWithDebbie?.(unit, true, toPlayer) ?? toPlayer;
+  else toEnemy = window.xlwRewardWithDebbie?.(unit, false, toEnemy) ?? toEnemy;
+  unit.xlwLibraRewardResolved = true;
+  playerBonusScore += toPlayer;
+  enemyBonusScore += toEnemy;
+  const summonGain = isPlayer ? toPlayer : toEnemy;
+  const otherGain = isPlayer ? toEnemy : toPlayer;
+  xlwLogSharedCardEffect("星靈判官 天秤座", `立即：召喚方獲得 ${summonGain}★ 獎勵，另一方獲得 ${otherGain}★ 獎勵。`, isPlayer);
+  renderScore();
+  return true;
+};
+
 window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   const previousEffectOwner=window.XLW_effectSourceOwner;window.XLW_effectSourceOwner=card?.originalOwner||(isPlayer?'player':'enemy');
   try{
@@ -13051,6 +13203,7 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   if (!await window.xlwPrepareImmediateEffect(card, zone, idx, isPlayer)) return;
   const cardId = card.id || "";
   const cardName = card.name || "";
+  if (cardId === "SSSR-NMS-0068" || cardName.includes("天秤座")) return window.xlwResolveLibraReward(card, zone, idx, isPlayer);
   const side = isPlayer ? "player_" : "enemy_";
   const oppSide = isPlayer ? "enemy_" : "player_";
 
@@ -13176,26 +13329,24 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
         getUnitStars(target.unit, target.zone, target.idx))) render();
   }
 
-  // 🍖 SSR-EWD-0021 貴貴野人: 立即從手牌額外打出2個無需祭品的野人單位
-  if (cardId === "SSR-EWD-0021" || cardName.includes("貴貴野人")) {
+  // 🍖 SSR-EWD-0021 寶寶野人: 立即從手牌額外打出2個無需祭品的野人單位
+  if (cardId === "SSR-EWD-0021") {
     const myHand = isPlayer ? hand : (window.XLW_ENEMY?.hand || []);
-    const freeBarbarians = myHand.filter(c => c && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
+    const freeBarbarians = myHand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
     if (freeBarbarians.length > 0) {
       if (isPlayer) {
         for (let k = 0; k < 2; k++) {
-          const curFree = hand.filter(c => c && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
+          const curFree = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (parseInt(c.tribute) || 0) === 0 && (c.faction === "進化野人" || c.deck === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
           if (curFree.length === 0) break;
           const choices = curFree.map((c, i) => ({ text: `${c.name} (${c.id})`, value: i }));
           choices.push({ text: "不再打出", value: -1 });
-          const pick = await showXLWChoiceModal(`【貴貴野人】額外打出 (${k + 1}/2)`, "選擇額外打出的免祭品野人：", choices);
+          const pick = await showXLWChoiceModal(`【寶寶野人】額外打出 (${k + 1}/2)`, "選擇額外打出的免祭品野人：", choices);
           if (pick !== null && pick !== undefined && pick !== -1) {
             const cardToPlay = curFree[pick];
             const emptySlots = window.xlwGetEmptyPlayerSlots();
             if (emptySlots.length > 0) {
-              const hIdx = hand.indexOf(cardToPlay);
-              if (hIdx >= 0) hand.splice(hIdx, 1);
-              await window.xlwSpecialSummonUnit(cardToPlay, true);
-              logBattle(`🍖💰【貴貴野人】呼朋引伴：額外打出了【${cardToPlay.name}】！`);
+              if(!await window.xlwSpecialSummonUnit(cardToPlay,true,{sourcePile:()=>hand,asPlay:true}))break;
+              logBattle(`🍖💰【寶寶野人】呼朋引伴：額外打出了【${cardToPlay.name}】！`);
               render();
             }
           } else {
@@ -13205,10 +13356,8 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
       } else {
         for (let k = 0; k < 2 && freeBarbarians.length > 0; k++) {
           const cardToPlay = freeBarbarians.shift();
-          const eIdx = (window.XLW_ENEMY?.hand || []).indexOf(cardToPlay);
-          if (eIdx >= 0) window.XLW_ENEMY.hand.splice(eIdx, 1);
-          await window.xlwSpecialSummonUnit(cardToPlay, false);
-          logBattle(`🍖💰 對手【貴貴野人】額外打出了【${cardToPlay.name}】！`);
+          if(!await window.xlwSpecialSummonUnit(cardToPlay,false,{sourcePile:()=>window.XLW_ENEMY.hand}))break;
+          logBattle(`🍖💰 對手【寶寶野人】額外打出了【${cardToPlay.name}】！`);
           render();
         }
       }
@@ -13747,11 +13896,8 @@ window.xlwResolvePG2Summon = async function(card, zone, idx, isPlayer = true) {
   // SR-EWD-0042 神父野人: 立即：使你場上的「野神殿」下方的2張野人單位卡被召喚
   if (cardId.includes("EWD-0042") || cardName.includes("神父野人")) {
     const fc = window.xlwGetFactionFieldCard(isPlayer);
-    const stored = fc?.templeStoredCards || [];
-    for (let k = 0; k < 2 && stored.length > 0; k++) {
-      const bCard = stored.shift();
-      await window.xlwSpecialSummonUnit(bCard, isPlayer);
-      logBattle(`⛪【神父野人】神殿呼喚：召喚了野神殿下方的【${bCard.name}】！`);
+    for(let k=0;k<2&&fc?.templeStoredCards?.length;k++){
+      if(!await xlwSummonTempleCard(isPlayer))break;
     }
   }
 
@@ -13844,6 +13990,59 @@ window.xlwReleaseTimedFairyCaptives = async function(isPlayer) {
   }
 };
 
+async function xlwStoreGardenCards(fc,own){
+  if(fc.templeStoreTurn===turn||(!own&&isMultiplayer))return;
+  const node=document.getElementById(own?'playerField':'enemyField'),before=node.dataset.card;
+  const grave=own?graveyard:window.XLW_ENEMY.grave;
+  const candidates=grave.flatMap(card=>card?.type==='unit'&&window.xlwIsUnitBarbarian(card)?[{card,label:'墓地'}]:[]);
+  for(const row of ['front','back']){
+    const zone=(own?'player_':'enemy_')+row;
+    field[zone].forEach((unit,idx)=>{
+      if(unit?.card&&window.xlwIsUnitBarbarian(unit))candidates.push({unit,zone,idx,card:unit.card,label:(row==='front'?'前排':'後排')+(idx+1)});
+    });
+  }
+  const chosen=[];
+  if(!own)chosen.push(...candidates.filter(t=>!t.unit).slice(0,2));
+  else while(candidates.length&&chosen.length<2){
+    const opts=candidates.map(({card,label},value)=>({card,locationLabel:label,text:label+' · '+card.name,value}));
+    opts.push({text:chosen.length?'完成收納（1 張）':'不收納',value:-1});
+    const pick=await showXLWChoiceModal(fc.name,'場上與墓地合計最多 2 張。已選 '+chosen.length+' 張。',opts,{confirmCard:true});
+    if(pick==null)return;
+    if(!Number.isInteger(pick)||!candidates[pick])break;
+    chosen.push(candidates.splice(pick,1)[0]);
+  }
+  if(node.dataset.card!==before||chosen.some(t=>t.unit?field[t.zone][t.idx]!==t.unit:!grave.includes(t.card)))return;
+  fc.templeStoreTurn=turn;
+  for(const t of chosen){
+    if(t.unit)field[t.zone][t.idx]=null;
+    else grave.splice(grave.indexOf(t.card),1);
+    (fc.templeStoredCards ||= []).push(t.card);
+  }
+  node.dataset.card=JSON.stringify(fc);
+  for(const t of chosen)if(t.unit)await cleanUnitLeavingField(t.unit,t.zone);
+  if(chosen.length)logBattle('【野神殿的後花園】收納 '+chosen.map(t=>t.card.name).join('、'));
+  render();
+}
+
+async function xlwSummonTempleCard(own,missionary=null){
+  const node=document.getElementById(own?'playerField':'enemyField'),before=node.dataset.card;
+  const fc=window.xlwGetFactionFieldCard(own),cards=fc?.templeStoredCards;
+  if(!cards?.length)return false;
+  const pick=missionary?await showXLWChoiceModal('野人傳教士','選擇神殿下方 1 張野人單位。',
+    [...cards.map((card,value)=>({card,text:card.name,value})),{text:'取消',value:-1}],{confirmCard:true}):0;
+  if(!Number.isInteger(pick)||!cards[pick]||node.dataset.card!==before)return false;
+  const rows=own?[field.player_front,field.player_back]:[field.enemy_front,field.enemy_back];
+  const asPlay=rows.some(row=>row.some(u=>u?.card?.id?.includes('EWD-0026')||u?.card?.name==='逃離神殿的野神'));
+  return window.xlwSpecialSummonUnit(cards[pick],own,{
+    sourcePile:()=>cards,templePlay:asPlay,
+    payCost:()=>node.dataset.card===before&&(!missionary||(isMyTurn&&xlwEwdInMainPhase()&&missionary.missionaryTurn!==turn&&rows.some(row=>row.includes(missionary)))),
+    onSourceTaken:()=>{
+      if(missionary)missionary.missionaryTurn=turn;
+      node.dataset.card=JSON.stringify(fc);
+    }
+  });
+}
+
 window.xlwResolveExpansionTurnStart = async function(isPlayer = true) {
   await window.xlwReleaseTimedFairyCaptives?.(isPlayer);
   for (const row of Object.values(field)) {
@@ -13915,24 +14114,13 @@ window.xlwResolveExpansionTurnStart = async function(isPlayer = true) {
             field[side + "front"][col] = null;
           }
         }
+        document.getElementById("playerField").dataset.card=JSON.stringify(myFC);
         logBattle(`🏛️【野神殿】將前排 ${frontBarbarians.length} 個野人收納至野神殿下方！`);
         render();
       }
     }
   } else if (myFC && (myFC.id?.includes("EWD-0045") || myFC.name?.includes("野神殿的後花園"))) {
-    const myGrave = isPlayer ? graveyard : (window.XLW_ENEMY?.grave || []);
-    const graveBarbarians = myGrave.filter(c => c && c.type === "unit" && (c.faction === "進化野人" || c.id?.includes("EWD") || c.name?.includes("野人")));
-    if (graveBarbarians.length > 0) {
-      myFC.templeStoredCards ||= [];
-      for (let k = 0; k < 2 && graveBarbarians.length > 0; k++) {
-        const bCard = graveBarbarians.shift();
-        const gIdx = myGrave.indexOf(bCard);
-        if (gIdx >= 0) myGrave.splice(gIdx, 1);
-        myFC.templeStoredCards.push(bCard);
-      }
-      logBattle(`🏛️🌿【野神殿的後花園】收納野人至神殿下方（當前共 ${myFC.templeStoredCards.length} 張）！`);
-      render();
-    }
+    await xlwStoreGardenCards(myFC,isPlayer);
   }
 
   // SR-ELE-0010 地球超旅人: 你的主要階段，若你總分低於敵方10點或以上，則可使你墓地的此卡被召喚
@@ -14268,13 +14456,12 @@ window.xlwResolveVillageArtEnd = async function(isPlayer=true) {
   const frontPriority=slot=>slot&&(slot.zone.endsWith('front')||!(field[side+'front']||[]).some(u=>!u));
   const choose=async(key,title,msg,options)=>window.xlwChooseFactionAction(isPlayer,key,title,msg,options,{required:true,preventOverlayClose:true,preventExternalCancel:true});
   try {
-    const broomCondition=(field[opp+'front']||[]).filter(Boolean).length>=2;
-    for(const source of sources.filter(s=>matches(s.unit.card,'VLG-0053','掃把精'))) {
+    // Broom only triggers from its own front row against an opposing front unit in the same lane.
+    for(const source of sources.filter(s=>s.zone===side+'front'&&matches(s.unit.card,'VLG-0053','掃把精'))) {
       if(!live(source)||source.unit.xlwVillageEndTurn===turn)continue;
       source.unit.xlwVillageEndTurn=turn;
-      if(!broomCondition)continue;
-      // The nearest unit forward of a rear-row source can be its own front unit.
-      const targetZone=source.zone.endsWith('back')&&field[side+'front']?.[source.idx]?side+'front':field[opp+'front']?.[source.idx]?opp+'front':opp+'back';
+      const targetZone=opp+'front';
+      if((field[targetZone]||[]).filter(Boolean).length<2)continue;
       const target=field[targetZone]?.[source.idx];
       if(!target)continue;
       const moved=await xlwPushUnit(targetZone,source.idx,'back',{offBoardAction:'hand',sourceName:'掃把精',unitEffectOwner:isPlayer?'player':'enemy'});
@@ -20063,7 +20250,7 @@ async function castSpell(handIndex) {
       }
       render();
 
-      const playableUnits = hand.filter(c => c && c.type === "unit" && getCardTributeCost(c) <= 0 && !window.isVirtualUnit(c));
+      const playableUnits = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && getCardTributeCost(c) <= 0 && !window.isVirtualUnit(c));
       if (playableUnits.length > 0) {
         const summonChoices = playableUnits.map((c, i) => ({
           text: `${c.name} (★${c.stars || c.score || 0})`,
@@ -23157,6 +23344,7 @@ async function xlwResolveSummonCover(pending) {
 
 
 async function performSummonToSlot(zone, idx) {
+  const templePlay=selectedHandForSummon==="TEMPLE_PLAY" && typeof zone==="string" ? arguments[2] : null;
   let isSpecialSummon = false;
   let specialCard = null;
   if (typeof zone === "object") {
@@ -23208,15 +23396,15 @@ async function performSummonToSlot(zone, idx) {
   }
 
   // 前排優先檢查：前排戰線有空位時，單位只能先召喚到前排（除非前排滿了或具備直接召喚到後場的特性）
-  const cardToVerify = isSpecialSummon ? specialCard :
+  const cardToVerify = templePlay ? templePlay.card : isSpecialSummon ? specialCard :
     (selectedHandForSummon === "TRAVELER" ? LITTLE_TRAVELER :
     (selectedHandForSummon === "GRAVEYARD_DOG_POT" ? window.XLW_tempGraveCard :
     (tributeWaitingPosition && selectedTributeCard !== null ? selectedTributeCard :
     (typeof selectedHandForSummon === "number" || (typeof selectedHandForSummon === "string" && !isNaN(selectedHandForSummon)) ? hand[Number(selectedHandForSummon)] : null))));
   
   if (xlwIsTengu(cardToVerify) && (isSpecialSummon || !hand.includes(cardToVerify))) return;
-  if (cardToVerify && selectedHandForSummon !== "TRAVELER") {
-    const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"));
+  if (cardToVerify && (isSpecialSummon || selectedHandForSummon !== "TRAVELER")) {
+    const restriction = xlwBlueStarRequirement(cardToVerify, !isSpecialSummon || zone.startsWith("player_"), isSpecialSummon ? arguments[3]?.savageIII : null);
     if (restriction) {
       setStatus(restriction);
       return;
@@ -23310,8 +23498,11 @@ async function performSummonToSlot(zone, idx) {
     const summonAllowed=await window.xlwPrepareImmediateEffect(card,zone,idx,summonOwner);
     if(isMultiplayer&&summonOwner)summonMessageSent=true;
     if(!summonAllowed){render();if(isMultiplayer)sendFullGameStateToOpponent(false);return;}
+    await xlwAiSmallTrap(zone,idx);
+    if(!field[zone]?.[idx])return;
     await window.xlwResolveSoulImmediate?.(card,zone,idx,summonOwner);
     window.xlwResolveBabyReward?.(card,zone,idx,summonOwner);
+    window.xlwResolveLibraReward?.(card,zone,idx,summonOwner);
     if (card.id?.includes('VRT-0051') || card.name==='亡靈女孩') await window.xlwResolveGhostGirl(summonOwner);
     if (card.id?.includes('VRT-0017') || card.name==='小骨灰') await window.xlwResolveSmallAsh(summonOwner);
     if(card.id?.includes('VRT-0027')||card.name==='誤診的亡靈醫生')await window.xlwResolveMisdiagnosis(card,zone,idx,summonOwner);
@@ -23373,6 +23564,7 @@ async function performSummonToSlot(zone, idx) {
     }
 
     // 樹葉旅人 (SR-SPT-0029) 效果觸發：一回合限一次，你召喚小旅人時，召喚1個小旅人
+    await xlwAiSmallTrap(zone,idx);
     await xlwCheckAndTriggerLeafTraveler(isPlayerTraveler);
   } else {
     // 召喚手牌
@@ -23380,7 +23572,14 @@ async function performSummonToSlot(zone, idx) {
     let handIndex = Number(selectedHandForSummon);
     
     card = null;
-    if (selectedHandForSummon === "GRAVEYARD_UMBRELLA" || selectedHandForSummon === "GRAVEYARD_WELL" || selectedHandForSummon === "GRAVEYARD_GHOST_MEOW" || selectedHandForSummon === "GRAVEYARD_DOG_POT") {
+    if(templePlay){
+      const {sourcePile,payCost,onSourceTaken}=templePlay;
+      if(field[zone]?.[idx]||!payCost())return;
+      card=window.XLWDuelConsistency.takeKnownCard(sourcePile(),templePlay.card);
+      if(!card)return;
+      onSourceTaken();
+      templePlay.committed=true;
+    } else if (selectedHandForSummon === "GRAVEYARD_UMBRELLA" || selectedHandForSummon === "GRAVEYARD_WELL" || selectedHandForSummon === "GRAVEYARD_GHOST_MEOW" || selectedHandForSummon === "GRAVEYARD_DOG_POT") {
       card = window.XLW_tempGraveCard;
     } else {
       if (isTributeSummon && selectedTributeCard) {
@@ -23453,7 +23652,7 @@ async function performSummonToSlot(zone, idx) {
       window.XLW_bypassNormalSummonLimit = false;
       logBattle(`特殊召喚墓地單位 ${card.name} 到 ${zone.includes("front") ? "前排" : "後排"}${idx + 1}`);
     } else {
-      hand.splice(handIndex, 1);
+      if(!templePlay)hand.splice(handIndex, 1);
       window.xlwConsumeCurseSummon?.(zone);
       if (window.XLW_bypassNormalSummonLimit || xlwIsTengu(card)) {
         window.XLW_bypassNormalSummonLimit = false;
@@ -23533,7 +23732,7 @@ async function performSummonToSlot(zone, idx) {
     if (isMultiplayer) {
       if (!window.XLW_isFoodBallSummoning) {
         summonMessageSent = true;
-        const isFromHand = !isSpecialSummon && (selectedHandForSummon !== "TRAVELER" &&
+        const isFromHand = !isSpecialSummon && selectedHandForSummon!=="TEMPLE_PLAY" && (selectedHandForSummon !== "TRAVELER" &&
                             selectedHandForSummon !== "GRAVEYARD_UMBRELLA" &&
                             selectedHandForSummon !== "GRAVEYARD_WELL" &&
                             selectedHandForSummon !== "GRAVEYARD_GHOST_MEOW" &&
@@ -23599,6 +23798,7 @@ async function performSummonToSlot(zone, idx) {
       }
     }
 
+    if(field[zone]?.[idx]===summonedUnit)await xlwAiSmallTrap(zone,idx);
     if (!immediateEffectNegated) {
       if (!hasImmediateEffect(card)) await window.XLWDuelEvents?.beat();
       let mushroomZone = null, mushroomIdx = -1;
@@ -25031,7 +25231,7 @@ async function performSummonToSlot(zone, idx) {
       }
 
       // 進化野人: 野人寶寶 / 寶寶野人 (R-EWD-0021) 立即:從手牌額外召喚另外兩個不需祭品的野人
-      if (card.id === "R-EWD-0021" || card.name?.includes("野人寶寶") || card.name?.includes("寶寶野人")) {
+      if (card.id !== "SSR-EWD-0021" && (card.id === "R-EWD-0021" || card.name?.includes("野人寶寶") || card.name?.includes("寶寶野人"))) {
         const isPlayer = zone.startsWith("player_");
         if (isPlayer) {
           setTimeout(async () => {
@@ -25041,7 +25241,7 @@ async function performSummonToSlot(zone, idx) {
                 logBattle(`場上已無空格，無法繼續召喚野人。`);
                 break;
               }
-              const validSummons = hand.filter(c => c && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && (Number(c.tribute || 0) <= 0 || (typeof getCardTributeCost === "function" && getCardTributeCost(c) <= 0)));
+              const validSummons = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && (Number(c.tribute || 0) <= 0 || (typeof getCardTributeCost === "function" && getCardTributeCost(c) <= 0)));
               if (validSummons.length === 0) {
                 logBattle(`手牌中已無符合條件的不需祭品野人。`);
                 break;
@@ -25070,7 +25270,7 @@ async function performSummonToSlot(zone, idx) {
         } else {
           const enemyHand = window.XLW_ENEMY?.hand || [];
           for (let round = 1; round <= 2; round++) {
-            const validSummons = enemyHand.filter(c => c && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && Number(c.tribute || 0) <= 0);
+            const validSummons = enemyHand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && (c.faction?.includes("野人") || c.race?.includes("野人") || c.name?.includes("野人") || c.id?.includes("EWD")) && Number(c.tribute || 0) <= 0);
             if (validSummons.length === 0) break;
             const chosenCard = validSummons[0];
             const success = await window.xlwSpecialSummonUnit(chosenCard, false, {sourcePile: () => window.XLW_ENEMY?.hand});
@@ -25149,7 +25349,7 @@ async function performSummonToSlot(zone, idx) {
       if (card.id === "EVL-0002" || card.id === "SSR-EVL-0002" || card.name?.includes("妖精女王")) {
         const isPlayer = zone.startsWith("player_");
         if (isPlayer) {
-          const eligibleUnits = hand.filter(c => c && c.type === "unit" && Number(c.tribute || 0) <= 0);
+          const eligibleUnits = hand.filter(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && Number(c.tribute || 0) <= 0);
           const hasEmptySlot = ["player_front", "player_back"].some(z => field[z].some(u => u === null));
           if (eligibleUnits.length > 0 && hasEmptySlot) {
             setTimeout(async () => {
@@ -25169,7 +25369,7 @@ async function performSummonToSlot(zone, idx) {
           }
         } else if (window.XLW_ENEMY && window.XLW_ENEMY.hand) {
           const enemyHand = window.XLW_ENEMY.hand;
-          const eligibleIdx = enemyHand.findIndex(c => c && c.type === "unit" && Number(c.tribute || 0) <= 0);
+          const eligibleIdx = enemyHand.findIndex(c => c && !window.xlwIsSavageIII?.(c) && c.type === "unit" && Number(c.tribute || 0) <= 0);
           if (eligibleIdx >= 0) {
             const emptyEnemySlots = [];
             for (const z of ["enemy_front", "enemy_back"]) {
@@ -27046,26 +27246,6 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
           window.xlwTriggerOrcUntapSynergy(isPlayer);
         }
       }
-      else if (card.name?.includes("天秤座") || card.id === "SSSR-NMS-0068") {
-        let playerTotalStars = 0;
-        let enemyTotalStars = 0;
-        for (const z of ["player_front", "player_back"]) {
-          for (let i = 0; i < 5; i++) {
-            if (field[z][i]) playerTotalStars += getUnitStars(field[z][i], z, i);
-          }
-        }
-        for (const z of ["enemy_front", "enemy_back"]) {
-          for (let i = 0; i < 5; i++) {
-            if (field[z][i]) enemyTotalStars += getUnitStars(field[z][i], z, i);
-          }
-        }
-        const bonusToPlayer = Math.floor(enemyTotalStars / 2);
-        const bonusToEnemy = Math.floor(playerTotalStars / 2);
-        playerBonusScore += (window.xlwRewardWithDebbie?.(card,true,bonusToPlayer)??bonusToPlayer);
-        enemyBonusScore += bonusToEnemy;
-        logBattle(`✨ 星靈判官 天秤座 效果：我方場上星星加總 ${playerTotalStars}，對手場上星星加總 ${enemyTotalStars}。我方獲得 +${bonusToPlayer}★ 獎勵，對手獲得 +${bonusToEnemy}★ 獎勵！`);
-        renderScore();
-      }
       else if (card.name?.includes("戴比") || card.id === "SSR-ORC-0010") {
         window.XLW_debbieActive = true;
         logBattle("✨ 委託者 戴比 效果：準備在對手場上召喚小旅人，且我方場上所有獎勵單位的獎勵額外 +1！");
@@ -27509,7 +27689,7 @@ if (card.id === "VRT-0009" || card.name?.includes("打卡的酒醉鄉民")) {
         toIdx: idx
       }));
     } else if (!summonMessageSent) {
-      const isFromHand = !isSpecialSummon && (selectedHandForSummon !== "TRAVELER" &&
+      const isFromHand = !isSpecialSummon && selectedHandForSummon!=="TEMPLE_PLAY" && (selectedHandForSummon !== "TRAVELER" &&
                           selectedHandForSummon !== "GRAVEYARD_UMBRELLA" &&
                           selectedHandForSummon !== "GRAVEYARD_WELL" &&
                           selectedHandForSummon !== "GRAVEYARD_GHOST_MEOW" &&
@@ -30854,29 +31034,6 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
       }
     }
 
-    // 🤖 SR-RBT-0069 星兔浪人號-S: 戰鬥成功時，可使此單位被分開
-    if (attUnit.card && (attUnit.card.id === "SR-RBT-0069" || attUnit.card.name?.includes("星兔浪人號-S")) && attUnit.devourCards && attUnit.devourCards.length > 0) {
-      if (attSide === "player") {
-        const doSeparate = await showXLWConfirm("【星兔浪人號-S】拔刀分離", "戰鬥成功！是否將合體的機甲單位分開至戰場空格？");
-        if (doSeparate) {
-          const emptySlots = window.xlwGetEmptyPlayerSlots ? window.xlwGetEmptyPlayerSlots() : [];
-          if (emptySlots.length > 0) {
-            const separatedCard = attUnit.devourCards.pop().card;
-            const dest = emptySlots[0];
-            field[dest.zone][dest.idx] = {
-              card: separatedCard,
-              tapped: false,
-              attacking: false,
-              target: null,
-              summonedTurn: turn,
-              summonedZone: dest.zone
-            };
-            logBattle(`⚔️【星兔浪人號-S】合體卡【${separatedCard.name}】分離出擊至 ${dest.zone.includes("front") ? "前排" : "後排"}${dest.idx + 1}！`);
-            render();
-          }
-        }
-      }
-    }
   }
 
   // 統計與套用戰鬥成功獎勵：破壞抗性不會取消已成立的數值比較結果。
@@ -31411,6 +31568,10 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
     await xlwRecoverSamuraiCard(attZone.startsWith('player_')?'player':'enemy');
   }
 
+  window.XLWTrace?.combat?.(attacker,attZone,attIdx,defender,defZone,defIdx,attackerSuccess,defenderSuccess);
+  if (winner?.card?.id === "SR-RBT-0069") {
+    await xlwRoninVictory(winner,winnerZone,winnerIdx);
+  }
   return combatMsg;
   } finally {
     if (attackSpent && !options.piercingFollowup) window.XLWBattleFlow?.finish(attacker,field[attZone]?.[attIdx],attZone,attIdx,turn);
@@ -31449,7 +31610,9 @@ async function xlwAiPlayTengu() {
     if (!await window.xlwSpecialSummonUnit(card,false,{sourcePile:pile,asPlay:true})) break;
   }
 }
-function xlwBlueStarRequirement(card, isPlayer) {
+function xlwBlueStarRequirement(card, isPlayer, savageIII = null) {
+  if (/(?:^|-)EWD-0028(?:-|$)/.test(card?.id || '') || card?.name === '超級賽野人III')
+    return window.xlwSavageIIIAllowed?.(card,isPlayer,savageIII) ? '' : '【超級賽野人III】只能在我方場上的超級賽野人II被破壞後，從手牌額外打出。';
   if (xlwIsTengu(card)) return xlwTenguRestriction(isPlayer);
   const side = isPlayer ? "player_" : "enemy_";
   const units = [...(field[side + "front"] || []), ...(field[side + "back"] || [])];
@@ -35659,7 +35822,9 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
               summonedZone: chosenSlot.zone
             };
             logBattle(`✨ 對手 酒店不速之客 效果：從其手牌將【${chosenCard.name}】額外召喚至其 ${chosenSlot.zone.includes("front") ? "前排" : "後排"}${chosenSlot.idx + 1}！`);
+            window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
             await triggerAiSummonEffects(chosenCard, chosenSlot.zone, chosenSlot.idx);
+            await window.checkForPlayerSummonCounters(chosenCard,chosenSlot.zone,chosenSlot.idx,false);
             render();
           }
         }
@@ -36003,6 +36168,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   }
 
   await window.xlwResolveFairySoulCrystal?.(unit.card, owner === "player");
+  await window.xlwResolveSavageIII?.(unit, zone, idx);
   await window.xlwResolveSavageAfterDestruction?.(unit, zone);
 
   if (owner === "player" && (["EWD-0017", "SSR-EWD-0017"].includes(unit.card.id) || unit.card.name === "超級賽野人")) {
@@ -36043,6 +36209,7 @@ async function destroyUnit(zone, idx, owner, shouldExile, isCombatDestruction = 
   }
   return true;
   } finally {
+    window.XLW_savageIIIHandled?.delete(unit);
     activeDestructions.delete(unit);
   }
 }
@@ -39250,7 +39417,7 @@ async function runEnemyTurn() {
         };
         const hadAiDevour = aiPendingDevourCards && aiPendingDevourCards.length > 0;
         field[destZone][destIdx].card.creator = "enemy";
-        window.XLW_enemySummonCountThisTurn = 1;
+        window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
         logBattle(`🤖【對手 AI 召喚】打出單位【${card.name}】到${destZone.startsWith("player_") ? "我方" : "對手"}${destZone.includes("front") ? "前排" : "後排"}${destIdx + 1}！`);
         if (hadAiDevour && typeof window.xlwCheckCandyAdvisorSwallow === "function") {
           await window.xlwCheckCandyAdvisorSwallow(false);
@@ -39322,7 +39489,7 @@ async function runEnemyTurn() {
           summonedZone: destZone
         };
         field[destZone][destIdx].card.creator = "enemy";
-        window.XLW_enemySummonCountThisTurn = 1;
+        window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
         if (graveSummonCandidate) {
           logBattle(`🤖【對手 AI 召喚】打出墓地單位【${summonCard.name}】到對手${destZone === "enemy_front" ? "前排" : "後排"}${destIdx + 1}！`);
         } else {
@@ -39613,6 +39780,7 @@ async function runEnemyTurn() {
               summonedTurn: turn,
               summonedZone: tacticalDestZone
             };
+            window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
             field[tacticalDestZone][tacticalDestIdx].card.creator = "enemy";
             logBattle(`🤖【對手 AI 戰術佈陣】額外打出 0 祭品單位【${zeroTributeCandidate.name}】至對手${tacticalDestZone === "enemy_front" ? "前排" : "後排"}${tacticalDestIdx + 1}！`);
             render();
@@ -39636,7 +39804,8 @@ async function runEnemyTurn() {
                 summonedTurn: turn,
                 summonedZone: tacticalDestZone
               };
-              field[tacticalDestZone][tacticalDestIdx].card.creator = "enemy";
+              window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
+            field[tacticalDestZone][tacticalDestIdx].card.creator = "enemy";
               logBattle(`🌲【對手 AI 戰術佈陣】依規則未從手牌打出單位，強制從森林召喚【小旅人】至對手${tacticalDestZone === "enemy_front" ? "前排" : "後排"}${tacticalDestIdx + 1}！`);
               playTravelerSummonAnimation("#enemyForest", tacticalDestZone, tacticalDestIdx);
               render();
@@ -42739,11 +42908,7 @@ async function xlwResolveExpansionUnitClick(obj, zone, idx) {
     if ((obj.card.id?.includes("EWD-0039") || obj.card.name?.includes("野人傳教士")) && obj.missionaryTurn !== turn) {
       const myFC = window.xlwGetFactionFieldCard(true);
       if (myFC && myFC.templeStoredCards && myFC.templeStoredCards.length > 0) {
-        const doPreach = await showXLWConfirm("【野人傳教士】神殿傳道", "是否召喚【野神殿】下方的 1 張野人單位卡？");
-        if (doPreach) {
-          obj.missionaryTurn = turn;
-          const bCard = myFC.templeStoredCards.shift();
-          await window.xlwSpecialSummonUnit(bCard, true);
+        if(isMyTurn&&await xlwSummonTempleCard(true,obj)){
           render();
           return true;
         }
@@ -43047,6 +43212,7 @@ function renderField() {
 
         cardEl.onclick = async (e) => {
           e.stopPropagation();
+          if(window.XLW_mechPhase)return;
           
           if (window.XLW_Tutorial && window.XLW_Tutorial.active) {
             void window.XLW_Tutorial.handleInteraction("click_slot", { zone, idx, obj });
@@ -47051,9 +47217,13 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
       const card = JSON.parse(pf.dataset.card);
       const div = document.createElement("div");
       div.className = "field-magic-full-fixed";
-      div.innerHTML = `<img src="${card.image}"><div class="field-magic-title-fixed">${card.name}</div>`;
+      div.innerHTML = `<img src="${card.image}"><div class="field-magic-title-fixed">${card.name}${card.templeStoredCards?.length?" · "+card.templeStoredCards.length+" 張":""}</div>`;
       div.onclick = async (e) => {
         e.stopPropagation();
+        if(card.templeStoredCards?.length){
+          showGraveyardDetailModal(card.name+' 下方',card.templeStoredCards);
+          return;
+        }
         if (card.id === "R-EWD-0062" && await xlwShelterInSavageCave(pf, card)) return;
         if (card.id === "RBT-0018" || card.name === "分解場") {
           await window.xlwActivateDisassemblyField();
@@ -47177,9 +47347,13 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
       const card = JSON.parse(ef.dataset.card);
       const div = document.createElement("div");
       div.className = "field-magic-full-fixed";
-      div.innerHTML = `<img src="${card.image}"><div class="field-magic-title-fixed">${card.name}</div>`;
+      div.innerHTML = `<img src="${card.image}"><div class="field-magic-title-fixed">${card.name}${card.templeStoredCards?.length?" · "+card.templeStoredCards.length+" 張":""}</div>`;
       div.onclick = (e) => {
         e.stopPropagation();
+        if(card.templeStoredCards?.length){
+          showGraveyardDetailModal(card.name+' 下方',card.templeStoredCards);
+          return;
+        }
         showModal(card);
       };
       ef.appendChild(div);
@@ -51809,6 +51983,16 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       let settled = false;
       const attachedSlotCleanups = [];
       const refreshHighlights = [];
+      if(config.mechanicalStart>0){
+        for(let rank=0;rank<config.mechanicalStart;rank++){
+          const zone=rank%2?'player_back':'player_front';
+          const el=document.querySelector(`.slot[data-zone="${zone}"][data-index="${Math.floor(rank/2)}"]`);
+          if(!el)continue;
+          const old=el.style.filter,wasInert=el.inert;el.inert=true;
+          el.style.filter="grayscale(1) brightness(.46)";
+          attachedSlotCleanups.push(()=>{el.style.filter=old;el.inert=wasInert;});
+        }
+      }
 
       // Create floating prompt banner
       const promptBar = document.createElement("div");
@@ -52103,6 +52287,12 @@ function showXLWChoiceModal(title, message, options, config = {}) {
             : "height:64px;width:auto;vertical-align:middle;margin-left:8px";
           btn.appendChild(preview);
         }
+      }
+      if(options[optionIndex]?.locationLabel){
+        const label=document.createElement("span");
+        label.textContent=options[optionIndex].locationLabel;
+        label.style.cssText="position:absolute;top:2px;left:2px;background:#132136;color:#ffe298;padding:3px 6px;border-radius:5px;z-index:2";
+        btn.style.position="relative";btn.appendChild(label);
       }
       if(options[optionIndex]?.fusionPair){
         const pair=options[optionIndex].fusionPair;btn.textContent='';btn.classList.add('xlw-fusion-pair-choice');
@@ -52910,6 +53100,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
     </div>
   `;
   window.XLWResultPresentation?.decorate(panel,result);
+  window.XLWTrace?.attach?.(panel);
   panel.classList.add("show");
   logBattle(`遊戲提早結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
@@ -53211,6 +53402,7 @@ function executeGameOverCalculations(isCallGame = false) {
     </div>
   `;
   window.XLWResultPresentation?.decorate(panel,result);
+  window.XLWTrace?.attach?.(panel);
   panel.classList.add("show");
   logBattle(`遊戲結束！比分：我方 ${playerStars} ★ vs 對手 ${enemyStars} ★。${msg}`);
 }
@@ -57315,9 +57507,12 @@ window.xlwOnUnitUpgraded = async function(isPlayer, unit, newCard) {
 };
 
 window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
-  if (!card || xlwBlueStarRequirement(card, isPlayer)) return false;
+  if (!card || xlwBlueStarRequirement(card, isPlayer, options.savageIII)) return false;
   if (xlwIsTengu(card) && options.sourcePile?.() !== (isPlayer ? hand : window.XLW_ENEMY.hand)) return false;
   const destinationIsPlayer = options.destinationIsPlayer ?? isPlayer;
+  if (options.savageIII && (destinationIsPlayer !== isPlayer ||
+      options.sourcePile?.() !== (isPlayer ? hand : window.XLW_ENEMY?.hand) ||
+      options.tribute || options.templePlay || options.summonOnly)) return false;
   const emptySlots = destinationIsPlayer ? window.xlwGetEmptyPlayerSlots() : window.xlwGetEmptyEnemySlots();
   const tribute = options.tribute;
   const validTribute = () => isMyTurn && phase === "召喚階段" && !normalSummonUsed &&
@@ -57349,7 +57544,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
       value: i,
       boardTarget: {zone: s.zone, idx: s.idx, summon: !field[s.zone]?.[s.idx]}
     }));
-    const titlePrompt = (frontPriority && frontSlots.length > 0) ?
+    const titlePrompt = options.templePlay ? "額外打出【"+card.name+"】" : (frontPriority && frontSlots.length > 0) ?
       `特殊召喚 【${card.name}】 (前排優先)` :
       `特殊召喚 【${card.name}】`;
     const chosenIdx = await showXLWChoiceModal(titlePrompt, "請直接點擊亮起的場地格。", choices, {boardOnly: true,
@@ -57362,7 +57557,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   }
 
   if (options.validatePlacement && !options.validatePlacement(slot)) return false;
-  if (xlwBlueStarRequirement(card, isPlayer)) return false;
+  if (xlwBlueStarRequirement(card, isPlayer, options.savageIII)) return false;
   const placementAvailable = () => slot && (!field[slot.zone][slot.idx] ||
     (tribute && slot.zone === tribute.zone && slot.idx === tribute.idx && validTribute()));
   if (options.beforePlacement) {
@@ -57377,7 +57572,7 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   }
 
   // Additional hand plays use the full normal-play Immediate dispatcher, without spending a standard play.
-  if(slot && !field[slot.zone][slot.idx] && options.asPlay && isPlayer && options.sourcePile?.()===hand){
+  if(slot && !field[slot.zone][slot.idx] && options.asPlay && isPlayer && options.sourcePile?.()===hand && !options.savageIII){
     const live=window.XLWDuelConsistency.findKnownCard(hand,card);if(!live)return false;
     const saved={selectedHandForSummon,selectedTributeCard,tributeWaitingPosition,bypass:window.XLW_bypassNormalSummonLimit};
     try{
@@ -57390,6 +57585,17 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
   }
 
   if (slot && !field[slot.zone][slot.idx]) {
+    if(options.templePlay&&isPlayer){
+      const saved={selectedHandForSummon,selectedTributeCard,tributeWaitingPosition,bypass:window.XLW_bypassNormalSummonLimit};
+      try{
+        selectedHandForSummon="TEMPLE_PLAY";selectedTributeCard=null;tributeWaitingPosition=false;window.XLW_bypassNormalSummonLimit=true;
+        const play={...options,card,committed:false};
+        await performSummonToSlot(slot.zone,slot.idx,play);
+        return play.committed;
+      }finally{
+        selectedHandForSummon=saved.selectedHandForSummon;selectedTributeCard=saved.selectedTributeCard;tributeWaitingPosition=saved.tributeWaitingPosition;window.XLW_bypassNormalSummonLimit=saved.bypass;
+      }
+    }
     if (options.sourcePile) {
       const source = options.sourcePile();
       if (options.payCost && (!source?.includes(card) || !options.payCost())) return false;
@@ -57423,9 +57629,12 @@ window.xlwSpecialSummonUnit = async function(card, isPlayer, options = {}) {
       render();
       if (isMultiplayer) sendFullGameStateToOpponent(true);
     } else if (isPlayer) {
-      await performSummonToSlot(card, slot.zone, slot.idx);
+      if(options.savageIII)await performSummonToSlot(card, slot.zone, slot.idx, {savageIII:options.savageIII});
+      else await performSummonToSlot(card, slot.zone, slot.idx);
     } else {
+      window.XLW_enemySummonCountThisTurn = (window.XLW_enemySummonCountThisTurn || 0) + 1;
       await triggerAiSummonEffects(card, slot.zone, slot.idx);
+      if(!isMultiplayer)await window.checkForPlayerSummonCounters?.(card,slot.zone,slot.idx,false);
     }
     return true;
   }
