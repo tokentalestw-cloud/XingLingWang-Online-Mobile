@@ -1,0 +1,284 @@
+/* The ceremony is drawn in physical screen coordinates. The rotated
+   battlefield and its logical grid remain intact underneath. */
+:is(.battle-intro,.covenant,.opening-stage,.opening-details) {
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  padding:calc(var(--sky-top) + 8px) calc(var(--sky-right) + 10px)
+          calc(var(--sky-bottom) + 8px) calc(var(--sky-left) + 10px);
+  background:radial-gradient(ellipse at center,#102739cc,#081526ee 64%,#040a15f7);
+  text-align:center;
+}
+.ritual-dial,.ritual-dust {
+  position:absolute; inset:0; margin:auto; pointer-events:none; z-index:-1;
+}
+.ritual-dial {
+  width:min(106cqw,108cqh);aspect-ratio:1;
+  background:url('/static/assets/ui/home/dial.svg') center / contain no-repeat;
+  opacity:.29;
+}
+.ritual-dust {
+  background:radial-gradient(1.4px circle at 18% 28%,#dfc48f 55%,transparent 85%) 0 0/257px 191px,
+    radial-gradient(1.3px circle at 77% 54%,#a1d9ea 60%,transparent) 0 0/337px 253px;
+  animation:orbit-dust 11s alternate ease-in-out infinite;
+}
+:root[data-particles="low"] .ritual-dust {opacity:.45;animation:none}
+:root[data-particles="off"] .ritual-dust {display:none}
+@keyframes orbit-dust {from{opacity:.36;transform:translate(-3px,7px)}to{opacity:.83;transform:translate(2px,-6px)}}
+.ritual-kicker {
+  display:flex;justify-content:center;align-items:center;gap:.84em;
+  color:var(--gold-primary);font:bold clamp(13px,2.1cqh,21px)/1.25 var(--engraved);letter-spacing:.18em;
+}
+.ritual-kicker::before,.ritual-kicker::after {
+  content:"";width:4.9em;height:.6em;
+  background:linear-gradient(90deg,transparent,#cda872 75%,#fff2ce);
+  clip-path:polygon(0 48%,84% 38%,90% 0,100% 50%,90% 100%,84% 62%,0 52%);
+}
+.ritual-kicker::after {transform:scaleX(-1)}
+.ritual-title {
+  color:var(--gold-highlight);text-shadow:0 2px 2px #020713;
+  font:800 clamp(24px,5.5cqh,56px)/1.25 var(--engraved);
+  letter-spacing:.09em;margin:.1em 0;
+}
+:is(.opening-layout,.covenant-inner)>header p {margin:0;font-size:clamp(14px,2.15cqh,21px);line-height:1.4}
+:is(.opening-layout,.covenant-inner) {
+  width:100%;height:100%;min-height:0;display:grid;place-items:center;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  padding-block:clamp(3px,4cqh,46px);
+}
+:is(.opening-layout,.covenant-inner) .sky-button {font-size:clamp(15px,2.5cqh,22px)}
+:is(.opening-layout,.covenant-inner) .sky-button svg {width:1.25em;height:1.25em}
+
+/* The reveal and its skip button never own or extend a game timer. */
+.battle-intro {
+  cursor:pointer;
+  background:linear-gradient(90deg,#071628cc,#08152790 40% 60%,#071022cc),
+    url('/static/assets/ui/home/observatory.webp') center / cover;
+  animation:participation 1850ms linear both;
+}
+@keyframes participation {0%,100%{opacity:0}12%,81%{opacity:1}}
+.battle-intro .ritual-dust {animation:convergence .52s ease-out both}
+@keyframes convergence {from{transform:scale(1.7);opacity:.25}to{transform:scale(.22);opacity:.95}}
+.vs-stage {
+  width:min(99%,1500px);display:grid;grid-template-columns:1fr min(24cqw,32cqh) 1fr;
+  justify-items:center;align-items:center;
+}
+.vs-portrait {
+  --side-light:var(--ally-color);--start:-42%;
+  min-width:0;width:100%;display:grid;justify-items:center;
+  animation:challenge .4s .25s cubic-bezier(.18,.72,.34,1) both;
+}
+.vs-portrait:last-child {--side-light:var(--enemy-color);--start:42%}
+.vs-frame {
+  width:min(31cqw,39cqh,355px);
+  padding:4px;
+  border-radius:7px;
+  background:var(--sky-metal);
+  box-shadow:0 5px 11px #040914,0 0 0 2px #060e1c,0 1px 19px color-mix(in srgb,var(--side-light) 40%,transparent);
+}
+.vs-frame img {
+  display:block;width:100%;aspect-ratio:441/606;object-fit:contain;
+  border:2px solid #080f1a;border-radius:4px;background:var(--surface-primary);
+}
+.vs-details {
+  width:100%;margin-top:clamp(8px,2cqh,24px);
+  padding:4px 6px 8px;
+  background:linear-gradient(90deg,transparent,#0b1428e8 22% 78%,transparent);
+  text-shadow:0 2px 4px #010510;
+  animation:herald .22s .95s ease-out both;
+  overflow-wrap:anywhere;
+}
+.vs-details span {color:var(--side-light);font-size:clamp(14px,2.65cqh,22px);font-weight:700}
+.vs-details h2 {color:var(--gold-highlight);font:800 clamp(23px,5cqh,54px)/1.3 var(--engraved);margin:0}
+.vs-details p {
+  margin:.2em auto 0;font-size:clamp(14px,2.5cqh,24px);
+  max-width:96%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.versus-core {
+  width:100%;aspect-ratio:1;position:relative;
+  display:grid;place-items:center;
+  background:radial-gradient(circle,#091529 36%,#593d2e 37%,#f0d3a4 38%,transparent 39%),
+    url('/static/assets/ui/home/dial.svg') center / contain no-repeat;
+  animation:strike .3s .65s both;
+}
+.versus-core strong {
+  color:var(--gold-highlight);font:italic 800 min(8cqw,11cqh) Georgia,serif;letter-spacing:-.06em;
+  text-shadow:0 2px #6f4f32;
+}
+.versus-wave {
+  position:absolute;inset:11%;border:1.5px solid var(--gold-highlight);border-radius:50%;
+  box-shadow:0 0 15px #ffde9366;
+  animation:vs-wave .48s .8s both;
+}
+.versus-wave::before {
+  content:"";position:absolute;inset:-8%;
+  background:linear-gradient(90deg,transparent,#fae8b5,transparent);
+  clip-path:polygon(0 50%,46% 47%,50% 0,54% 47%,100% 50%,54% 53%,50% 100%,46% 53%);
+}
+#xlwSkipIntro {position:absolute;top:calc(var(--sky-top) + 8px);right:calc(var(--sky-right) + 10px);padding:5px 10px;font-size:14px}
+@keyframes challenge {from{opacity:0;transform:translateX(var(--start)) scale(.91)}to{opacity:1;transform:none}}
+@keyframes strike {0%{opacity:0;transform:scale(1.65)}78%{opacity:1;transform:scale(.94)}100%{opacity:1;transform:scale(1)}}
+@keyframes vs-wave {0%{opacity:0;transform:scale(.45)}21%{opacity:1}100%{opacity:0;transform:scale(2)}}
+@keyframes herald {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Perspective lives on the cards. Both physical faces use their own image,
+   with opposing normals, so the back of a texture can never show through. */
+#xlwOrderCards {
+  display:flex;align-items:center;justify-content:center;
+  gap:clamp(22px,6cqw,132px);perspective:1100px;
+}
+.xlw-order-card,.opening-card {
+  perspective:1000px;background:none;padding:0;border:0;box-shadow:none;
+  display:block;cursor:pointer;position:relative;
+  transition:transform .17s ease,opacity .18s ease;
+}
+.xlw-order-card {
+  width:min(36cqw,34cqh,366px);aspect-ratio:560/790;
+}
+.xlw-order-card:disabled {cursor:default;opacity:1}
+.xlw-order-card.is-unselected {opacity:.39;transform:scale(.93)}
+.order-flip,.opening-flip {
+  display:block;position:absolute;inset:0;
+  transform-style:preserve-3d;
+  transition:transform .4s ease-in-out;
+}
+.is-revealed .order-flip,.opening-card[aria-pressed=true] .opening-flip {transform:rotateY(180deg)}
+.order-side,.opening-side {
+  position:absolute;inset:0;display:block;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:var(--bg-primary);
+  border-radius:clamp(4px,1.1cqh,12px);
+  overflow:hidden;box-shadow:0 0 0 2px var(--gold-primary),0 6px 15px #000a;
+}
+.order-side img,.opening-side img {
+  display:block;width:100%;height:100%;
+  object-fit:contain;pointer-events:none;
+}
+.order-front,.opening-back {transform:rotateY(180deg)}
+.order-front strong,.opening-back > span {
+  position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:center;
+  padding:.45em .16em;gap:.2em;
+  font:800 clamp(18px,3.4cqh,34px)/1.34 var(--engraved);
+  color:var(--gold-highlight);background:#07111cf2;border-top:1px solid currentColor;
+}
+.covenant[data-winner=own] {--result-color:var(--ally-color)}
+.covenant[data-winner=enemy] {--result-color:var(--enemy-color)}
+.covenant .is-revealed .order-front {box-shadow:0 0 0 2px var(--gold-highlight),0 0 24px color-mix(in srgb,var(--result-color) 54%,transparent)}
+.covenant .is-revealed .order-front strong {color:var(--result-color);animation:herald .14s .38s both}
+.order-footer {display:grid;justify-items:center;gap:clamp(8px,1.8cqh,16px)}
+#xlwOrderActions {display:flex;gap:20px;justify-content:center}
+#xlwOrderActions:empty {display:none}
+.xlw-order-choice {min-width:min(39cqw,178px)}
+.order-rules {display:flex;gap:.75em;color:#d3dded;font-size:clamp(13px,2.1cqh,19px)}
+.order-rules span+span {padding-inline-start:.75em;border-inline-start:1px solid var(--gold-primary)}
+.covenant[data-stage=shuffling] .xlw-order-card {
+  --dir:1;animation:ritual-shuffle .72s ease-in-out both;
+}
+.covenant[data-stage=shuffling] .xlw-order-card:last-child {--dir:-1}
+@keyframes ritual-shuffle {
+  0%,100% {transform:none}
+  32% {transform:translateX(calc(75% * var(--dir))) rotate(calc(8deg * var(--dir))) scale(calc(1 - .06 * var(--dir)))}
+  65% {transform:translateX(calc(20% * var(--dir))) rotate(calc(-6deg * var(--dir))) scale(calc(1 + .04 * var(--dir)))}
+}
+@media(hover:hover) {
+  .xlw-order-card:enabled:hover,.opening-card:hover {transform:translateY(-4px) scale(1.06)}
+}
+.xlw-order-card:enabled:active, .opening-card:active {transform:translateY(-4px) scale(1.06)}
+.xlw-order-card:enabled:is(:hover,:active,:focus-visible) .order-side {box-shadow:0 0 0 3px var(--gold-highlight),0 5px 18px #0009}
+
+/* Use all available height between title and actions, independently of the
+   fan and the battlefield. Controls remain 44 CSS pixels at small sizes. */
+.opening-layout {padding-block:clamp(5px,3.4cqh,48px);row-gap:clamp(5px,1.8cqh,23px)}
+.opening-spread {
+  width:min(100%,1590px);height:100%;
+  container-type:size;
+  display:flex;align-items:center;justify-content:center;gap:clamp(12px,2.2cqw,44px);
+}
+.opening-tile {
+  flex:none;
+  width:min(22cqw,calc((100cqh - 61px) * .725),342px);
+  display:grid;gap:8px;justify-items:stretch;
+}
+.opening-card {width:100%;aspect-ratio:791/1087}
+.opening-card[aria-pressed=true] .opening-back {
+  box-shadow:0 0 0 2px #e79584,0 0 0 5px #6d2a35,0 5px 12px #0008;
+}
+.opening-back > span {font-size:clamp(14px,2.7cqh,24px);color:#ffdda9;background:#551c2ced;}
+.opening-inspect {
+  width:100%;min-width:0;display:flex;align-items:center;justify-content:center;
+  gap:.34em;min-height:44px;padding:2px 1px;
+  font:bold clamp(13px,1.55cqw,22px)/1.18 var(--engraved);
+  border:0;background:linear-gradient(90deg,transparent,#10283bbe,transparent);color:var(--gold-highlight);
+  cursor:zoom-in;box-shadow:none;
+}
+.opening-inspect span {overflow-wrap:anywhere;text-wrap:balance}
+.opening-inspect:hover {color:var(--ally-color)}
+.opening-inspect svg {width:1.12em;height:1.12em}
+.opening-layout footer {display:flex;align-items:center;justify-content:center;gap:clamp(12px,3cqw,28px)}
+#stableActionMulliganConfirm.sky-button {min-width:clamp(166px,22cqw,300px);padding:.7em 1em}
+.opening-count {font-size:clamp(14px,2.4cqh,22px);color:var(--text-primary);font-variant-numeric:tabular-nums}
+.opening-home,.opening-reset {position:absolute;top:calc(var(--sky-top) + var(--sky-edge));font-size:14px;padding:6px 11px}
+.opening-home {left:calc(var(--sky-left) + var(--sky-edge))}
+.opening-reset {right:calc(var(--sky-right) + var(--sky-edge))}
+body:has(#xlwOpeningHand) :is(.hand-panel,#hudNotices) {visibility:hidden}
+.opening-stage.dealing {pointer-events:none;background:none}
+.opening-stage.dealing :is(header,footer,.opening-inspect,.opening-home,.opening-reset,.ritual-dust,.ritual-dial),
+.opening-stage.dealing .opening-back > span {visibility:hidden}
+
+/* Local inspector uses only the current player's hand. */
+.opening-details {grid-template:minmax(0,1fr) / minmax(0,1fr);background:#020815bb}
+.opening-details .sky-panel {
+  display:grid;min-height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,47%) minmax(0,1fr);gap:clamp(12px,3cqw,46px);
+  padding:clamp(10px,2.4cqh,30px);width:min(100%,920px);height:min(100%,640px);
+}
+.opening-enlargement {min-width:0;min-height:0}
+.opening-enlargement img {width:100%;height:100%;display:block;object-fit:contain}
+.opening-reading {min-height:0;display:grid;gap:8px;grid-template-rows:auto minmax(0,1fr) auto;text-align:left}
+.opening-reading header {display:flex;justify-content:space-between;align-items:center;color:var(--gold-primary)}
+.opening-reading article {
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding-right:.5em;overflow-wrap:anywhere;font-size:clamp(15px,2.5cqh,22px);
+}
+.opening-reading h2 {font:800 1.5em/1.3 var(--engraved);color:var(--gold-highlight);margin:0}
+.opening-reading p {margin:.55em 0;line-height:1.6}
+.opening-reading .opening-stats {font-size:.9em;color:var(--ally-color)}
+.opening-pages {display:flex;align-items:center;justify-content:space-between;gap:.45em}
+.opening-pages .sky-button,.inspect-close {padding:6px;font-size:15px}
+.opening-pages .primary {flex:1}
+
+@container (max-height:540px) {
+  :is(.opening-layout,.covenant-inner) {padding-block:0}
+  .opening-layout {row-gap:4px}
+  .ritual-kicker {font-size:12px}
+  .ritual-title {font-size:23px;margin:.06em 0}
+  :is(.opening-layout,.covenant-inner)>header p {font-size:13px}
+  .opening-tile {width:min(22cqw,calc((100cqh - 60px) * .724))}
+  .xlw-order-card {width:min(35cqw,calc((100cqh - 174px) * .71))}
+  .opening-home,.opening-reset {top:calc(var(--sky-top) + 6px)}
+  .vs-frame {width:min(27cqw,33cqh)}
+}
+@container (orientation:portrait) {
+  .opening-spread {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;justify-items:center;gap:6px}
+  .opening-tile {width:min(45cqw,calc((50cqh - 58px) * .72))}
+  .opening-layout {row-gap:5px}
+  .opening-home,.opening-reset {padding:4px 6px;top:calc(var(--sky-top) + 7px)}
+  .opening-home svg,.opening-reset svg {display:none}
+  .ritual-kicker {font-size:13px}
+  .ritual-kicker::before,.ritual-kicker::after {width:2.2em}
+  .ritual-title {font-size:31px;margin:.17em 0}
+  .opening-layout > header p {font-size:13px}
+  .opening-details .sky-panel {grid-template-columns:1fr;grid-template-rows:minmax(0,55%) minmax(0,1fr);height:100%}
+  .covenant-inner {padding-block:10cqh}
+  .order-rules {font-size:12px;gap:6px}
+  .xlw-order-choice {padding:6px 9px}
+  .vs-stage {grid-template-columns:1fr;gap:6px}
+  .vs-frame {width:min(49cqw,20cqh)}
+  .vs-details {padding-block:2px;margin-top:4px}
+  .vs-details h2 {font-size:23px}
+  .vs-details p,.vs-details span {font-size:14px}
+  .versus-core {width:min(29cqw,14cqh)}
+}
+:root[data-reduced=true] :is(.order-flip,.opening-flip,.covenant .order-front strong) {transition:none;animation:none}
+@media(prefers-reduced-motion:reduce) {
+  .ritual-dust,.order-flip,.opening-flip,.covenant .order-front strong {transition:none;animation:none}
+}

@@ -1932,7 +1932,13 @@ function newGame() {
   clearModes(false, true);
 
   // 開局先不抽卡，也不進入Mulligan！先開始投擲硬幣流程！
+  // An in-match restart must retire the old hand and clock before the ceremony.
+  phase = "未開始";
+  mulliganActive = false;
+  selectedMulliganIndexes.clear();
+  window.XLW_turnClock?.reset();
   startSinglePlayerCoinToss();
+  render();
 }
 
 function shuffle(arr) {
@@ -2526,111 +2532,11 @@ function xlwMagicPointLabel(card) {
   return Number.isFinite(value) ? '法力 ' + value : '';
 }
 
-window.xlwOpenMulliganInspector = function(cardIdx) {
-  if (!mulliganActive || !hand || cardIdx < 0 || cardIdx >= hand.length) return;
-  window.xlwCurrentMulliganInspectIndex = cardIdx;
-
-  const card = hand[cardIdx];
-  if (!card) return;
-
-  let overlay = document.getElementById("xlwMulliganInspectorModal");
-  if (!overlay) {
-    overlay = document.createElement("div");
-    overlay.id = "xlwMulliganInspectorModal";
-    overlay.className = "xlw-mulligan-modal-overlay";
-    overlay.onclick = (e) => {
-      if (e.target === overlay) {
-        window.xlwCloseMulliganInspector();
-      }
-    };
-    document.body.appendChild(overlay);
-  }
-
-  const isSelected = selectedMulliganIndexes.has(cardIdx);
-  const total = hand.length;
-
-  const mana = xlwMagicPointLabel(card);
-  const metaStats = card.type === "unit"
-    ? `<span class="xlw-tag atk">⚔️ 攻: ${card.attack ?? card.atk ?? 0}</span>
-       <span class="xlw-tag score">⭐ 星數: ${card.score ?? card.stars ?? 1}★</span>
-       <span class="xlw-tag cost">👑 祭品: ${typeof getCardTributeCost === "function" ? getCardTributeCost(card) : (card.tribute || 0)} 隻</span>`
-    : `<span class="xlw-tag magic">✨ 魔法: ${card.art_subtype || card.magic_type || "通常魔法"}</span>
-       ${mana ? `<span class="xlw-tag cost">${mana}</span>` : ""}`;
-
-  overlay.innerHTML = `
-    <div class="xlw-mulligan-modal-box" onclick="event.stopPropagation()">
-      <div class="xlw-mulligan-header">
-        <div class="xlw-mulligan-header-title">
-          <span>🃏 起手換牌效果檢視</span>
-          <span class="xlw-mulligan-idx-badge">卡牌 ${cardIdx + 1} / ${total}</span>
-        </div>
-        <button class="xlw-mulligan-close-btn" type="button" title="關閉檢視" onclick="window.xlwCloseMulliganInspector()">✕</button>
-      </div>
-
-      <div class="xlw-mulligan-body">
-        <div class="xlw-mulligan-img-col">
-          <img class="xlw-mulligan-img" src="${card.image || '/static/card_back.jpeg'}" alt="${card.name}" onerror="this.onerror=null;this.src='/static/card_back.jpeg';">
-        </div>
-
-        <div class="xlw-mulligan-info-col">
-          <div class="xlw-mulligan-card-name">${card.name}</div>
-          <div class="xlw-mulligan-tags">
-            <span class="xlw-tag faction">${card.faction || card.deck || "中立"}</span>
-            <span class="xlw-tag type">${card.type === "unit" ? "單位卡" : "魔法卡"}</span>
-            ${metaStats}
-          </div>
-
-          <div class="xlw-mulligan-effect-box">
-            <div class="xlw-mulligan-effect-title">📜 卡牌效果詳情</div>
-            <div class="xlw-mulligan-effect-content">${(card.effect_text && card.effect_text.trim()) ? card.effect_text : "此卡牌為基礎單位，無特殊效果。"}</div>
-          </div>
-
-          <div class="xlw-mulligan-decision-wrap">
-            <button id="xlwMulliganToggleBtn" class="xlw-mulligan-toggle-btn ${isSelected ? "selected-replace" : "selected-keep"}" type="button" onclick="window.xlwMulliganToggleFromModal(${cardIdx})">
-              ${isSelected ? "🔄 目前設定：【預定替換】（點擊改為【保留】）" : "✅ 目前設定：【保留此卡】（點擊改為【替換】）"}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="xlw-mulligan-footer">
-        <button class="xlw-mulligan-nav-btn prev" type="button" ${cardIdx <= 0 ? "disabled" : ""} onclick="window.xlwOpenMulliganInspector(${cardIdx - 1})">
-          ◀ 上一張
-        </button>
-        <button class="xlw-mulligan-done-btn" type="button" onclick="window.xlwCloseMulliganInspector()">
-          關閉檢視 (返回手牌)
-        </button>
-        <button class="xlw-mulligan-nav-btn next" type="button" ${cardIdx >= total - 1 ? "disabled" : ""} onclick="window.xlwOpenMulliganInspector(${cardIdx + 1})">
-          下一張 ▶
-        </button>
-      </div>
-    </div>
-  `;
-  overlay.style.display = "flex";
-};
-
-window.xlwCloseMulliganInspector = function() {
-  const overlay = document.getElementById("xlwMulliganInspectorModal");
-  if (overlay) {
-    overlay.style.display = "none";
-  }
-  window.xlwCurrentMulliganInspectIndex = null;
-};
-
-window.xlwMulliganToggleFromModal = function(cardIdx) {
-  if (!mulliganActive) return;
-  toggleMulliganCard(cardIdx);
-  const btn = document.getElementById("xlwMulliganToggleBtn");
-  if (btn) {
-    const isNowSelected = selectedMulliganIndexes.has(cardIdx);
-    if (isNowSelected) {
-      btn.className = "xlw-mulligan-toggle-btn selected-replace";
-      btn.innerHTML = "🔄 目前設定：【預定替換】（點擊改為【保留】）";
-    } else {
-      btn.className = "xlw-mulligan-toggle-btn selected-keep";
-      btn.innerHTML = "✅ 目前設定：【保留此卡】（點擊改為【替換】）";
-    }
-  }
+// Compatibility entry points still use the original hand indices and toggle.
+window.xlwOpenMulliganInspector = cardIdx => window.XLWCeremony?.inspect(cardIdx);
+window.xlwCloseMulliganInspector = () => window.XLWCeremony?.closeInspector();
+window.xlwMulliganToggleFromModal = cardIdx => {
+  if (mulliganActive && hand[cardIdx]) toggleMulliganCard(cardIdx);
 };
 
 async function confirmMulligan() {
@@ -2669,7 +2575,8 @@ async function confirmMulligan() {
 
   mulliganActive = false;
   selectedMulliganIndexes.clear();
-  
+  window.XLWCeremony?.exchange(hand, idxes);
+
   if (isMultiplayer) {
     // 廣播給對手說我們 Mulligan 好了，並同步換牌後的手牌與牌庫
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -47185,6 +47092,16 @@ function renderStablePanel() {
   window.XLWTouchActions?.bind(panel);
   const setContent = markup => window.XLWBattleFlow.renderPanel(panel, markup);
   const {label, choices} = window.XLWHud;
+
+  // Tutorial spotlights still target the original fan and stable action panel.
+  const opening = mulliganActive && phase === "起手換牌" && window.XLW_gameInProgress &&
+    !window.XLW_Tutorial?.active && !window.XLW_isPuzzleMode;
+  if (opening && window.XLWCeremony) {
+    setContent("");
+    window.XLWCeremony.sync(hand, selectedMulliganIndexes, isMultiplayer, window.XLW_coinTossFirstGo);
+    return;
+  }
+  window.XLWCeremony?.sync(null);
 
   if (xlwSpellActionPending()) {
     setContent(`<div role="status">${xlwPendingRequiredSpellTarget() ? '請點選場上的合法單位完成魔法效果' : '魔法連鎖處理中'}</div>
