@@ -78,13 +78,18 @@ def matrix(browser, mobile):
             checks.append(dict(screen=stage,width=w,height=h,touch=mobile,issues=issues))
             if args.all_images or w in (1366,844,390,667) or issues:
                 # Wait for visible artwork only. Offscreen print grids stay lazy.
-                p.wait_for_function("""() => [...document.querySelectorAll(
-                    '.prep-scroll img, .home-world img, .prep-stage img, .opening-card img'
-                )].every(img => {
-                    const r=img.getBoundingClientRect(), area=img.closest('.prep-scroll')?.getBoundingClientRect();
-                    return !r.width || !r.height || r.bottom <= (area?.top ?? 0) ||
-                        r.top >= (area?.bottom ?? innerHeight) || (img.complete && img.naturalWidth > 0);
-                })""")
+                p.evaluate("""async () => {
+                    const images = document.querySelectorAll(
+                        '.prep-scroll img, .home-world img, .prep-stage img, .opening-card img'
+                    );
+                    const visible = [...images].filter(img => {
+                        const r=img.getBoundingClientRect(), area=img.closest('.prep-scroll')?.getBoundingClientRect();
+                        return r.width && r.height && r.bottom > (area?.top ?? 0) &&
+                            r.top < (area?.bottom ?? innerHeight);
+                    });
+                    // A completed request can still be waiting for async decoding.
+                    await Promise.all(visible.map(img => img.decode()));
+                }""")
                 p.wait_for_timeout(160)
                 save(p,f'{stage}-{w}')
         print(stage,len(sizes),'viewports',len(errors),'errors so far',flush=True)
