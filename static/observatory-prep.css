@@ -288,7 +288,8 @@
 .prep-print-grid figure {margin:0}
 .prep-print-grid img {width:100%;display:block;aspect-ratio:.72;object-fit:contain}
 .prep-print-grid figcaption {font:600 14px/1.35 sans-serif;color:var(--text-primary);padding-top:5px;overflow-wrap:anywhere}
-.prep-small {height:auto;max-height:100%;width:min(610px,100%);padding-block:18px}
+.prep-dialog:has(.prep-decks),.prep-small {height:auto;max-height:100%}
+.prep-small {width:min(610px,100%);padding-block:18px}
 .prep-error-reason {overflow-wrap:anywhere;line-height:1.7;font-size:16px;margin:0}
 .prep-small .sky-button {font-size:14px;padding:6px 12px}
 @media(hover:hover) {

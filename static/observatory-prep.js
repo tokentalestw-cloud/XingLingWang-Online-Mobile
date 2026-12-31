@@ -307,7 +307,11 @@ window.XLWPrep = (() => {
     }
     search.oninput = ()=>filter(latest);
     search.onkeydown = event => {
-      if (event.key==='Enter') grid.querySelector('button')?.click();
+      if (event.key!=='Enter' || event.isComposing) return;
+      // The next browser page focuses its Back button. Suppress the native
+      // Enter click on that new focus target for the same keystroke.
+      event.preventDefault();
+      grid.querySelector('button')?.click();
     };
     filter(false);
   }
