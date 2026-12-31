@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   
-  <title>星靈王 Web Final - 卡牌對戰</title>
-  <link rel="stylesheet" href="/static/style_v8.css?v=celestial-1">
-  <link rel="stylesheet" href="/static/royal_hud.css?v=celestial-1">
+  <title>星靈王</title>
+  <link rel="stylesheet" href="/static/style_v8.css?v=observatory-2">
+  <link rel="stylesheet" href="/static/royal_hud.css?v=observatory-2">
   <link rel="stylesheet" href="/static/circus_wheel.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,56 +71,14 @@
   <meta name="theme-color" content="#161020">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script src="/static/mobile_viewport.js?v=20261031-turn-order-v11a"></script>
+  <link rel="stylesheet" href="/static/celestial.css">
+  <link rel="stylesheet" href="/static/observatory.css">
+  <link rel="stylesheet" href="/static/observatory-home.css">
+  <link rel="stylesheet" href="/static/observatory-system.css">
+  <link rel="stylesheet" href="/static/observatory-ceremony.css">
+  <link rel="stylesheet" href="/static/observatory-prep.css">
+  <script src="/static/observatory.js"></script>
   <style>
-    /* 避免首頁載入時棋盤畫面一閃而過 (Prevent initial board flash on load) */
-    #xlwWelcomeOverlay {
-      display: flex !important;
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      width: 100% !important;
-      height: 100% !important;
-      background: radial-gradient(circle at 50% 50%, #170d2a 0%, #070509 100%) !important;
-      z-index: 150000 !important;
-    }
-    /* The welcome screen fills the rotated body's axes, not the physical viewport. */
-    #xlwWelcomeOverlay {
-      box-sizing: border-box;
-      align-items: flex-start !important;
-      overflow: hidden auto !important;
-      overscroll-behavior: contain;
-      container: xlw-welcome / size;
-      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-               max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-    }
-    html.xlw-force-landscape #xlwWelcomeOverlay {
-      padding: max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
-               max(10px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-top));
-    }
-    #xlwWelcomeOverlay .welcome-container {
-      margin: auto;
-      flex: 0 0 auto;
-      max-width: 100%;
-      transform: none !important;
-    }
-    #xlwWelcomeOverlay .welcome-menu {
-      max-width: min(440px, calc(100cqw - 8px)) !important;
-    }
-    @container xlw-welcome (max-height: 400px) {
-      #xlwWelcomeOverlay .welcome-container { gap: 6px !important; }
-      #xlwWelcomeOverlay .welcome-title-eng { font-size: 18px !important; }
-      #xlwWelcomeOverlay .welcome-title-chn { font-size: 28px !important; }
-      #xlwWelcomeOverlay .mascot-container { height: 36px; margin: 0; }
-      #xlwWelcomeOverlay .bouncing-mascot { width: 38px; height: 38px; }
-      #xlwWelcomeOverlay .welcome-menu { gap: 6px 10px !important; }
-      #xlwWelcomeOverlay .menu-btn { padding: 6px 10px !important; font-size: 15px !important; }
-      #xlwWelcomeOverlay .welcome-footer { margin-top: 2px; }
-    }
-    @container xlw-welcome (max-height: 320px) {
-      #xlwReconnectNoticeBanner { margin-bottom: 0 !important; padding: 5px 10px !important; }
-      #xlwWelcomeOverlay .mascot-container { height: 28px; }
-      #xlwWelcomeOverlay .bouncing-mascot { width: 30px; height: 30px; }
-    }
     body:not(.xlw-game-started):not(.xlw-direct-room) :is(#stableActionPanel, #phaseDisplayPanelHard) {
       display: none !important;
     }
@@ -146,115 +104,52 @@
 </head>
 <body class="xlw-royal-ui">
 
-  <!-- 🐱 貓咪大戰爭風格之星靈王登入歡迎首頁 (Battle Cats Style Welcome Splash Screen) -->
-  <div id="xlwWelcomeOverlay" class="xlw-welcome-overlay">
-    <div class="welcome-background-glow"></div>
-    <div class="welcome-sparkles"></div>
-    
-    <!-- 漂浮裝飾星靈卡牌 -->
-    <div class="floating-deco-card card-left"></div>
-    <div class="floating-deco-card card-right"></div>
-
-    <div class="welcome-container">
-      <!-- 經典發光大標題 -->
-      <div class="welcome-title-box">
-        <h1 class="welcome-title-eng">XINGLINGWANG</h1>
-        <h2 class="welcome-title-chn">星 靈 王</h2>
+  <main id="xlwWelcomeOverlay" class="sky-screen" aria-label="星靈王首頁">
+    <div class="home-world" aria-hidden="true">
+      <img class="home-ruins" src="/static/assets/ui/home/observatory.webp" alt="" loading="lazy" decoding="async">
+      <div class="home-sky"></div>
+      <div class="home-orrery"></div>
+      <div class="home-meteor"></div>
+      <img class="home-hero home-yuki" src="/static/summon_fx/yuki_summon_poster_v2.webp" alt="" loading="lazy">
+      <img class="home-hero home-annie" src="/static/summon_fx/annie_summon_poster_v4.webp" alt="" loading="lazy">
+      <div class="home-cards home-west">
+        <img src="/static/assets/ui/factions/機械軍團.webp" alt="" loading="lazy">
+        <img src="/static/assets/ui/factions/妖怪村莊.webp" alt="" loading="lazy">
       </div>
-
-      <!-- 貓咪大戰爭風格：萌動 Bouncing 星靈貓貓吉祥物 -->
-      <div class="mascot-container">
-        <div class="bouncing-mascot mascot-cat"></div>
-        <div class="bouncing-mascot mascot-beast"></div>
+      <div class="home-cards home-east">
+        <img src="/static/assets/ui/factions/獸人.webp" alt="" loading="lazy">
+        <img src="/static/assets/ui/factions/喵喵賊.webp" alt="" loading="lazy">
       </div>
-
-      <!-- 斷線/暫離回歸提示橫幅 (若有保存的連線房間) -->
-      <div id="xlwReconnectNoticeBanner" style="display: none; margin-bottom: 14px; padding: 10px 14px; background: rgba(22, 16, 36, 0.94); border: 1.5px solid #ffd76a; border-radius: 10px; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,0.7); max-width: 320px; width: 90%; box-sizing: border-box;">
-        <div style="font-size: 13px; color: #ffd76a; font-weight: bold; margin-bottom: 6px; letter-spacing: 0.5px;">
-          ⚡ 偵測到未結束的線上對戰 (房號: <span id="xlwSavedRoomIdText" style="color: #fff; font-size: 15px; font-weight: 900;"></span>)
-        </div>
-        <div style="display: flex; gap: 8px; justify-content: center;">
-          <button type="button" onclick="if(window.xlwResumeSavedOnlineRoom) window.xlwResumeSavedOnlineRoom()" style="padding: 5px 14px; background: linear-gradient(135deg, #ffd76a, #d4af37); color: #0f0b0b; border: none; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">⚡ 重回房間</button>
-          <button type="button" onclick="if(window.xlwClearOnlineSession) window.xlwClearOnlineSession(); const b = document.getElementById('xlwReconnectNoticeBanner'); if(b) b.style.display='none';" style="padding: 5px 12px; background: rgba(255,255,255,0.12); color: #ddd; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; font-size: 12px; cursor: pointer;">✖ 放棄清除</button>
-        </div>
-      </div>
-
-      <script>
-        window.xlwRequestWelcomeAction = action => {
-          const status = document.getElementById("xlwWelcomeLoadingStatus");
-          const run = window.xlwRunWelcomeAction;
-          if (run) run(action);
-          else {
-            window.xlwQueuedWelcomeAction = action;
-            status.textContent = "正在準備遊戲資料…";
-          }
-        };
-      </script>
-      <p id="xlwWelcomeLoadingStatus" role="status" aria-live="polite"></p>
-      <!-- 三大遊戲模式主入口按鈕 -->
-      <div class="welcome-menu">
-        <button class="menu-btn menu-ai" id="xlwWelcomeAiBtn" onclick="window.xlwRequestWelcomeAction('single')">
-          <span class="btn-icon">⚔️</span>
-          <span class="btn-text" id="xlwAiBtnText">單人對抗 AI</span>
-          <span class="btn-shine"></span>
-        </button>
-        
-        <button class="menu-btn menu-multi" id="xlwWelcomeMultiBtn" onclick="window.xlwRequestWelcomeAction('multi')">
-          <span class="btn-icon">🌐</span>
-          <span class="btn-text" id="xlwMultiBtnText">線上雙人對決</span>
-          <span class="btn-shine"></span>
-        </button>
-        
-        <button class="menu-btn menu-tutorial" id="xlwWelcomeTutorialBtn" onclick="window.xlwRequestWelcomeAction('tutorial')">
-          <span class="btn-icon">🎓</span>
-          <span class="btn-text" id="xlwTutorialBtnText">新手教學模式</span>
-          <span class="btn-shine"></span>
-        </button>
-
-        <button class="menu-btn menu-puzzle" id="xlwWelcomePuzzleBtn" onclick="window.xlwRequestWelcomeAction('puzzle')">
-          <span class="btn-icon">🧩</span>
-          <span class="btn-text" id="xlwPuzzleBtnText">殘局挑戰</span>
-          <span class="btn-shine"></span>
-        </button>
-
-        <style>#xlwLocalCardEditor:not([data-local-enabled="true"]){display:none!important}</style>
-        <a id="xlwLocalCardEditor" class="menu-btn menu-builder" href="/static/admin.html" hidden
-           style="display:none; text-decoration:none">
-          <span class="btn-icon">📝</span>
-          <span class="btn-text">卡牌資料編輯器</span>
-          <span class="btn-shine"></span>
-        </a>
-        <script>
-          if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) document.getElementById("xlwLocalCardEditor")?.remove();
-          if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-            fetch("/api/deck-account", {cache: "no-store"})
-              .then(response => response.ok ? response.json() : null)
-              .then(account => {
-                if (!account?.local) return;
-                const editor = document.getElementById("xlwLocalCardEditor");
-                editor.dataset.localEnabled = "true";
-                editor.hidden = false;
-                editor.style.removeProperty("display");
-              })
-              .catch(() => {});
-          }
-        </script>
-        <a class="menu-btn menu-builder" href="/static/match_history.html" style="text-decoration:none;grid-column:span 1!important"><span class="btn-icon">🏆</span><span class="btn-text">雲端對戰戰績</span><span class="btn-shine"></span></a>
-        <a href="/static/deck_builder.html?v=20261205-captive-score-v1" style="text-decoration: none; width: 100%; display: flex; justify-content: center;grid-column:span 1!important">
-          <button class="menu-btn menu-builder" type="button">
-            <span class="btn-icon">🎴</span>
-            <span class="btn-text">牌組編輯器</span>
-            <span class="btn-shine"></span>
-          </button>
-        </a>
-      </div>
-      
-      <!-- 底部版權聲明 -->
-      <div class="welcome-footer">
-        © 2026 XINGLINGWANG Studio. All Rights Reserved.
-      </div>
+      <div class="home-sparks"></div>
     </div>
-  </div>
+    <div class="home-tools">
+      <a id="xlwLocalCardEditor" href="/static/admin.html" hidden aria-label="卡牌資料編輯器" title="卡牌資料編輯器（本機）" data-emblem="card"></a>
+      <button type="button" id="homeSettings" aria-label="遊戲設定" title="遊戲設定" data-emblem="settings"></button>
+    </div>
+    <div class="home-center">
+      <h1 class="home-title"><img alt="星靈王" src="/static/assets/ui/home/crown.svg" fetchpriority="high"></h1>
+      <p id="xlwWelcomeLoadingStatus" role="status" aria-live="polite"></p>
+      <nav class="home-menu" aria-label="遊戲模式">
+        <button class="home-key solo" id="xlwWelcomeAiBtn" data-mode="single">
+          <img alt="" src="/static/assets/ui/icons/crystal.svg"><span id="xlwAiBtnText">單人對抗 AI</span>
+        </button>
+        <button class="home-key duel" id="xlwWelcomeMultiBtn" data-mode="multi">
+          <img alt="" src="/static/assets/ui/icons/duel.svg"><span id="xlwMultiBtnText">線上雙人對決</span>
+        </button>
+        <button class="home-key side" id="xlwWelcomeTutorialBtn" data-mode="tutorial" data-emblem="book"><span id="xlwTutorialBtnText">新手教學</span></button>
+        <button class="home-key side" id="xlwWelcomePuzzleBtn" data-mode="puzzle" data-emblem="puzzle"><span id="xlwPuzzleBtnText">殘局挑戰</span></button>
+        <a class="home-key link" href="/static/deck_builder.html?v=20261205-captive-score-v1" data-emblem="card"><span>牌組編輯器</span></a>
+        <a class="home-key link" href="/static/match_history.html" data-emblem="trophy"><span>雲端對戰戰績</span></a>
+      </nav>
+    </div>
+    <div id="xlwReconnectNoticeBanner" class="sky-panel" role="region" aria-label="未結束的線上對戰" style="display:none">
+      <p>尚有進行中的對戰　房號 <strong id="xlwSavedRoomIdText"></strong></p>
+      <button type="button" class="sky-button primary" onclick="window.xlwResumeSavedOnlineRoom()">重返對戰</button>
+      <button type="button" class="sky-button" onclick="window.xlwClearOnlineSession();this.parentElement.style.display='none'">清除紀錄</button>
+    </div>
+    <small class="home-credit">© 2026 XINGLINGWANG Studio</small>
+  </main>
+  <script src="/static/observatory-home.js"></script>
 
   <!-- 獨立置頂最右上角功能按鈕列 (返回首頁在最右側) -->
   <div id="xlwFixedTopRightActionBar" class="xlw-fixed-top-right-action-bar" style="display: none !important;">
@@ -983,34 +878,37 @@
   </section>
   
   <!-- 雙人對決房間 -->
-  <div id="multiplayerLobby" role="dialog" aria-modal="true" aria-labelledby="xlwLobbyTitle" style="display: none !important;">
-    <section class="xlw-order-panel xlw-lobby-panel">
+  <div id="multiplayerLobby" class="sky-screen" data-sky-dialog role="dialog" aria-modal="true" aria-labelledby="xlwLobbyTitle" style="display: none !important;">
+    <section class="sky-panel xlw-lobby-panel">
       <header class="xlw-lobby-heading">
-        <h2 id="xlwLobbyTitle">雙人對決</h2>
-        <button type="button" class="xlw-dialog-secondary" onclick="hideMultiplayerLobby(); if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle();">返回首頁</button>
+        <h2 id="xlwLobbyTitle" data-emblem="swords">線上雙人對決</h2>
+        <button type="button" class="sky-button" onclick="hideMultiplayerLobby(); if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle();">返回首頁</button>
       </header>
       <div id="lobbyActions" class="xlw-lobby-actions">
         <section class="xlw-lobby-action">
-          <h3>建立新房間</h3>
-          <button type="button" class="xlw-order-choice" onclick="createOnlineRoom()">建立房間</button>
+          <h3 data-emblem="plus">建立新房間</h3>
+          <button type="button" class="sky-button primary" onclick="createOnlineRoom()">建立房間</button>
         </section>
         <form class="xlw-lobby-action" onsubmit="event.preventDefault(); joinOnlineRoom();">
-          <label for="lobbyRoomIdInput">加入好友房間</label>
+          <label data-emblem="find" for="lobbyRoomIdInput">加入好友房間</label>
           <div class="xlw-lobby-join">
             <input type="text" id="lobbyRoomIdInput" inputmode="numeric" placeholder="輸入房號" maxlength="6" autocomplete="off">
-            <button type="submit" class="xlw-order-choice">加入對局</button>
+            <button type="submit" class="sky-button primary">加入對局</button>
           </div>
         </form>
       </div>
       <div id="lobbyStatusArea" class="xlw-lobby-status" style="display: none;">
         <p id="lobbyStatusText" role="status"></p>
-        <button id="lobbyCopyRoomBtn" type="button" class="xlw-dialog-secondary" hidden>複製房號</button>
+        <button id="lobbyCopyRoomBtn" type="button" class="sky-button" hidden>複製房號</button>
       </div>
     </section>
   </div>
 
 
   <script>
+    for (const node of document.querySelectorAll('#multiplayerLobby [data-emblem]')) {
+      node.insertAdjacentHTML('afterbegin', Observatory.icon(node.dataset.emblem));
+    }
     function showMultiplayerLobby() {
       const lobby = document.getElementById('multiplayerLobby');
       if (lobby) lobby.style.setProperty("display", "flex", "important");
@@ -1018,6 +916,8 @@
       if (statusArea) statusArea.style.display = 'none';
       document.getElementById('lobbyActions').hidden = false;
       document.getElementById('lobbyCopyRoomBtn').hidden = true;
+      const panel = lobby.querySelector('.xlw-lobby-heading button');
+      Observatory.dialog?.open(lobby, {close: () => panel.click(), focus: panel});
 
       // 若有先前連線房號，自動填入輸入框方便房客重連
       try {
@@ -1034,10 +934,11 @@
     
     function hideMultiplayerLobby() {
       const lobby = document.getElementById('multiplayerLobby');
-      if (lobby) lobby.style.setProperty("display", "none", "important");
+      if (lobby) { Observatory.dialog?.close(lobby); lobby.style.setProperty("display", "none", "important"); }
     }
     
     function createOnlineRoom() {
+      if (document.getElementById('lobbyActions').hidden) return;
       const roomId = Math.floor(1000 + Math.random() * 9000);
       let playerId = localStorage.getItem("XLW_PLAYER_ID_" + roomId);
       if (!playerId) {
@@ -1096,12 +997,12 @@
   <script src="/static/input_diagnostics.js?v=20261101-inputcheck-v10"></script>
   <script src="/static/summon_reaction.js?v=20261205-captive-score-v1" charset="utf-8"></script>
   <script src="/static/online_sync.js?v=20261205-captive-score-v1" charset="utf-8"></script>
-  <script src="/static/astral_audio.js?v=20261205-captive-score-v1"></script>
+  <script src="/static/astral_audio.js?v=observatory-2"></script>
   <script src="/static/astral_music.js?v=20261205-captive-score-v1"></script>
   <script src="/static/battle_feedback.js?v=celestial-1"></script>
-  <script src="/static/battle_record.js?v=20261226-ronin-history" charset="utf-8"></script>
+  <script src="/static/battle_record.js?v=observatory-2" charset="utf-8"></script>
   <script src="/static/duel_events.js?v=20261205-captive-score-v1" charset="utf-8"></script>
-  <script src="/static/turn_order.js?v=20261031-turn-order-v11a"></script>
+  <script src="/static/turn_order.js?v=observatory-2"></script>
   <script src="/static/special_summon.js?v=20261205-captive-score-v1"></script>
   <script src="/static/faction_choices.js?v=20261205-captive-score-v1"></script>
   <script src="/static/rules_battle.js?v=20261205-captive-score-v1"></script>
@@ -1135,79 +1036,75 @@
   <script src="/static/expert_matchups.js?v=20261218-7"></script>
   <script src="/static/expert_ai.js?v=20261219-flight2"></script>
   <script src="/static/battle_traces.js?v=20261226-ronin-history"></script>
-  <link rel="stylesheet" href="/static/celestial.css">
   <link rel="stylesheet" href="/static/celestial-hand.css">
-  <link rel="stylesheet" href="/static/celestial-units.css">
+  <link rel="stylesheet" href="/static/celestial-units.css?v=observatory-2">
   <link rel="stylesheet" href="/static/celestial-hud.css">
   <script src="/static/celestial-hand.js"></script>
   <script src="/static/celestial-units.js"></script>
-  <script src="/static/celestial-hud.js"></script>
-  <script src="/static/game_v8.js?v=celestial-1" charset="utf-8"></script>
+  <script src="/static/celestial-hud.js?v=observatory-2"></script>
+  <script src="/static/game_v8.js?v=observatory-2" charset="utf-8"></script>
   </div>
 
   <!-- 選擇出戰牌組遮罩 (Pre-Battle Deck Selection Modal) -->
-  <div id="xlwPreBattleDeckSelectOverlay" class="xlw-prebattle-overlay" role="dialog" aria-modal="true" aria-labelledby="xlwPreBattleTitle" style="display: none !important;">
-    <div class="prebattle-container">
-      <h2 id="xlwPreBattleTitle" class="prebattle-title">⚔️ 選擇出戰陣容</h2>
-      <div style="font-size:12px;color:#dbcba7;text-align:center">對戰牌組、手牌與操作會去識別化保存，供日後改善 AI 使用。</div>
-      
-      <!-- 我方陣營與牌組選擇 -->
-      <div class="prebattle-field-group">
-        <div class="prebattle-label">我方出戰陣營與類型：</div>
-        <div class="prebattle-selects-row">
-          <select id="modalFactionSelect" class="prebattle-select"></select>
-          <select id="modalDeckSelect" class="prebattle-select"></select>
-        </div>
-      </div>
-      
-      <!-- 對手牌組選擇 (僅在單人模式顯示) -->
-      <div id="prebattleEnemyGroup" class="prebattle-field-group">
-        <style>
-          #prebattleEnemyGroup.expert .prebattle-selects-row,
-          #prebattleEnemyGroup:not(.expert) #expertRace {display:none!important}
-          #prebattleEnemyGroup #expertRace {flex:auto!important;width:100%}
-          #prebattleEnemyGroup #aiDifficulty {margin-left:10px;height:34px!important}
-        </style>
-        <label class="prebattle-label">電腦對手<select id="aiDifficulty" class="prebattle-select">
-          <option value="normal">一般 AI</option><option value="expert">高強度 AI</option>
-        </select></label>
-        <select id="expertRace" class="prebattle-select" aria-label="高強度 AI 對手種族">
-          <option value="">隨機種族 · 自動組牌</option>
-        </select>
-        <div class="prebattle-selects-row">
-          <select id="modalAiFactionSelect" class="prebattle-select" aria-label="選擇對手AI陣營">
-            <option value="隨機">🎲 隨機種族</option>
-            <option value="藝術品">藝術品</option>
-            <option value="喵喵賊">喵喵賊</option>
-            <option value="妖怪村莊">妖怪村莊</option>
-            <option value="獸人">獸人</option>
-            <option value="虛擬世界">虛擬世界</option>
-            <option value="勇者公會">勇者公會</option>
-            <option value="妖精">妖精</option>
-            <option value="山羊族">山羊族</option>
-            <option value="機械軍團">機械軍團</option>
-            <option value="歡樂島">歡樂島</option>
-            <option value="特殊旅人">特殊旅人</option>
-            <option value="甜點王國">甜點王國</option>
-            <option value="發電獸">發電獸</option>
-            <option value="碳碳族">碳碳族</option>
-            <option value="蒸汽世界">蒸汽世界</option>
-            <option value="進化野人">進化野人</option>
-            <option value="馬戲團">馬戲團</option>
-            <option value="骷髏人">骷髏人</option>
-            <option value="植物園">植物園</option>
-          </select>
-          <select id="modalAiDeckSelect" class="prebattle-select" aria-label="選擇對手AI牌組">
-            <option value="隨機">🎲 隨機牌組</option>
-          </select>
-        </div>
-      </div>
-      
-      <!-- 確認按鈕 (位於右下角) -->
-      <div class="prebattle-action-row">
-        <button id="prebattleConfirmBtn" class="prebattle-confirm-btn" onclick="window.xlwConfirmPreBattle()">確認出戰 ➔</button>
-      </div>
+  <div id="xlwPreBattleDeckSelectOverlay" class="sky-screen prep-screen" role="dialog" aria-modal="true" aria-labelledby="xlwPreBattleTitle" data-sky-dialog style="display:none">
+    <div class="prep-controls" inert aria-hidden="true">
+      <select id="modalFactionSelect" aria-label="我方種族"></select>
+      <select id="modalDeckSelect" aria-label="我方牌組"></select>
+      <select id="modalAiFactionSelect" aria-label="對手種族"></select>
+      <select id="modalAiDeckSelect" aria-label="對手牌組"></select>
+      <select id="aiDifficulty" aria-label="AI 難度">
+        <option value="normal">一般 AI</option><option value="expert">高強度 AI</option>
+      </select>
+      <select id="expertRace" aria-label="高強度 AI 對手種族">
+        <option value="">隨機種族 · 自動組牌</option>
+      </select>
     </div>
+    <section id="prepStage" class="prep-stage">
+      <header class="prep-heading">
+        <h2 id="xlwPreBattleTitle">出戰陣容</h2>
+      </header>
+      <div class="prep-arena">
+        <article id="prepSelf" class="prep-side">
+          <div class="prep-crestline">
+            <strong class="prep-legend">我方</strong>
+            <span id="prepReady" data-prep-icon="shield"></span>
+          </div>
+          <button id="prepSelfArt" class="prep-art" tabindex="-1"></button>
+          <button id="prepSelfFaction" class="prep-race"></button>
+          <div class="prep-deck-row">
+            <button id="prepSelfDeck" class="prep-deck"></button>
+            <button id="prepSelfPreview" class="prep-eye" data-prep-icon="eye" aria-label="預覽我方牌組" title="預覽我方牌組"></button>
+          </div>
+          <div class="prep-counts" aria-live="polite"></div>
+        </article>
+        <div class="prep-vs" aria-hidden="true"><b>VS</b></div>
+        <article id="prepEnemy" class="prep-side">
+          <div class="prep-crestline">
+            <strong class="prep-legend"></strong>
+            <span id="prepTactic"></span>
+          </div>
+          <button id="prepEnemyArt" class="prep-art" tabindex="-1"></button>
+          <button id="prepEnemyFaction" class="prep-race"></button>
+          <div class="prep-deck-row">
+            <button id="prepEnemyDeck" class="prep-deck"></button>
+            <button id="prepEnemyPreview" class="prep-eye" data-prep-icon="eye" aria-label="預覽對手牌組" title="預覽對手牌組"></button>
+          </div>
+          <div class="prep-counts" aria-live="polite"></div>
+        </article>
+      </div>
+      <div id="prebattleEnemyGroup">
+        <div id="prepDifficulty" role="group" aria-label="AI 難度" aria-describedby="prepTactic">
+          <button type="button" data-difficulty="normal" data-prep-icon="shield">一般 AI</button>
+          <button type="button" data-difficulty="expert" data-prep-icon="crystal">高強度 AI</button>
+        </div>
+      </div>
+      <footer class="prep-footer">
+        <button id="prepBack" class="sky-button" data-prep-icon="back" data-sky-close>返回</button>
+        <button id="prebattleConfirmBtn" class="sky-button primary" data-prep-icon="swords" onclick="window.xlwConfirmPreBattle()">確認出戰</button>
+      </footer>
+      <p class="prep-privacy">對戰牌組、手牌與操作會去識別化保存，供日後改善 AI 使用。</p>
+    </section>
+    <div id="prepBrowser" hidden></div>
   </div>
 
   <!-- 新手教學引導遮罩與彈窗 (Tutorial Mode Spotlight & Guide Box) -->
@@ -1302,5 +1199,8 @@
       </div>
     </div>
   </aside>
+  <script src="/static/observatory-system.js"></script>
+  <script src="/static/observatory-prep.js"></script>
+  <script src="/static/observatory-ceremony.js"></script>
 </body>
 </html>

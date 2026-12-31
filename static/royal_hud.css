@@ -36,59 +36,6 @@ body.xlw-royal-ui #xlwStarlightAtmosphere {
 }
 body.xlw-royal-ui #xlwStarlightAtmosphere .starlight-particles { opacity: .55; }
 
-/* In-game confirmations and card choices use the same forged material. */
-body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) {
-  background: #040a13cc !important; backdrop-filter: blur(5px) !important;
-}
-body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) > div,
-body.xlw-royal-ui :is(.xlw-coin-toss-box, .prebattle-container) {
-  background: radial-gradient(ellipse at 50% 0, #40627c3b, transparent 70%),
-    linear-gradient(155deg, #1b283a, #0b1423 80%) !important;
-  border: 1px solid #bda16b !important; border-bottom: 4px solid #4e412c !important;
-  border-radius: 10px !important;
-  box-shadow: inset 0 1px 0 #ffe4a833, inset 0 0 0 4px #0b1322,
-    inset 0 0 0 5px #d0ad6129, 0 25px 60px #000a !important;
-  padding: 30px !important;
-}
-body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) > div > div:first-child,
-body.xlw-royal-ui :is(.xlw-coin-toss-title, .prebattle-title) {
-  color: #eddaac !important; font-size: 20px !important; font-weight: 600 !important;
-  text-shadow: 0 2px 2px #000 !important; letter-spacing: 1px !important;
-}
-body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) > div > div:nth-child(2) {
-  color: #c2cddd !important; font-size: 14px !important; line-height: 1.8 !important;
-}
-body.xlw-royal-ui :is(#xlwConfirmYes, #prebattleConfirmBtn),
-body.xlw-royal-ui #xlw-coin-toss-actions button,
-body.xlw-royal-ui .xlw-choice-btn:not(.xlw-card-search-option) {
-  min-height: 44px !important; padding: 11px 20px !important;
-  background: linear-gradient(145deg, #456879, #1c3548) !important;
-  border: 1px solid #d3bb81 !important; border-radius: 4px !important;
-  color: #f5e5bf !important; font-weight: 600 !important;
-  box-shadow: inset 0 1px 0 #fff0cb45, 0 3px 0 #51432b, 0 7px 13px #0007 !important;
-  text-shadow: 0 2px 1px #000 !important;
-  transition: transform 120ms ease, filter 120ms ease !important;
-}
-body.xlw-royal-ui #xlwConfirmNo {
-  min-height: 44px !important; border: 1px solid #66788d !important;
-  border-radius: 4px !important; background: linear-gradient(#2b394b, #152131) !important;
-  box-shadow: inset 0 1px 0 #fff1, 0 3px 0 #080d17, 0 7px 13px #0007 !important;
-  color: #cad5df !important;
-}
-body.xlw-royal-ui :is(#xlwConfirmYes, #xlwConfirmNo, #prebattleConfirmBtn, .xlw-choice-btn:not(.xlw-card-search-option)):hover,
-body.xlw-royal-ui #xlw-coin-toss-actions button:hover { filter: brightness(1.15) !important; transform: translateY(-1px) !important; }
-body.xlw-royal-ui :is(#xlwConfirmYes, #xlwConfirmNo, #prebattleConfirmBtn, .xlw-choice-btn:not(.xlw-card-search-option)):active,
-body.xlw-royal-ui #xlw-coin-toss-actions button:active { transform: translateY(2px) !important; }
-body.xlw-royal-ui #xlw-coin-toss-status {
-  background: #07101b99 !important; border: 1px solid #8492a32e !important;
-  border-radius: 4px !important; box-shadow: inset 0 2px 5px #0005 !important;
-  color: #ccd7e4 !important; text-shadow: none !important;
-}
-body.xlw-royal-ui .prebattle-select {
-  background: #0c1626 !important; color: #e6dfce !important;
-  border: 1px solid #627181 !important; border-radius: 4px !important;
-  box-shadow: inset 0 2px 5px #0007 !important;
-}
 /* Conserve board space on laptops; never shrink labels to decorative microtext. */
 @media (max-width: 1500px) and (min-width: 1101px) {
   :root { --xlw-rail: 224px; --xlw-safe-edge: 16px; }
@@ -386,44 +333,6 @@ body.xlw-royal-ui #boardWrap .slot.xlw-goal-contributor:not(.xlw-route-target) {
 .xlw-tutorial-active .puzzle-goal-badge { display: none !important; }
 
 /* Compact, keyboard-accessible audio settings; all dimensions use game viewport units. */
-#xlwAudioSettings { position:fixed; inset:0; z-index:3000100; display:grid; place-items:center; background:rgba(3,8,18,.68); }
-#xlwAudioSettings .xlw-audio-card { box-sizing:border-box; width:min(320px,calc(100 * var(--xvw,1vw) - 40px)); max-height:calc(100 * var(--xvh,1vh) - 24px); overflow:auto; padding:16px 20px; color:#e9f3f6; background:linear-gradient(145deg,#203343,#0a1422); border:1px solid #b8a774; border-radius:14px; box-shadow:0 16px 50px #0009,inset 0 1px #edf9ff20; font-size:14px; line-height:1.4; font-family:inherit; }
-#xlwAudioSettings label { display:block; margin:10px 0; }
-#xlwAudioSettings input[type=range] { display:block; width:100%; margin:5px 0 0; accent-color:#9adce2; height:24px; }
-#xlwAudioSettings input[type=checkbox] { width:20px; height:20px; accent-color:#9adce2; }
-#xlwAudioSettings output { float:right; color:#a8e0e8; font-variant-numeric:tabular-nums; }
-#xlwAudioSettings .xlw-audio-heading,#xlwAudioSettings .xlw-audio-enable,#xlwAudioSettings .xlw-audio-footer { display:flex; justify-content:space-between; align-items:center; gap:12px; }
-#xlwAudioSettings .xlw-audio-heading { color:#e8d59e; font-size:17px; }
-#xlwAudioSettings button { min-height:30px; padding:4px 10px; color:#e8f9ff; background:linear-gradient(#304858,#172b3b); border:1px solid #7a929b; border-radius:7px; cursor:pointer; }
-#xlwAudioSettings .xlw-audio-footer span { color:#a5b7c6; font-size:11px; }
-#xlwAudioSettings :focus-visible { outline:2px solid #b7f6ff; outline-offset:3px; }
-@media(max-height:360px) { #xlwAudioSettings .xlw-audio-card { padding:10px 16px; } #xlwAudioSettings label { margin:5px 0; } }
-
-/* Opening contract: two identical backs, a single authoritative reveal. */
-.xlw-order-overlay { position:fixed; inset:0; z-index:1000000; display:flex; align-items:center; justify-content:center; background:radial-gradient(ellipse at center,#18283be8,#050914f5); }
-.xlw-order-panel { box-sizing:border-box; width:min(600px,calc(100 * var(--xvw,1vw) - 32px)); max-height:calc(100 * var(--xvh,1vh) - 20px); overflow:auto; text-align:center; padding:18px 24px; color:#f1e8d1; border:1px solid #aa9470; border-radius:18px; background:linear-gradient(145deg,#203242ee,#0b1424f2); box-shadow:0 18px 60px #0009,inset 0 1px #fff2; }
-.xlw-order-eyebrow { color:#9ab9c9; font-size:11px; letter-spacing:5px; }
-#xlwOrderTitle { font-size:22px; margin:4px 0 6px; color:#f1d89d; }
-#xlwOrderStatus { min-height:22px; margin:0 0 10px; font-size:14px; line-height:1.5; color:#d5e6ef; }
-.xlw-order-cards { display:flex; justify-content:center; gap:30px; perspective:900px; padding:6px 0 12px; }
-.xlw-order-card { box-sizing:border-box; position:relative; display:block !important; flex:none; width:clamp(95px,calc(24 * var(--xvh,1vh)),160px); aspect-ratio:5/7; padding:0; border:2px solid #d4b677; border-radius:11px; background:#34291f; overflow:hidden; box-shadow:0 8px 16px #0009,inset 0 1px #fff8; cursor:pointer; opacity:1 !important; transform:translateZ(0); transition:transform .2s,box-shadow .2s,filter .2s; }
-.xlw-order-card img { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
-.xlw-order-card:enabled:hover,.xlw-order-card:enabled:focus-visible { transform:translateY(-5px); box-shadow:0 12px 20px #000a,0 0 14px #f3d79c70; outline:2px solid #bef5ff; outline-offset:3px; }
-.xlw-order-card:disabled { cursor:default; }
-.xlw-order-card.is-unselected { filter:brightness(.48) saturate(.5); transform:scale(.95); }
-.xlw-order-card.is-revealed { animation:xlwOrderReveal .45s ease both; border-color:#fbe2a4; }
-.xlw-order-face { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding:0 4px 18px; color:#fff5d5; background:linear-gradient(transparent 35%,#102535b0 60%,#081724fa); font-size:clamp(18px,calc(5 * var(--xvh,1vh)),27px); font-weight:900; text-shadow:0 2px 2px #000,0 0 8px #5cdfe2; }
-.xlw-order-face.enemy { background:linear-gradient(transparent 35%,#542322a0 60%,#29101bfa); color:#ffe8cf; text-shadow:0 2px 2px #000,0 0 8px #ef775a; }
-.xlw-order-actions { display:flex; justify-content:center; gap:12px; min-height:36px; }
-.xlw-order-choice { display:block !important; min-width:120px; padding:8px 18px; color:#fff0c9; border:1px solid #baa16a; border-radius:9px; background:linear-gradient(#355568,#152b3b); box-shadow:inset 0 1px #fff3,0 4px 8px #0005; font-size:15px; cursor:pointer; }
-.xlw-order-choice:hover { filter:brightness(1.15); }
-.is-shuffling .xlw-order-card:first-child { animation:xlwOrderShuffle .3s ease-in-out 3; }
-.is-shuffling .xlw-order-card:last-child { animation:xlwOrderShuffleOther .3s ease-in-out 3; }
-@keyframes xlwOrderShuffle { 0%,100% { transform:translateX(0) rotate(-3deg); } 50% { transform:translateX(65px) rotate(6deg) scale(.95); } }
-@keyframes xlwOrderShuffleOther { 0%,100% { transform:translateX(0) rotate(3deg); } 50% { transform:translateX(-65px) rotate(-6deg) scale(1.03); } }
-@keyframes xlwOrderReveal { 0% { transform:rotateY(90deg); } 100% { transform:rotateY(0); } }
-@media(max-height:450px) { .xlw-order-panel { padding:9px 16px; } #xlwOrderTitle { font-size:19px; margin:2px 0 3px; } #xlwOrderStatus { font-size:12px; margin-bottom:3px; } .xlw-order-cards { padding:3px 0 7px; gap:24px; } .xlw-order-card { width:clamp(88px,calc(32 * var(--xvh,1vh)),145px); } .xlw-order-choice { padding:6px 16px; font-size:13px; } }
-@media(prefers-reduced-motion:reduce) { .is-shuffling .xlw-order-card,.xlw-order-card.is-revealed { animation:none; } }
 
 /* Yuki's transparent movie is composited over the existing battlefield. */
 .xlw-yuki-summon { position:fixed; inset:0; z-index:2000060; overflow:hidden; isolation:isolate; background:transparent; animation:xlwYukiEnter .35s ease both; }
@@ -479,99 +388,6 @@ body.xlw-royal-ui #boardWrap .slot.xlw-goal-contributor:not(.xlw-route-target) {
 .xlw-annie-summon .xlw-yuki-poster,.xlw-annie-summon .xlw-yuki-video {-webkit-mask-image:none;mask-image:none;}
 
 
-/* Shared surfaces and controls for duel dialogs. */
-:root {
-  --xlw-dialog-backdrop: radial-gradient(ellipse at center, #18283be8, #050914f5);
-  --xlw-dialog-surface: linear-gradient(145deg, #203242ee, #0b1424f2);
-  --xlw-dialog-border: #aa9470;
-  --xlw-dialog-shadow: 0 18px 60px #0009, inset 0 1px #fff2;
-}
-
-:is(.xlw-order-overlay, #multiplayerLobby, #xlwPreBattleDeckSelectOverlay, #xlwAudioSettings, .xlw-mulligan-modal-overlay,
-    body.xlw-royal-ui .xlw-premium-confirm-overlay, body.xlw-royal-ui .xlw-premium-choice-overlay) {
-  background: var(--xlw-dialog-backdrop) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-:is(.xlw-order-panel, #xlwAudioSettings .xlw-audio-card, body.xlw-royal-ui .prebattle-container, .xlw-mulligan-modal-box,
-    body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) > div) {
-  box-sizing: border-box;
-  max-height: calc(100 * var(--xvh, 1vh) - 20px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  color: #f1e8d1;
-  border: 1px solid var(--xlw-dialog-border) !important;
-  border-radius: 18px !important;
-  background: var(--xlw-dialog-surface) !important;
-  box-shadow: var(--xlw-dialog-shadow) !important;
-}
-
-:is(#xlwOrderTitle, #xlwLobbyTitle, #xlwAudioTitle, body.xlw-royal-ui .prebattle-title,
-    body.xlw-royal-ui :is(.xlw-premium-confirm-overlay, .xlw-premium-choice-overlay) > div > div:first-child) {
-  color: #f1d89d !important;
-}
-
-:is(.xlw-order-choice, .xlw-dialog-secondary, #xlwAudioSettings button, .xlw-mulligan-close-btn,
-    .xlw-mulligan-nav-btn, .xlw-mulligan-done-btn, body.xlw-royal-ui #prebattleConfirmBtn,
-    body.xlw-royal-ui #xlwConfirmYes, body.xlw-royal-ui #xlwConfirmNo, body.xlw-royal-ui .xlw-choice-btn:not(.xlw-card-search-option)) {
-  min-height: 40px !important;
-  padding: 8px 14px !important;
-  border: 1px solid #baa16a !important;
-  border-radius: 9px !important;
-  background: linear-gradient(#2a6776, #123242) !important;
-  color: #f0faf7 !important;
-  text-shadow: 0 1px 2px #041218 !important;
-  box-shadow: inset 0 1px #fff5d5a0, inset 0 -3px #061b227d, 0 3px 0 #54402c, 0 5px 7px #0008 !important;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-  cursor: pointer;
-}
-
-:is(.xlw-dialog-secondary, #xlwAudioSettings [data-close], .xlw-mulligan-close-btn,
-    .xlw-mulligan-nav-btn, body.xlw-royal-ui #xlwConfirmNo) {
-  border-color: #718493 !important;
-  background: linear-gradient(#2b394b, #152131) !important;
-  color: #f0f5fa !important;
-  text-shadow: 0 1px 2px #000 !important;
-  box-shadow: inset 0 2px #ffffff38, inset 0 -2px #0004, 0 3px 0 #080d17, 0 5px 7px #0007 !important;
-}
-
-:is(.xlw-order-choice, .xlw-dialog-secondary, #xlwAudioSettings button, .xlw-mulligan-close-btn,
-    .xlw-mulligan-nav-btn, .xlw-mulligan-done-btn, #prebattleConfirmBtn, #xlwConfirmYes, #xlwConfirmNo,
-    .xlw-choice-btn:not(.xlw-card-search-option)):focus-visible {
-  outline: 2px solid #bef5ff !important;
-  outline-offset: 2px;
-}
-
-.xlw-lobby-panel { text-align: start; }
-.xlw-lobby-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-#xlwLobbyTitle { margin: 0; font-size: 22px; }
-.xlw-lobby-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 12px; }
-.xlw-lobby-actions[hidden] { display: none; }
-.xlw-lobby-action { margin: 0; display: grid; align-content: start; gap: 8px; padding: 12px; border: 1px solid #aa947055; border-radius: 11px; background: #08142280; }
-.xlw-lobby-action :is(h3, label) { margin: 0; font-size: 14px; font-weight: 600; color: #d5e6ef; }
-.xlw-lobby-join { display: flex; gap: 8px; }
-.xlw-lobby-action button { min-width: 0; white-space: nowrap; }
-#lobbyRoomIdInput { min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid #718493; border-radius: 9px; padding: 6px 8px; background: #0c1626; color: #f1e8d1; font: inherit; font-size: 16px; }
-#lobbyRoomIdInput:focus-visible { outline: 2px solid #bef5ff; outline-offset: 2px; }
-.xlw-lobby-status { text-align: center; color: #d5e6ef; }
-.xlw-lobby-status p { margin: 10px 0; }
-.xlw-lobby-status strong { color: #f1d89d; font-size: 1.35em; letter-spacing: .12em; }
-#xlwAudioSettings [data-close] { width: 40px; padding: 0 !important; }
-.prebattle-select { min-width: 0; }
-body.xlw-royal-ui .prebattle-container { width: min(460px, calc(100 * var(--xvw, 1vw) - 32px)) !important; }
-
-@media (max-height: 450px), (orientation: portrait) {
-  .xlw-lobby-panel { padding: 12px 16px; }
-  .xlw-lobby-heading { margin-bottom: 8px; }
-  body.xlw-royal-ui .prebattle-container { padding: 14px 16px !important; gap: 8px !important; }
-}
-@media (max-width: 480px) {
-  .xlw-lobby-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
-}
 
 #xlwSteamBattery {
   position: absolute;
@@ -630,20 +446,6 @@ body.xlw-royal-ui .prebattle-container { width: min(460px, calc(100 * var(--xvw,
   box-shadow: inset 0 1px #fff1cb99, 0 0 6px #d9934e63;
 }
 .steam-battery-cell:nth-child(6) { border-style: dashed; }
-
-/* Compress the bevel on press without changing the button box. */
-:is(.xlw-order-choice, .xlw-dialog-secondary, #xlwAudioSettings button, .xlw-mulligan-close-btn,
-    .xlw-mulligan-nav-btn, .xlw-mulligan-done-btn, body.xlw-royal-ui #prebattleConfirmBtn,
-    body.xlw-royal-ui #xlwConfirmYes, body.xlw-royal-ui #xlwConfirmNo, body.xlw-royal-ui .xlw-choice-btn:not(.xlw-card-search-option)):active:not(:disabled) {
-  transform: translateY(2px) !important;
-  box-shadow: inset 0 2px 5px #0006, 0 1px 0 #101520 !important;
-}
-:is(.xlw-order-choice, .xlw-dialog-secondary, #xlwAudioSettings button, .xlw-mulligan-close-btn,
-    .xlw-mulligan-nav-btn, .xlw-mulligan-done-btn, body.xlw-royal-ui #prebattleConfirmBtn,
-    body.xlw-royal-ui #xlwConfirmYes, body.xlw-royal-ui #xlwConfirmNo, body.xlw-royal-ui .xlw-choice-btn:not(.xlw-card-search-option)):disabled {
-  filter: saturate(.25) brightness(.75) !important;
-  cursor: not-allowed;
-}
 
 /* Open arena HUD. The board and printed playmats keep their shared geometry. */
 html body.xlw-royal-ui.xlw-game-started {
@@ -1035,23 +837,7 @@ html body.xlw-royal-ui.xlw-game-started {
 
 /* Records are visible only when requested; the old score-gap rail is removed. */
 #xlwDuelEvents { display:none !important; }
-#xlwBattleRecord {position:fixed;inset:0;z-index:2000100;background:#050b16b8;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;}
-#xlwBattleRecord section {width:min(760px,90vw);max-height:88vh;display:flex;flex-direction:column;background:#15232f;color:#eee8da;border:1px solid #9b8968;border-radius:12px;box-shadow:0 18px 60px #000b;padding:16px;box-sizing:border-box;}
-#xlwBattleRecord header {display:flex;align-items:center;justify-content:space-between;gap:16px;}
-#xlwBattleRecord h2 {font-size:20px;margin:0;}
-#xlwBattleRecord button {background:#29474b;color:#fff;border:1px solid #a49472;border-radius:6px;padding:8px 18px;font:inherit;cursor:pointer;}
-#xlwBattleRecord .battle-record-summary {font-size:14px;color:#d5d2c7;flex-shrink:0;}
-#xlwBattleRecord .battle-record-content {overflow:auto;overscroll-behavior:contain;min-height:60px;font:14px/1.65 system-ui;touch-action:pan-y;}
-#xlwBattleRecord .battle-record-content p {margin:0;padding:7px 0;border-bottom:1px solid #ffffff15;white-space:pre-wrap;overflow-wrap:anywhere;}
-#xlwBattleRecord h3 {font-size:14px;color:#e5cc98;margin:12px 0 4px;}
-@media(max-height:450px){#xlwBattleRecord section{padding:10px;max-height:92vh;}#xlwBattleRecord .battle-record-summary{margin:6px 0;}#xlwBattleRecord .battle-record-content{font-size:12px;}}
 
-/* Sound controls use the existing dialog and remain scrollable on landscape phones. */
-#xlwAudioSettings select {font:inherit;color:#eee8da;background:#182b39;border:1px solid #69818c;border-radius:7px;min-height:34px;padding:4px 7px;max-width:100%;}
-#xlwAudioSettings .xlw-audio-mode,#xlwAudioSettings .xlw-audio-preview {display:flex;align-items:center;justify-content:space-between;gap:8px;}
-#xlwAudioSettings .xlw-audio-preview {margin:12px 0;}
-#xlwAudioSettings .xlw-audio-preview select {flex:1;min-width:0;}
-@media(max-height:440px){#xlwAudioSettings .xlw-audio-card{max-height:calc(100dvh - 16px);padding:12px 16px;}#xlwAudioSettings label{margin:7px 0;}}
 
 
 /* Fusion lives in the gap between the two score plaques. */
@@ -1128,7 +914,3 @@ body.xlw-game-ended #xlwStarlightAtmosphere::before{animation:none!important;}
 }
 body.xlw-royal-ui.xlw-game-ended #xlwStarlightAtmosphere :is(.starlight-particles,.starlight-glow-ambient){animation:none!important;}
 /* Emperor uses a full-card, confirmed picker; other card selectors keep their layout. */
-.xlw-emperor-picker{width:min(94vw,820px)!important;max-width:94vw!important;max-height:92dvh!important;}
-.xlw-emperor-picker .xlw-card-search-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important;}
-.xlw-emperor-picker .xlw-card-search-option img{height:200px!important;object-fit:contain!important;}
-@media(max-height:450px){.xlw-emperor-picker{padding:12px!important;}.xlw-emperor-picker .xlw-card-search-option img{height:145px!important;}}
