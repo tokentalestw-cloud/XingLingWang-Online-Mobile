@@ -187,8 +187,17 @@ body:has(#xlwPreBattleDeckSelectOverlay[style*="display: flex"],#xlwPuzzleModal,
   .home-center {width:88%;margin:0 auto;justify-content:space-between;padding:7cqh 0 max(5cqh,24px)}
   .home-title {width:97%}
   .home-orrery {width:137%;top:32%}
-  .home-hero {width:49%;top:21.5%;height:32%}
-  .home-cards{width:25%;bottom:44%}
+  /* The scene fills the glass, but the title and menu sit inside the safe
+     area. Keep the figures between them as the browser bars change height. */
+  .home-hero {
+    width:49%;
+    top:max(21.5%,calc(var(--sky-top) + 7cqh + 31cqw));
+    height:min(32%,calc(100% - var(--sky-top) - var(--sky-bottom) - 40cqh - 31cqw - 72px));
+  }
+  .home-cards {
+    width:25%;
+    bottom:max(calc(44% - .22 * var(--sky-top)),calc(var(--sky-bottom) + 33cqh + 68px));
+  }
   .home-west {left:9%}
   .home-east {right:9%}
   .home-menu {gap:1.25cqh 2.5%}
