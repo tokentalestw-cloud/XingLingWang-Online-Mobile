@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   
   <title>星靈王 Web Final - 卡牌對戰</title>
-  <link rel="stylesheet" href="/static/style_v8.css?v=20261220-soul">
-  <link rel="stylesheet" href="/static/royal_hud.css?v=deck-info-1">
-  <link rel="stylesheet" href="/static/deck_preview.css?v=1">
+  <link rel="stylesheet" href="/static/style_v8.css?v=gallery-1">
+  <link rel="stylesheet" href="/static/royal_hud.css?v=gallery-1">
+  <link rel="stylesheet" href="/static/deck_preview.css?v=gallery-1">
   <link rel="stylesheet" href="/static/circus_wheel.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1136,91 +1136,77 @@
   <script src="/static/expert_matchups.js?v=20261218-7"></script>
   <script src="/static/expert_ai.js?v=20261219-flight2"></script>
   <script src="/static/battle_traces.js?v=20261226-ronin-history"></script>
-  <script src="/static/game_v8.js?v=20261227-savage-iii2" charset="utf-8"></script>
+  <script src="/static/game_v8.js?v=gallery-1" charset="utf-8"></script>
   </div>
 
   <!-- 選擇出戰牌組遮罩 (Pre-Battle Deck Selection Modal) -->
-  <div id="xlwPreBattleDeckSelectOverlay" class="xlw-prebattle-overlay" role="dialog" aria-modal="true" aria-labelledby="xlwPreBattleTitle" style="display: none !important;">
-    <div class="prebattle-container">
-      <h2 id="xlwPreBattleTitle" class="prebattle-title">⚔️ 選擇出戰陣容</h2>
-      <div style="font-size:12px;color:#dbcba7;text-align:center">對戰牌組、手牌與操作會去識別化保存，供日後改善 AI 使用。</div>
-      
-      <!-- 我方陣營與牌組選擇 -->
-      <div class="prebattle-field-group">
-        <div class="prebattle-label">我方陣容 <span id="selfDeckSummary" class="deck-summary" aria-live="polite"></span></div>
-        <div class="prebattle-selects-row">
-          <select id="modalFactionSelect" class="prebattle-select" aria-label="我方種族"></select>
-          <select id="modalDeckSelect" class="prebattle-select" aria-label="我方牌組"></select>
-          <button type="button" class="deck-info" id="selfDeckInfo" aria-label="我方牌組資訊" aria-haspopup="dialog" aria-controls="deckPreview">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3.5"/></svg>牌組資訊
-          </button>
-        </div>
-      </div>
-      
-      <!-- 對手牌組選擇 (僅在單人模式顯示) -->
-      <div id="prebattleEnemyGroup" class="prebattle-field-group">
-        <div class="prebattle-label">
-          <label for="aiDifficulty">電腦對手</label>
-          <select id="aiDifficulty" class="prebattle-select">
-            <option value="normal">一般 AI</option><option value="expert">高強度 AI</option>
-          </select>
-          <span id="aiDeckSummary" class="deck-summary" aria-live="polite"></span>
-        </div>
-        <select id="expertRace" class="prebattle-select" aria-label="高強度 AI 對手種族">
-          <option value="">隨機種族 · 自動組牌</option>
-        </select>
-        <div class="prebattle-selects-row">
-          <select id="modalAiFactionSelect" class="prebattle-select" aria-label="選擇對手AI陣營">
-            <option value="隨機">🎲 隨機種族</option>
-            <option value="藝術品">藝術品</option>
-            <option value="喵喵賊">喵喵賊</option>
-            <option value="妖怪村莊">妖怪村莊</option>
-            <option value="獸人">獸人</option>
-            <option value="虛擬世界">虛擬世界</option>
-            <option value="勇者公會">勇者公會</option>
-            <option value="妖精">妖精</option>
-            <option value="山羊族">山羊族</option>
-            <option value="機械軍團">機械軍團</option>
-            <option value="歡樂島">歡樂島</option>
-            <option value="特殊旅人">特殊旅人</option>
-            <option value="甜點王國">甜點王國</option>
-            <option value="發電獸">發電獸</option>
-            <option value="碳碳族">碳碳族</option>
-            <option value="蒸汽世界">蒸汽世界</option>
-            <option value="進化野人">進化野人</option>
-            <option value="馬戲團">馬戲團</option>
-            <option value="骷髏人">骷髏人</option>
-            <option value="植物園">植物園</option>
-          </select>
-          <select id="modalAiDeckSelect" class="prebattle-select" aria-label="選擇對手AI牌組">
-            <option value="隨機">🎲 隨機牌組</option>
-          </select>
-          <button type="button" class="deck-info" id="aiDeckInfo" aria-label="電腦對手牌組資訊" aria-haspopup="dialog" aria-controls="deckPreview">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3.5"/></svg>牌組資訊
-          </button>
-        </div>
-      </div>
-      
-      <!-- 確認按鈕 (位於右下角) -->
-      <div class="prebattle-action-row">
-        <button id="prebattleConfirmBtn" class="prebattle-confirm-btn" onclick="window.xlwConfirmPreBattle()">確認出戰 ➔</button>
-      </div>
+  <div id="xlwPreBattleDeckSelectOverlay" class="sky-screen prep-screen" role="dialog" aria-modal="true" aria-labelledby="xlwPreBattleTitle" style="display:none">
+    <div class="prep-controls" inert aria-hidden="true">
+      <select id="modalFactionSelect" aria-label="我方種族"></select>
+      <select id="modalDeckSelect" aria-label="我方牌組"></select>
+      <select id="modalAiFactionSelect" aria-label="對手種族"></select>
+      <select id="modalAiDeckSelect" aria-label="對手牌組"></select>
+      <select id="aiDifficulty" aria-label="AI 難度">
+        <option value="normal">一般 AI</option><option value="expert">高強度 AI</option>
+      </select>
+      <select id="expertRace" aria-label="高強度 AI 對手種族">
+        <option value="">隨機種族 · 自動組牌</option>
+      </select>
     </div>
+    <section id="prepStage" class="prep-stage">
+      <header class="prep-heading">
+        <h2 id="xlwPreBattleTitle">出戰陣容</h2>
+      </header>
+      <div class="prep-arena">
+        <article id="prepSelf" class="prep-side">
+          <div class="prep-crestline">
+            <strong class="prep-legend">我方</strong>
+            <span id="prepReady" data-prep-icon="shield"></span>
+          </div>
+          <button id="prepSelfArt" class="prep-art"></button>
+          <button id="prepSelfFaction" class="prep-race"></button>
+          <div class="prep-deck-row">
+            <button id="prepSelfDeck" class="prep-deck"></button>
+            <button id="prepSelfPreview" class="prep-eye" data-prep-icon="eye" aria-label="預覽我方牌組" title="預覽我方牌組"></button>
+          </div>
+          <div class="prep-counts" aria-live="polite"></div>
+        </article>
+        <div class="prep-vs" aria-hidden="true"><b>VS</b></div>
+        <article id="prepEnemy" class="prep-side">
+          <div class="prep-crestline">
+            <strong class="prep-legend"></strong>
+            <span id="prepTactic"></span>
+          </div>
+          <button id="prepEnemyArt" class="prep-art"></button>
+          <button id="prepEnemyFaction" class="prep-race"></button>
+          <div class="prep-deck-row">
+            <button id="prepEnemyDeck" class="prep-deck"></button>
+            <button id="prepEnemyPreview" class="prep-eye" data-prep-icon="eye" aria-label="預覽對手牌組" title="預覽對手牌組"></button>
+          </div>
+          <div class="prep-counts" aria-live="polite"></div>
+        </article>
+      </div>
+      <div id="prebattleEnemyGroup">
+        <div id="prepDifficulty" role="group" aria-label="AI 難度" aria-describedby="prepTactic">
+          <button type="button" data-difficulty="normal" data-prep-icon="shield">一般 AI</button>
+          <button type="button" data-difficulty="expert" data-prep-icon="crystal">高強度 AI</button>
+        </div>
+      </div>
+      <footer class="prep-footer">
+        <button id="prepBack" class="sky-button" data-prep-icon="back">返回</button>
+        <button id="prebattleConfirmBtn" class="sky-button primary" data-prep-icon="swords">確認出戰</button>
+      </footer>
+      <p class="prep-privacy">對戰牌組、手牌與操作會去識別化保存，供日後改善 AI 使用。</p>
+    </section>
+    <div id="prepBrowser" hidden></div>
   </div>
 
-  <dialog id="deckPreview" aria-labelledby="deckPreviewTitle">
-    <header>
-      <h2 id="deckPreviewTitle"></h2>
-      <button type="button" data-back autofocus>返回陣容</button>
-    </header>
-    <div class="preview-piles">
-      <button type="button" data-pile="main"></button>
-      <button type="button" data-pile="extra"></button>
-    </div>
-    <div class="preview-list"></div>
-    <div class="preview-detail" hidden></div>
+  <dialog id="prepInspect" class="sky-panel" aria-labelledby="inspectName">
+    <button type="button" class="sky-button" autofocus>返回</button>
+    <div class="inspect-art"></div>
+    <section class="inspect-text"></section>
   </dialog>
-  <script src="/static/deck_preview.js?v=1"></script>
+  <script src="/static/deck_preview.js?v=gallery-1"></script>
 
   <!-- 新手教學引導遮罩與彈窗 (Tutorial Mode Spotlight & Guide Box) -->
   <div id="xlwTutorialOverlay" class="xlw-tutorial-overlay" style="display: none !important;">

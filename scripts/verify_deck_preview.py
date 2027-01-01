@@ -7,33 +7,46 @@ from playwright.sync_api import sync_playwright
 def verify(page):
     page.wait_for_function('typeof newGame === "function" && allCards.length && deckSelect.value')
     page.tap('#xlwWelcomeAiBtn')
-    page.wait_for_selector('#selfDeckInfo:enabled')
-    assert page.is_disabled('#aiDeckInfo')
+    page.wait_for_selector('#prepSelfFaction')
     before = page.evaluate('JSON.stringify(decks)')
-    page.select_option('#modalFactionSelect', '獸人')
-    page.wait_for_function('modalDeckSelect.value === "獸人_獸人預組"')
-    page.select_option('#modalFactionSelect', '藝術品')
-    page.select_option('#modalDeckSelect', '藝術品_始皇帝')
-    page.select_option('#modalAiFactionSelect', '喵喵賊')
-    page.select_option('#modalAiDeckSelect', '喵喵賊_黑喵組')
-    for side, key in [('self', '藝術品_始皇帝'), ('ai', '喵喵賊_黑喵組')]:
-        page.tap(f'#{side}DeckInfo')
-        assert key in page.inner_text('#deckPreviewTitle')
+    page.tap('#prepSelfArt')
+    assert '種族宣言卡' in page.inner_text('#inspectName')
+    page.tap('#prepInspect button')
+
+    for side, race, key in [('Self','藝術品','藝術品_始皇帝'), ('Enemy','喵喵賊','喵喵賊_黑喵組')]:
+        page.tap(f'#prep{side}Faction')
+        page.fill('#prepSearch', race)
+        page.tap(f'[data-faction="{race}"]')
+        page.tap(f'[data-deck-key="{key}"]')
         for pile, source in [('main', 'strictSourceCards'), ('extra', 'xlwInitExtraDeck')]:
-            page.tap(f'#deckPreview [data-pile="{pile}"]')
+            page.tap(f'[data-pile="{pile}"]')
             expected = page.evaluate(f'key => {source}(key).map(c => c.name)', key)
-            assert page.locator('.preview-list span').all_text_contents() == expected
-            assert page.locator('.preview-list button').evaluate_all('''buttons =>
+            assert page.locator('.prep-print span').all_text_contents() == expected
+            assert page.locator('.prep-print').evaluate_all('''buttons =>
               buttons.every(b => b.querySelector('span').getBoundingClientRect().bottom
                   <= b.getBoundingClientRect().bottom + 1)''')
-            page.locator('.preview-list button').first.tap()
-            assert page.inner_text('.preview-detail h3') == expected[0]
-            page.tap('#deckPreview [data-back]')
-        page.keyboard.press('Escape')
-        page.wait_for_selector('#deckPreview', state='hidden')
-    page.select_option('#aiDifficulty', 'expert')
-    assert page.is_hidden('#aiDeckInfo') and page.is_visible('#expertRace')
-    page.select_option('#aiDifficulty', 'normal')
+            page.locator('.prep-print').first.tap()
+            assert page.inner_text('#inspectName') == expected[0]
+            page.tap('#prepInspect button')
+        page.tap('#prepUseDeck')
+        page.tap(f'#prep{side}Art')
+        assert race in page.inner_text('#inspectName')
+        page.tap('#prepInspect button')
+
+    page.tap('#prepSelfDeck')
+    page.tap('[data-deck-key="藝術品_藝術品預組"]')
+    page.keyboard.press('Escape')
+    assert page.input_value('#modalDeckSelect') == '藝術品_始皇帝'
+    page.tap('[data-difficulty="expert"]')
+    page.tap('#prepEnemyFaction')
+    page.tap('[data-faction="植物園"]')
+    assert page.locator('.prep-print').count() > 0
+    page.tap('#prepUseDeck')
+    page.tap('#prepEnemyArt')
+    assert '植物園代表卡' in page.inner_text('.inspect-text')
+    page.tap('#prepInspect button')
+    page.tap('[data-difficulty="normal"]')
+    assert page.input_value('#modalAiDeckSelect') == '喵喵賊_黑喵組'
     assert page.evaluate('JSON.stringify(decks)') == before
     page.tap('#prebattleConfirmBtn')
     page.wait_for_selector('.xlw-order-card:enabled')

@@ -48797,6 +48797,7 @@ function setupWebSocketEvents() {
       sendFullGameStateToOpponent(true);
     } else if (data.action === "multi_deck_selected") {
       window.XLW_opponentMultiDeckSelected = true;
+      window.XLWPrep?.peerReady();
       if (typeof window.checkMultiplayerDecksReady === 'function') {
         window.checkMultiplayerDecksReady();
       }
@@ -59769,11 +59770,10 @@ window.xlwChooseMode = function(mode) {
       // Trigger base select change to update deck dropdown
       const event = new Event('change');
       factionSelect.dispatchEvent(event);
-      // Wait a fraction of a millisecond and copy options
-      setTimeout(() => {
-        modalDeckSelect.innerHTML = deckSelect.innerHTML;
-        modalDeckSelect.value = deckSelect.value;
-      }, 10);
+      // The faction change above populates synchronously. A delayed copy
+      // would overwrite a deck picked immediately in the visual selector.
+      modalDeckSelect.replaceChildren(...Array.from(deckSelect.options, opt => opt.cloneNode(true)));
+      modalDeckSelect.value = deckSelect.value;
     };
   }
   
@@ -59789,6 +59789,7 @@ window.xlwChooseMode = function(mode) {
   
   // Show the modal
   modal.style.setProperty("display", "flex", "important");
+  window.XLWPrep.open();
 };
 
 window.xlwConfirmPreBattle = function() {
