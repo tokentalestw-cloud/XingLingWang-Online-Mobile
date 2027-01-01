@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" fill="none">
- <defs><path id="spark" d="M0-12 1-1 10 0 1 1 0 12-1 1-10 0-1-1Z" fill="#fff0b4"/></defs>
- <g stroke="#ffdda2" stroke-linecap="round" stroke-width="3">
- <path d="M90 341h.1M182 217h.1M135 755h.1M352 227h.1M507 628h.1M965 411h.1M1251 569h.1M903 256h.1M952 80h.1M1281 302h.1M1041 132h.1M447 448h.1M967 743h.1M737 99h.1"/>
- <path stroke-width="1.6" d="M377 537h.1M228 184h.1M126 524h.1M177 473h.1M239 352h.1M480 732h.1M260 779h.1M483 247h.1M591 345h.1M815 245h.1M611 101h.1M368 102h.1M1422 748h.1M1338 555h.1M1228 496h.1M1180 599h.1M1260 294h.1M1041 616h.1M1306 686h.1M1042 313h.1M1097 441h.1M992 502h.1M829 714h.1"/>
- </g>
- <use href="#spark" x="210" y="480"/><use href="#spark" x="513" y="288"/><use href="#spark" x="1220" y="324"/><use href="#spark" x="1037" y="694"/><use href="#spark" x="1440" y="109"/>
-</svg>

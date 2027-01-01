@@ -215,7 +215,7 @@ let mulliganActive = false;
 let selectedMulliganIndexes = new Set();
 
 // 延遲工具
-window.xlwShowPhaseBanner = async function(text) {
+window.xlwShowPhaseBanner = async function(text, color = "#ffe600") {
   let prefix = "";
   const hasSidePrefix = text.startsWith("我方") || text.startsWith("對手") || text.startsWith("對方");
   if (!hasSidePrefix) {
@@ -238,8 +238,14 @@ window.xlwShowPhaseBanner = async function(text) {
   if (!banner) {
     banner = document.createElement("div");
     banner.id = "xlw-phase-banner";
+    banner.style.cssText = "position:fixed; top:50%; left:0; width:100%; transform:translateY(-50%); font-size:55px; font-weight:900; font-family:'Cinzel', sans-serif; z-index:999999; pointer-events:none; opacity:0; transition:opacity 0.4s ease, letter-spacing 1.5s ease-out; text-align:center; white-space:nowrap; background:linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.85) 30%, rgba(0,0,0,0.85) 70%, transparent 100%); padding:30px 0; letter-spacing: 0px;";
     document.body.appendChild(banner);
   }
+  banner.style.color = color;
+  banner.style.textShadow = "0 0 20px " + color + ", 0 0 40px " + color + ", 4px 4px 0 #000";
+  banner.style.borderTop = "2px solid " + color;
+  banner.style.borderBottom = "2px solid " + color;
+  banner.style.boxShadow = "0 0 30px " + color + "40, inset 0 0 30px " + color + "40";
   const bannerSide = /^(對手|對方)/.test(displayText) ? "enemy" :
     (/^我方/.test(displayText) ? "player" : (isMyTurn ? "player" : "enemy"));
   banner.dataset.side = bannerSide;
@@ -247,17 +253,23 @@ window.xlwShowPhaseBanner = async function(text) {
   banner.setAttribute("aria-live", "polite");
   banner.textContent = displayText;
   
-  // The existing phase panel carries the visible announcement. Keep the
-  // live region separate so a transition never covers the cards or lanes.
-  if (/call\s*game/i.test(displayText)) {
-    window.XLWBFeedback?.notice(displayText, "warning");
-  }
-  banner.dataset.active = "true";
-  // Tutorial steps await this cue. Normal turns advance independently.
+  // Reset animation state
+  banner.style.transition = "none";
+  banner.style.opacity = "0";
+  banner.style.letterSpacing = "0px";
+  
+  // Force reflow
+  void banner.offsetWidth;
+  
+  // Animate
+  banner.style.transition = "opacity 0.4s ease, letter-spacing 1.5s ease-out";
+  banner.style.opacity = "1";
+  banner.style.letterSpacing = "12px";
+  
   await new Promise(r => setTimeout(r, 1500));
   if (window._xlwBannerSeq !== seq) return;
-  banner.dataset.active = "false";
-  if (window.XLW_Tutorial?.active) await new Promise(r => setTimeout(r, 400));
+  banner.style.opacity = "0";
+  await new Promise(r => setTimeout(r, 400));
 };
 
 // 節奏校準：保持流暢且易於閱讀的過渡節奏
@@ -1133,29 +1145,93 @@ function populateLobbyDecksDropdown() {
   } else if (presetKeys.length > 0) {
     deckSelect.value = presetKeys[0];
   }
+
+  // 自動在背景以最高優先級解碼選取牌組與額外牌組之牌面，進入對決瞬間 0ms 渲染
+  const selectedDeckKey = deckSelect.value;
+  if (selectedDeckKey && decks && Array.isArray(decks[selectedDeckKey])) {
+    const cardIdSet = new Set(decks[selectedDeckKey]);
+    const extraKey = selectedDeckKey + "_extra";
+    if (Array.isArray(decks[extraKey])) {
+      decks[extraKey].forEach(id => cardIdSet.add(id));
+    }
+    const cardsToPreload = (allCards || []).filter(c => c && cardIdSet.has(c.id));
+    preloadCardImages(cardsToPreload, "high");
+  }
 }
 
 function populateAiDecksDropdown() {
-  const controls = [$("aiDeckSelect"),$("modalAiDeckSelect")].filter(Boolean);
-  const race = $("modalAiFactionSelect")?.value || $("aiFactionSelect")?.value || "隨機";
-  const key = $("modalAiDeckSelect")?.value || $("aiDeckSelect")?.value || "隨機";
-  const keys = Object.keys(decks || {}).filter(k => !k.endsWith("_extra") && k !== "中立單位" &&
-    (race === "隨機" || k === race || k.startsWith(race + "_") || normDeckName(k) === race));
-  for (const select of controls) {
-    select.replaceChildren(new Option("隨機牌組","隨機"), ...keys.map(k=>new Option(k,k)));
-    select.value = keys.includes(key) ? key : "隨機";
+  const aiFactionSelect = document.getElementById("aiFactionSelect");
+  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
+  const aiDeckSelect = document.getElementById("aiDeckSelect");
+  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
+  if (!aiDeckSelect && !modalAiDeckSelect) return;
+
+  const currentFaction = (modalAiFactionSelect && modalAiFactionSelect.value) || (aiFactionSelect && aiFactionSelect.value) || "隨機";
+  const curVal = (modalAiDeckSelect && modalAiDeckSelect.value) || (aiDeckSelect && aiDeckSelect.value) || "隨機";
+
+  let optionsHtml = "";
+
+  if (!currentFaction || currentFaction === "隨機") {
+    optionsHtml += '<option value="隨機">🎲 隨機牌組 (全牌組隨機)</option>';
+    const allKeys = Object.keys(decks || {}).filter(key => !key.endsWith("_extra") && key !== "中立單位");
+    allKeys.forEach(key => {
+      optionsHtml += `<option value="${key}">${key}</option>`;
+    });
+  } else {
+    optionsHtml += `<option value="隨機">🎲 隨機牌組 (${currentFaction} 隨機)</option>`;
+    const factionKeys = Object.keys(decks || {}).filter(key => 
+      !key.endsWith("_extra") && 
+      key !== "中立單位" && 
+      (key.startsWith(currentFaction + "_") || key === currentFaction || (typeof normDeckName === "function" ? normDeckName(key) === currentFaction : key.includes(currentFaction)))
+    );
+
+    factionKeys.forEach(key => {
+      optionsHtml += `<option value="${key}">${key}</option>`;
+    });
   }
+
+  [aiDeckSelect, modalAiDeckSelect].forEach(sel => {
+    if (sel) {
+      sel.innerHTML = optionsHtml;
+      if (curVal && Array.from(sel.options).some(o => o.value === curVal)) {
+        sel.value = curVal;
+      } else {
+        sel.value = "隨機";
+      }
+    }
+  });
 }
 window.populateAiDecksDropdown = populateAiDecksDropdown;
 
 function populateAiFactionsDropdown(factionOrder = []) {
-  const race = $("modalAiFactionSelect")?.value || $("aiFactionSelect")?.value;
-  const factions = Array.isArray(factionOrder) && factionOrder.length
-    ? factionOrder : Array.from($("factionSelect")?.options || [], o=>o.value);
-  for (const select of [$("aiFactionSelect"),$("modalAiFactionSelect")].filter(Boolean)) {
-    select.replaceChildren(new Option("隨機種族","隨機"), ...factions.map(r=>new Option(r,r)));
-    select.value = factions.includes(race) ? race : "隨機";
-  }
+  const aiFactionSelect = document.getElementById("aiFactionSelect");
+  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
+  if (!aiFactionSelect && !modalAiFactionSelect) return;
+
+  const curVal = (modalAiFactionSelect && modalAiFactionSelect.value) || (aiFactionSelect && aiFactionSelect.value) || "隨機";
+
+  const factions = (Array.isArray(factionOrder) && factionOrder.length > 0) ? factionOrder : [
+    "藝術品", "喵喵賊", "妖怪村莊", "獸人", "虛擬世界",
+    "勇者公會", "妖精", "山羊族", "機械軍團", "歡樂島", "特殊旅人",
+    "甜點王國", "發電獸", "碳碳族", "蒸汽世界", "進化野人", "馬戲團", "骷髏人", "植物園"
+  ];
+
+  let optionsHtml = '<option value="隨機">🎲 隨機種族</option>';
+  factions.forEach(fac => {
+    optionsHtml += `<option value="${fac}">${fac}</option>`;
+  });
+
+  [aiFactionSelect, modalAiFactionSelect].forEach(sel => {
+    if (sel) {
+      sel.innerHTML = optionsHtml;
+      if (curVal && (curVal === "隨機" || factions.includes(curVal))) {
+        sel.value = curVal;
+      } else {
+        sel.value = "隨機";
+      }
+    }
+  });
+
   populateAiDecksDropdown();
 }
 window.populateAiFactionsDropdown = populateAiFactionsDropdown;
@@ -1700,22 +1776,6 @@ function initGameEmptyState() {
   render();
 }
 
-// Use the editor's main deck limits (also checked by /api/decks/save).
-// A bare faction key may be an entire collection, not a playable deck.
-function xlwRandomDeckCandidates(faction) {
-  return Object.keys(decks || {}).filter(key => {
-    if (key.endsWith('_extra') || key === '中立單位') return false;
-    if (faction && faction !== '隨機' && key !== faction &&
-        !key.startsWith(faction + '_') && normDeckName(key) !== faction) return false;
-    const ids = decks[key];
-    if (!Array.isArray(ids) || ids.length !== 20) return false;
-    const cards = strictSourceCards(key);
-    return cards.length === ids.length &&
-      window.xlwValidateGodDeck(cards, key, {silent:true}) &&
-      cards.reduce((sum, card) => sum + Number(card.mana ?? 0), 0) <= 15;
-  });
-}
-
 function newGame() {
   const godDeckName=$('deckSelect')?.value||'';
   if(!window.xlwValidateGodDeck(strictSourceCards(godDeckName),godDeckName))return false;
@@ -1811,18 +1871,30 @@ function newGame() {
   let aiFactionChoice = aiFactionSelect ? aiFactionSelect.value : "隨機";
   let aiDeckChoice = aiDeckSelect ? aiDeckSelect.value : "隨機";
 
+  if (aiDeckChoice === "隨機" || !aiDeckChoice) {
+    if (aiFactionChoice && aiFactionChoice !== "隨機") {
+      const factionKeys = Object.keys(decks || {}).filter(key => 
+        !key.endsWith("_extra") && 
+        key !== "中立單位" && 
+        (key.startsWith(aiFactionChoice + "_") || key === aiFactionChoice || (typeof normDeckName === "function" ? normDeckName(key) === aiFactionChoice : key.includes(aiFactionChoice)))
+      );
+      if (factionKeys.length > 0) {
+        aiDeckChoice = factionKeys[Math.floor(Math.random() * factionKeys.length)];
+      } else {
+        aiDeckChoice = aiFactionChoice;
+      }
+    } else {
+      const allAvailableDecks = Object.keys(decks || {}).filter(k => !k.endsWith("_extra") && k !== "中立單位");
+      if (allAvailableDecks.length > 0) {
+        aiDeckChoice = allAvailableDecks[Math.floor(Math.random() * allAvailableDecks.length)];
+      } else {
+        aiDeckChoice = "妖怪村莊";
+      }
+    }
+  }
   const planAI = !isMultiplayer && window.XLW_ACTIVE_MODE === "single" && $("aiDifficulty")?.value === "expert"
     ? XLWExpert.build(allCards, $("expertRace").value, XLWExpert.faction(source,deckName)) : null;
-  if (planAI) {
-    aiDeckChoice = planAI.race;
-  } else if (aiDeckChoice === "隨機" || !aiDeckChoice) {
-    const candidates = xlwRandomDeckCandidates(aiFactionChoice);
-    if (!candidates.length) {
-      xlwDeckError("沒有可用的 AI 牌組", "目前選擇範圍內沒有合法的 AI 主牌組。請返回首頁改選其他種族，或在牌組編輯器中調整牌組。");
-      return false;
-    }
-    aiDeckChoice = candidates[Math.floor(Math.random() * candidates.length)];
-  }
+  if (planAI) aiDeckChoice = planAI.race;
   if(xlwInitEnemyDeck(aiDeckChoice,planAI)===false)return;
   if (planAI) logBattle("高強度 AI ‧ " + planAI.title + "｜對策種族：" + (planAI.profile.rival || "未宣告"));
   logBattle(`🎮 單人對決開始！我方使用【${deckName}】牌組，對手 AI 使用【${aiDeckChoice}】牌組！`);
@@ -1868,13 +1940,7 @@ function newGame() {
   clearModes(false, true);
 
   // 開局先不抽卡，也不進入Mulligan！先開始投擲硬幣流程！
-  // An in-match restart must retire the old hand and clock before the ceremony.
-  phase = "未開始";
-  mulliganActive = false;
-  selectedMulliganIndexes.clear();
-  window.XLW_turnClock?.reset();
   startSinglePlayerCoinToss();
-  render();
 }
 
 function shuffle(arr) {
@@ -2461,18 +2527,110 @@ function toggleMulliganCard(idx) {
 // 起手換牌詳情與決策視窗 (Mulligan Inspector Modal)
 window.xlwCurrentMulliganInspectIndex = null;
 
-function xlwMagicPointLabel(card) {
-  const printed = card.mana ?? card.cost;
-  if (printed == null || String(printed).trim() === '') return '';
-  const value = window.xlwSpellMana(card);
-  return Number.isFinite(value) ? '法力 ' + value : '';
-}
+window.xlwOpenMulliganInspector = function(cardIdx) {
+  if (!mulliganActive || !hand || cardIdx < 0 || cardIdx >= hand.length) return;
+  window.xlwCurrentMulliganInspectIndex = cardIdx;
 
-// Compatibility entry points still use the original hand indices and toggle.
-window.xlwOpenMulliganInspector = cardIdx => window.XLWCeremony?.inspect(cardIdx);
-window.xlwCloseMulliganInspector = () => window.XLWCeremony?.closeInspector();
-window.xlwMulliganToggleFromModal = cardIdx => {
-  if (mulliganActive && hand[cardIdx]) toggleMulliganCard(cardIdx);
+  const card = hand[cardIdx];
+  if (!card) return;
+
+  let overlay = document.getElementById("xlwMulliganInspectorModal");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "xlwMulliganInspectorModal";
+    overlay.className = "xlw-mulligan-modal-overlay";
+    overlay.onclick = (e) => {
+      if (e.target === overlay) {
+        window.xlwCloseMulliganInspector();
+      }
+    };
+    document.body.appendChild(overlay);
+  }
+
+  const isSelected = selectedMulliganIndexes.has(cardIdx);
+  const total = hand.length;
+
+  const metaStats = card.type === "unit"
+    ? `<span class="xlw-tag atk">⚔️ 攻: ${card.attack ?? card.atk ?? 0}</span>
+       <span class="xlw-tag score">⭐ 星數: ${card.score ?? card.stars ?? 1}★</span>
+       <span class="xlw-tag cost">👑 祭品: ${typeof getCardTributeCost === "function" ? getCardTributeCost(card) : (card.tribute || 0)} 隻</span>`
+    : `<span class="xlw-tag magic">✨ 魔法: ${card.art_subtype || card.magic_type || "通常魔法"}</span>
+       ${card.magic_point ? `<span class="xlw-tag cost">點數: ${card.magic_point}</span>` : ""}`;
+
+  overlay.innerHTML = `
+    <div class="xlw-mulligan-modal-box" onclick="event.stopPropagation()">
+      <div class="xlw-mulligan-header">
+        <div class="xlw-mulligan-header-title">
+          <span>🃏 起手換牌效果檢視</span>
+          <span class="xlw-mulligan-idx-badge">卡牌 ${cardIdx + 1} / ${total}</span>
+        </div>
+        <button class="xlw-mulligan-close-btn" type="button" title="關閉檢視" onclick="window.xlwCloseMulliganInspector()">✕</button>
+      </div>
+
+      <div class="xlw-mulligan-body">
+        <div class="xlw-mulligan-img-col">
+          <img class="xlw-mulligan-img" src="${card.image || '/static/card_back.jpeg'}" alt="${card.name}" onerror="this.onerror=null;this.src='/static/card_back.jpeg';">
+        </div>
+
+        <div class="xlw-mulligan-info-col">
+          <div class="xlw-mulligan-card-name">${card.name}</div>
+          <div class="xlw-mulligan-tags">
+            <span class="xlw-tag faction">${card.faction || card.deck || "中立"}</span>
+            <span class="xlw-tag type">${card.type === "unit" ? "單位卡" : "魔法卡"}</span>
+            ${metaStats}
+          </div>
+
+          <div class="xlw-mulligan-effect-box">
+            <div class="xlw-mulligan-effect-title">📜 卡牌效果詳情</div>
+            <div class="xlw-mulligan-effect-content">${(card.effect_text && card.effect_text.trim()) ? card.effect_text : "此卡牌為基礎單位，無特殊效果。"}</div>
+          </div>
+
+          <div class="xlw-mulligan-decision-wrap">
+            <button id="xlwMulliganToggleBtn" class="xlw-mulligan-toggle-btn ${isSelected ? "selected-replace" : "selected-keep"}" type="button" onclick="window.xlwMulliganToggleFromModal(${cardIdx})">
+              ${isSelected ? "🔄 目前設定：【預定替換】（點擊改為【保留】）" : "✅ 目前設定：【保留此卡】（點擊改為【替換】）"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="xlw-mulligan-footer">
+        <button class="xlw-mulligan-nav-btn prev" type="button" ${cardIdx <= 0 ? "disabled" : ""} onclick="window.xlwOpenMulliganInspector(${cardIdx - 1})">
+          ◀ 上一張
+        </button>
+        <button class="xlw-mulligan-done-btn" type="button" onclick="window.xlwCloseMulliganInspector()">
+          關閉檢視 (返回手牌)
+        </button>
+        <button class="xlw-mulligan-nav-btn next" type="button" ${cardIdx >= total - 1 ? "disabled" : ""} onclick="window.xlwOpenMulliganInspector(${cardIdx + 1})">
+          下一張 ▶
+        </button>
+      </div>
+    </div>
+  `;
+  overlay.style.display = "flex";
+};
+
+window.xlwCloseMulliganInspector = function() {
+  const overlay = document.getElementById("xlwMulliganInspectorModal");
+  if (overlay) {
+    overlay.style.display = "none";
+  }
+  window.xlwCurrentMulliganInspectIndex = null;
+};
+
+window.xlwMulliganToggleFromModal = function(cardIdx) {
+  if (!mulliganActive) return;
+  toggleMulliganCard(cardIdx);
+  const btn = document.getElementById("xlwMulliganToggleBtn");
+  if (btn) {
+    const isNowSelected = selectedMulliganIndexes.has(cardIdx);
+    if (isNowSelected) {
+      btn.className = "xlw-mulligan-toggle-btn selected-replace";
+      btn.innerHTML = "🔄 目前設定：【預定替換】（點擊改為【保留】）";
+    } else {
+      btn.className = "xlw-mulligan-toggle-btn selected-keep";
+      btn.innerHTML = "✅ 目前設定：【保留此卡】（點擊改為【替換】）";
+    }
+  }
 };
 
 async function confirmMulligan() {
@@ -2484,7 +2642,7 @@ async function confirmMulligan() {
   if (confirmButton) {
     confirmButton.disabled = true;
     confirmButton.classList.add("btn-processing", "btn-pressed-instant");
-    confirmButton.innerHTML = window.XLWHud.label("loading", "確認中");
+    confirmButton.innerHTML = `<span class="btn-main-text">⏳ 確認中…</span><span class="btn-sub-turn">PROCESSING</span>`;
   }
   if (typeof window.xlwCloseMulliganInspector === "function") {
     window.xlwCloseMulliganInspector();
@@ -2511,8 +2669,7 @@ async function confirmMulligan() {
 
   mulliganActive = false;
   selectedMulliganIndexes.clear();
-  window.XLWCeremony?.exchange(hand, idxes);
-
+  
   if (isMultiplayer) {
     // 廣播給對手說我們 Mulligan 好了，並同步換牌後的手牌與牌庫
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -10762,7 +10919,6 @@ function xlwRestoreTrophies(incoming, peer) {
 
 async function xlwResolveTrophyAttack(attacker, zone, lane) {
   if(!attacker)return;
-  let endComparison;
   const closeTrophyCombat=window.XLWBattleFlow?.openCombat?.(zone,lane,TROPHY_ZONE,lane)||(()=>{});
   try {
   let trophy = window.xlwTrophyAt(lane);
@@ -10774,7 +10930,7 @@ async function xlwResolveTrophyAttack(attacker, zone, lane) {
     return;
   }
   const isPlayer = zone.startsWith("player_");
-  endComparison = await showCombatNumberAnimation(zone, lane, TROPHY_ZONE, lane, attack, TROPHY_ATTACK);
+  await showCombatNumberAnimation(zone, lane, TROPHY_ZONE, lane, attack, TROPHY_ATTACK);
   const latest=window.xlwStarLineTrophies[lane];
   if(!latest||latest.id!==trophy.id)return;
   trophy=latest;
@@ -10818,10 +10974,7 @@ async function xlwResolveTrophyAttack(attacker, zone, lane) {
     if(typeof field==='undefined'||field[zone]?.[lane]===attacker)await window.xlwHandleUnitTappedTriggers(attacker,zone,lane);
   }
   render();
-  } finally {
-    closeTrophyCombat();
-    if (typeof endComparison === "function") endComparison();
-  }
+  } finally {closeTrophyCombat();}
 }
 
 // 主要階段開始時效果 (PG2 & 點數兌換卡)
@@ -27743,29 +27896,19 @@ function xlwTimerSlot(card=LITTLE_TRAVELER) {
   return null;
 }
 function xlwDrawTurnClock(state,read) {
-  const panel=document.getElementById('phaseDisplayPanelHard')||document.getElementById('phaseDisplayPanel');
-  if (!panel) return;
   let node=document.getElementById('xlwTurnClock');
-  if (!node) {
-    node=document.createElement('div');
-    node.id='xlwTurnClock';
-    node.className='xlw-turn-clock';
-    node.setAttribute('role','timer');
-    panel.appendChild(node);
-  }
-  if(!state||state.turn!==read.turn||!read.enabled||read.over||document.hidden){node.hidden=true;node._xlwDrawKey=null;return;}
+  if(!node){node=document.createElement('div');node.id='xlwTurnClock';node.className='xlw-turn-clock';node.setAttribute('role','timer');document.body.appendChild(node);}
+  const panel=document.getElementById('phaseDisplayPanelHard')||document.getElementById('phaseDisplayPanel');
+  if(!state||state.turn!==read.turn||!panel||!read.enabled||read.over||document.hidden){node.hidden=true;node._xlwDrawKey=null;return;}
   const drawKey=[state.turn,state.phase,Math.ceil(state.remaining/1000),Math.ceil(state.stageRemaining/1000),state.paused,window.innerWidth,window.innerHeight].join(':');
   if(node._xlwDrawKey===drawKey)return;node._xlwDrawKey=drawKey;
   const rect=panel.getBoundingClientRect();if(!rect.width||!rect.height){node.hidden=true;return;}
   const seconds=Math.max(0,Math.ceil(Math.min(state.remaining,state.stageRemaining)/1000));
-  node.hidden=false;
+  node.hidden=false;node.style.left=rect.left+'px';node.style.top=Math.min(rect.bottom+5,window.innerHeight-43)+'px';node.style.width=rect.width+'px';
   node.dataset.urgent=String(seconds<=15);node.dataset.expired=String(seconds===0);
   window.XLWAudio?.observeClock?.(state,read);
-  const format = n => Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
-  const total = Math.max(0, Math.ceil(state.remaining/1000));
-  node.innerHTML = `<span>回合<strong>${format(total)}</strong></span>
-    <span>階段<strong>${format(seconds)}</strong></span>
-    ${state.paused ? '<small>等待對手 · 暫停計時</small>' : seconds===0 ? '<small>時間到</small>' : ''}`;
+  const label=state.paused?'等待對手':seconds===0?'時間到':state.phase==='召喚階段'?'召喚剩餘':state.phase==='戰術佈陣'?'佈陣剩餘':'回合剩餘',total=Math.max(0,Math.ceil(state.remaining/1000));
+  node.innerHTML=`<span>${label}<small>${state.paused?'暫停計時':'回合 '+Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}</small></span><strong>${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}</strong>`;
 }
 function xlwEnsureTurnClock() {
   if(window.XLW_turnClock||!window.XLWTurnClock?.create)return window.XLW_turnClock;
@@ -27789,13 +27932,6 @@ function xlwResolveClockPrompts() {
   document.querySelector('.chain-action-btn.pass-btn:not([disabled])')?.click();
   if(window.XLW_battleRuleWindow&&!window.XLW_battleRuleWindow.localPassed)window.XLW_battleRuleWindow.pass();
   if(window.XLW_pendingSummonCounterResolve)return;
-  // The defense promise can also be awaited by the timed draw itself.
-  // Use the same one-shot resolver as the button, only after spell choices settle.
-  if (phase === '防守階段' && window.XLW_defenseCounterActive &&
-      window.XLW_defenseCounterResolve && !window.XLW_battleRuleWindow &&
-      !window.XLW_spellChainActive && !xlwSpellActionPending()) {
-    window.XLW_endDefenseCounter();
-  }
   const placement=window.XLW_lanternPlacementActive||
     ((window.XLW_receptionistPlacementActive||window.XLW_peepeeboyPlacementActive||window.XLW_emperorSlotSelecting)?'player':null);
   if(placement){
@@ -27869,7 +28005,7 @@ async function xlwExpireTurnClockOnce(reason,startedTurn) {
     if(window.XLW_playerNeedsToDraw){await window.xlwHandlePlayerDeckClick();await sleep(50);continue;}
     if(tributeWaitingPosition&&selectedTributeCard){const slot=xlwTimerSlot(selectedTributeCard);if(slot)await performSummonToSlot(slot.zone,slot.idx);else await xlwCancelStrandedTimedTribute();await sleep(50);continue;}
     const busy=window.XLW_confirmTributeBusy||window.XLW_castSpellBusy||window.XLW_pendingSpellResolve||window.XLW_pendingSummonCounterResolve||
-      window.XLW_mechPhase||window.XLW_DEFENSE_RULE?.resolving||window.XLW_DEFENSE_RULE?.enteringMain||window.XLW_battleRuleWindow||window.XLW_equipSpellActive||window.XLW_tempEquipSpellActive||
+      window.XLW_mechPhase||window.XLW_DEFENSE_RULE?.resolving||window.XLW_battleRuleWindow||window.XLW_equipSpellActive||window.XLW_tempEquipSpellActive||
       document.querySelector('.xlw-premium-choice-overlay,.xlw-premium-confirm-overlay,.xlw-direct-board-target');
     if(busy||phase==='防守階段'){await sleep(100);continue;}
     clearModes();
@@ -28481,7 +28617,7 @@ window.xlwResolveSavageAttack = async function(unit, zone, idx, options = {}) {
     const frontAlly = zone === side+'back' ? field[side+'front'][idx] : null;
     const firstOppZone = field[other+'front'][idx] ? other+'front' : (field[other+'back'][idx] ? other+'back' : null);
     if (frontAlly && window.xlwIsUnitBarbarian(frontAlly) && firstOppZone && field[firstOppZone][idx]) {
-      const doHomeRun = await showXLWConfirm("【第四棒野人】全壘打強擊", `是否破壞前方的我方野人【${frontAlly.card.name}】，並直接擊碎對面敵方【${field[firstOppZone][idx].card.name}】？`);
+      const doHomeRun = await confirm("【第四棒野人】全壘打強擊", `是否破壞前方的我方野人【${frontAlly.card.name}】，並直接擊碎對面敵方【${field[firstOppZone][idx].card.name}】？`);
       if (doHomeRun) {
         await destroyUnit(side+'front', idx, own?"player":"enemy", false);
         if (field[firstOppZone][idx]) {
@@ -28655,111 +28791,79 @@ function xlwSlideDestinationLegal(unit,zone,idx){
   return !!(target&&!xlwAttackTargetBlock(unit,zone,idx,target,idx));
 }
 
-// Shared with the lane display. Preserve declaration order: restrictions,
-// optional slide, then the card and target checks at its current position.
-function xlwAttackStartBlock(unit, zone, idx) {
-  if (window.XLW_playerCannotAttackThisTurn) return "座敷童子/和平巨人 效果生效：本回合我方無法進行任何進攻！";
-  if (["enemy_front", "enemy_back"].some(ez =>
-    field[ez].some(u => u && u.card && (u.card.id === "SR-ART-0026" || u.card.name?.includes("和平使者 耶叔")))
-  )) return "敵方場上有【和平使者 耶叔】，我方無法進行攻擊宣言！";
-  if ((tacticalSummonUsed || window.XLW_tacticalMoveUsed) && !xlwCanAttackAfterTactical(unit, zone, idx))
-    return "已執行戰術佈陣，此單位沒有佈陣後進攻的效果。";
-  if (window.xlwIsAttackBlockedByClea(zone, idx)) return "該單位受到【魔王女參謀 克蕾】壓制，無法宣告進攻。";
-  return "";
-}
-
-function xlwAttackCardBlock(unit) {
-  const c = unit.card || unit;
-  const cannotAttack = c.id === "EVL-0056" ? window.xlwFairyCrossbowCanAttack?.(unit) === false :
-    c.effect_text?.includes("無法進攻") || c.keywords?.includes("無法進攻");
-  if (cannotAttack) return "該單位無法進攻！";
-  if (c.id === "SSR-STP-0061" || c.id === "R-CRB-0026" || c.name?.includes("和平巨星 約翰") || c.name?.includes("旅人坦克"))
-    return "【無法進攻】此單位無法進行攻擊宣告！";
-  return "";
-}
-
-function xlwSlideChoices(unit) {
-  const isSlide = unit.card && (
-    (unit.card.keywords && unit.card.keywords.some(k => k.includes("滑行"))) ||
-    (unit.card.effect_text && unit.card.effect_text.includes("滑行")) ||
-    (unit.card.id === "R-SPT-0043" || unit.card.name?.includes("騎單輪車的小旅人")) ||
-    (unit.devourCards && unit.devourCards.some(d => d.card && (d.card.id === "R-CND-0051" || d.card.name?.includes("香蕉切片聖代"))))
-  );
-  if (isSlide) {
-    const emptySlots = [];
-    ["player_front", "player_back"].forEach(z => {
-      field[z].forEach((u, i) => {
-        if (u === null && xlwSlideDestinationLegal(unit,z,i)) emptySlots.push({ zone: z, idx: i });
-      });
-    });
-    return emptySlots;
-  }
-  return [];
-}
-
-function xlwAttackRows(unit, zone, idx) {
-  const c = unit.card || unit;
-  const ranged = window.xlwUnitHasRanged(unit, zone, idx);
-  const flying = window.hasFlying(unit);
-  const front = field.enemy_front[idx];
-  const back = field.enemy_back[idx];
-  const trophy = window.xlwTrophyAt?.(idx);
-  const isBoarKnight = c.id === "R-NMS-0061" || c.name?.includes("野豬騎士");
-  const defaultRow = back && (!window.hasFlying(back) || flying) && (flying || isBoarKnight || !front || window.hasFlying(front))
-    ? "enemy_back" : front ? "enemy_front" : null;
-  if (!ranged && !flying && !trophy) return {defaultRow, trophy};
-  const rows = ranged || flying ? ["enemy_front", "enemy_back"] : [defaultRow].filter(Boolean);
-  return {defaultRow, trophy, choices: rows.filter(row => !xlwAttackTargetBlock(unit, zone, idx, row))};
-}
-
-function xlwLaneAttackAvailable(zone, idx) {
-  const unit = field[zone][idx];
-  if (!unit || unit.attacking || unit.tapped || xlwAttackStartBlock(unit, zone, idx)) return false;
-  if (xlwSlideChoices(unit).length) return true;
-  if (window.XLW_isShieldUnit(unit) || xlwAttackCardBlock(unit)) return false;
-  if (window.xlwFairyCrossbowTargets?.(unit, zone, idx).length) return true;
-  const {defaultRow, trophy, choices} = xlwAttackRows(unit, zone, idx);
-  return choices ? Boolean(trophy || choices.length) : Boolean(defaultRow && !xlwAttackTargetBlock(unit, zone, idx, defaultRow));
-}
-
 async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
   if(window.XLW_mechPhase){setStatus("請先結束機械合體階段。");return;}
   if (window.XLW_directBoardPrompt) return;
   window.xlwPlaySFX?.('select');
   const unit = field[zone][idx];
+  if (unit && !unit.attacking && window.XLW_playerCannotAttackThisTurn) {
+    setStatus("座敷童子/和平巨人 效果生效：本回合我方無法進行任何進攻！");
+    return;
+  }
+  if (unit && !unit.attacking) {
+    const enemyHasYeshu = ["enemy_front", "enemy_back"].some(ez => 
+      field[ez].some(u => u && u.card && (u.card.id === "SR-ART-0026" || u.card.name?.includes("和平使者 耶叔")))
+    );
+    if (enemyHasYeshu) {
+      setStatus("敵方場上有【和平使者 耶叔】，我方無法進行攻擊宣言！");
+      return;
+    }
+  }
   if (!unit) return;
-  const restriction = !unit.attacking && xlwAttackStartBlock(unit, zone, idx);
-  if (restriction) { setStatus(restriction); return; }
+
+  if (!unit.attacking) {
+    if ((tacticalSummonUsed || window.XLW_tacticalMoveUsed) && !xlwCanAttackAfterTactical(unit, zone, idx)) {
+      setStatus("已執行戰術佈陣，此單位沒有佈陣後進攻的效果。");
+      return;
+    }
+    if (window.xlwIsAttackBlockedByClea(zone, idx)) {
+      setStatus("該單位受到【魔王女參謀 克蕾】壓制，無法宣告進攻。");
+      return;
+    }
+  }
 
   // Slide (滑行) keyword mechanics
   if (!unit.attacking && !hasSlid && !unit.tapped) {
-    const emptySlots = xlwSlideChoices(unit);
-    if (emptySlots.length > 0) {
-      const confirmSlide = await showXLWConfirm("【滑行】移動", `此單位具有【滑行】效果，是否在宣告進攻前先移動至另一個空格？`);
-      if (confirmSlide) {
-        const choices = emptySlots.map(s => ({
-          text: `${s.zone === "player_front" ? "前排" : "後排"}${s.idx + 1}`,
-          value: JSON.stringify(s)
-        }));
-        const chosenStr = await showXLWChoiceModal("選擇移動位置", "請選擇要滑行到的空格：", choices);
-        if (chosenStr) {
-          const s = JSON.parse(chosenStr);
-          if(!s || field[s.zone]?.[s.idx] || !xlwSlideDestinationLegal(unit,s.zone,s.idx))return;
-          field[s.zone][s.idx] = unit;
-          field[zone][idx] = null;
-          unit._slidFromBackThisTurn=zone.endsWith("back")&&s.zone.endsWith("front");
-          unit.summonedZone=s.zone;
-          const direction=s.idx>=idx?1:-1;
-          const path=Array.from({length:Math.abs(s.idx-idx)+1},(_,n)=>idx+n*direction);
-          await window.xlwTriggerElectrify(true,unit,path);
-          if(field[s.zone]?.[s.idx]!==unit||unit.tapped)return;
-          logBattle(`✨ 滑行 效果：將我方【${unit.card.name}】滑行移動至 ${s.zone === "player_front" ? "前排" : "後排"}${s.idx + 1}！`);
-          render();
-          if (isMultiplayer) {
-            sendFullGameStateToOpponent();
+    const isSlide = unit.card && (
+      (unit.card.keywords && unit.card.keywords.some(k => k.includes("滑行"))) ||
+      (unit.card.effect_text && unit.card.effect_text.includes("滑行")) ||
+      (unit.card.id === "R-SPT-0043" || unit.card.name?.includes("騎單輪車的小旅人")) ||
+      (unit.devourCards && unit.devourCards.some(d => d.card && (d.card.id === "R-CND-0051" || d.card.name?.includes("香蕉切片聖代"))))
+    );
+    if (isSlide) {
+      const emptySlots = [];
+      ["player_front", "player_back"].forEach(z => {
+        field[z].forEach((u, i) => {
+          if (u === null && xlwSlideDestinationLegal(unit,z,i)) emptySlots.push({ zone: z, idx: i });
+        });
+      });
+      if (emptySlots.length > 0) {
+        const confirmSlide = await showXLWConfirm("【滑行】移動", `此單位具有【滑行】效果，是否在宣告進攻前先移動至另一個空格？`);
+        if (confirmSlide) {
+          const choices = emptySlots.map(s => ({
+            text: `${s.zone === "player_front" ? "前排" : "後排"}${s.idx + 1}`,
+            value: JSON.stringify(s)
+          }));
+          const chosenStr = await showXLWChoiceModal("選擇移動位置", "請選擇要滑行到的空格：", choices);
+          if (chosenStr) {
+            const s = JSON.parse(chosenStr);
+            if(!s || field[s.zone]?.[s.idx] || !xlwSlideDestinationLegal(unit,s.zone,s.idx))return;
+            field[s.zone][s.idx] = unit;
+            field[zone][idx] = null;
+            unit._slidFromBackThisTurn=zone.endsWith("back")&&s.zone.endsWith("front");
+            unit.summonedZone=s.zone;
+            const direction=s.idx>=idx?1:-1;
+            const path=Array.from({length:Math.abs(s.idx-idx)+1},(_,n)=>idx+n*direction);
+            await window.xlwTriggerElectrify(true,unit,path);
+            if(field[s.zone]?.[s.idx]!==unit||unit.tapped)return;
+            logBattle(`✨ 滑行 效果：將我方【${unit.card.name}】滑行移動至 ${s.zone === "player_front" ? "前排" : "後排"}${s.idx + 1}！`);
+            render();
+            if (isMultiplayer) {
+              sendFullGameStateToOpponent();
+            }
+            await xlwTogglePlayerAttack(s.zone, s.idx, true);
+            return;
           }
-          await xlwTogglePlayerAttack(s.zone, s.idx, true);
-          return;
         }
       }
     }
@@ -28781,15 +28885,39 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
       }));
     }
   } else {
-    if (unit.tapped) {setStatus("橫置狀態的單位無法進行攻擊宣言。");return;}
-    if (window.XLW_isShieldUnit(unit)) {setStatus("阻擋單位無法進行攻擊宣言。");return;}
-    const blockedCard = xlwAttackCardBlock(unit);
-    if (blockedCard) {setStatus(blockedCard);return;}
+    // 禁錮狀態的單位可以進攻
+    /*
+    if (isUnitConfined(zone, idx)) {
+      setStatus("禁錮狀態的單位無法進行攻擊宣言。");
+      return;
+    }
+    */
+    if (unit.tapped) {
+      setStatus("橫置狀態的單位無法進行攻擊宣言。");
+      return;
+    }
+    if (window.XLW_isShieldUnit(unit)) {
+      setStatus("阻擋單位無法進行攻擊宣言。");
+      return;
+    }
+    const c = unit.card || unit;
+    const cannotAttack = c.id === "EVL-0056" ? window.xlwFairyCrossbowCanAttack?.(unit) === false :
+      c.effect_text?.includes("無法進攻") || c.keywords?.includes("無法進攻");
+    if (cannotAttack) {
+      setStatus("該單位無法進攻！");
+      return;
+    }
+
+    // 保留各卡牌的進攻限制，再依遠程效果開放同戰線的合法目標。
+    if (c.id === "SSR-STP-0061" || c.id === "R-CRB-0026" || c.name?.includes("和平巨星 約翰") || c.name?.includes("旅人坦克")) {
+      setStatus("【無法進攻】此單位無法進行攻擊宣告！");
+      return;
+    }
 
     const crossbowTargets = window.xlwFairyCrossbowTargets?.(unit, zone, idx) || [];
     if (crossbowTargets.length) {
       const pick = await showXLWChoiceModal(unit.card.name, "請點選敵方任意合法單位。", crossbowTargets.map((target, value) =>
-        ({text: target.unit.card.name, value, boardTarget: {zone: target.zone, idx: target.idx}})), {boardOnly: true, attackSource: {zone, idx}});
+        ({text: target.unit.card.name, value, boardTarget: {zone: target.zone, idx: target.idx}})), {boardOnly: true});
       const target = crossbowTargets[pick];
       if (!target || field[zone][idx] !== unit || unit.tapped || phase !== "進攻宣言" ||
           !(window.xlwFairyCrossbowTargets?.(unit, zone, idx) || []).some(current =>
@@ -28800,10 +28928,18 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
       return;
     }
 
-    const {defaultRow, trophy, choices: allowedRows} = xlwAttackRows(unit, zone, idx);
+    const ranged = window.xlwUnitHasRanged(unit, zone, idx);
+    const flying = window.hasFlying(unit);
+    const front = field.enemy_front[idx];
+    const back = field.enemy_back[idx];
+    const trophy = window.xlwTrophyAt?.(idx);
+    const isBoarKnight = c.id === "R-NMS-0061" || c.name?.includes("野豬騎士");
+    const defaultRow = back && (!window.hasFlying(back) || flying) && (flying || isBoarKnight || !front || window.hasFlying(front))
+      ? "enemy_back" : front ? "enemy_front" : null;
     let targetZone = defaultRow;
-    if (allowedRows) {
-      const choices = allowedRows
+    if (ranged || flying || trophy) {
+      const rows = ranged || flying ? ["enemy_front", "enemy_back"] : [defaultRow].filter(Boolean);
+      const choices = rows.filter(row => !xlwAttackTargetBlock(unit, zone, idx, row))
         .map(row => ({
           text: `${row === "enemy_front" ? "前排" : "後排"}${idx + 1}`,
           value: row, boardTarget: {zone: row, idx}
@@ -28813,7 +28949,7 @@ async function xlwTogglePlayerAttack(zone, idx, hasSlid = false) {
         setStatus("同戰線沒有可進攻的敵方單位。");
         return;
       }
-      targetZone = await showXLWChoiceModal("選擇進攻目標", "請點選同戰線的進攻目標。", choices, {boardOnly: true, attackSource: {zone, idx}});
+      targetZone = await showXLWChoiceModal("選擇進攻目標", "請點選同戰線的進攻目標。", choices, {boardOnly: true});
       if (!targetZone || field[zone][idx] !== unit || unit.tapped || phase !== "進攻宣言") return;
     }
     const targetsTrophy = trophy && targetZone === TROPHY_ZONE;
@@ -29235,7 +29371,7 @@ async function xlwCheckVirtualDefenseRedirectEffects() {
     }
 
     if (ourUnits.length === 0) {
-      await showXLWConfirm("無法重定向", "我方場上沒有其他合適的防守單位可供重定向。", "知道了", null);
+      alert("我方場上沒有其他合適的防守單位可供重定向！");
       continue;
     }
 
@@ -29534,17 +29670,7 @@ async function xlwResolvePlayerDefensePhase() {
   } finally {
     window.XLW_DEFENSE_RULE.playerNeedsDefense = false;
     window.XLW_DEFENSE_RULE.resolving = false;
-    // Keep expiry from ending this turn while mandatory main-phase effects run.
-    window.XLW_DEFENSE_RULE.enteringMain = true;
-    try {
-      await xlwEnterMainAfterDefense();
-    } finally {
-      window.XLW_DEFENSE_RULE.enteringMain = false;
-    }
-  }
-}
-
-async function xlwEnterMainAfterDefense() {
+    
     xlwCleanDoubleClawBonus();
     phase = "召喚階段"; window.xlwShowPhaseBanner("召喚階段", "#4ade80");
     if (typeof checkCallGameAtTurnStart === "function") await checkCallGameAtTurnStart(true);
@@ -29610,6 +29736,7 @@ async function xlwEnterMainAfterDefense() {
     if (isMultiplayer) {
       sendFullGameStateToOpponent(true);
     }
+  }
 }
 
 
@@ -29998,7 +30125,56 @@ async function xlwResolveEnemyDefensePhaseSafe() {
 
 function showCombatNumberAnimation(attZone, attIdx, defZone, defIdx, atkPower, defPower) {
   window.xlwPlaySFX?.(atkPower >= defPower ? 'attack' : 'shield');
-  return window.XLWUnits?.combat(defIdx, atkPower, defPower);
+  return new Promise((resolve) => {
+    const attEl = document.querySelector(`[data-zone="${attZone}"][data-index="${attIdx}"]`);
+    const defEl = defZone === TROPHY_ZONE
+      ? document.querySelector(`.battle-cell[data-index="${defIdx}"]`)
+      : document.querySelector(`[data-zone="${defZone}"][data-index="${defIdx}"]`);
+    
+    if (!attEl || !defEl) {
+      resolve();
+      return;
+    }
+    
+    // 取得攻防格子的精準位置並計算中心點
+    const attRect = attEl.getBoundingClientRect();
+    const defRect = defEl.getBoundingClientRect();
+    
+    const midX = (attRect.left + defRect.left) / 2 + (attRect.width / 2) + window.scrollX;
+    const midY = (attRect.top + defRect.top) / 2 + (attRect.height / 2) + window.scrollY;
+    
+    const overlay = document.createElement("div");
+    overlay.className = "xlw-combat-overlay";
+    overlay.style.left = `${midX}px`;
+    overlay.style.top = `${midY}px`;
+    
+    // 標準化數值字串
+    const displayAtk = (typeof atkPower === "number" || !isNaN(atkPower)) ? atkPower : atkPower;
+    const displayDef = (typeof defPower === "number" || !isNaN(defPower)) ? defPower : defPower;
+    
+    overlay.innerHTML = `
+      <div class="combat-overlay-atk">${displayAtk}</div>
+      <div class="combat-overlay-vs">⚔ VS ⚔</div>
+      <div class="combat-overlay-def">${displayDef}</div>
+    `;
+    
+    document.body.appendChild(overlay);
+    const lane = document.querySelector(`.battle-cell[data-index="${defIdx}"]`);
+    const impact = String(performance.now());
+    if (lane) lane.dataset.observatoryImpact = impact;
+    
+    // 播放 700 毫秒後柔和淡出縮放，維持清晰可讀且滑順流暢的對決節奏
+    setTimeout(() => {
+      overlay.style.transition = "opacity 0.2s ease, transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1)";
+      overlay.style.opacity = "0";
+      overlay.style.transform = "translate(-50%, -50%) scale(0.85)";
+      setTimeout(() => {
+        if (overlay && overlay.parentNode) overlay.remove();
+        if (lane?.dataset.observatoryImpact === impact) delete lane.dataset.observatoryImpact;
+        resolve();
+      }, 200);
+    }, 700);
+  });
 }
 
 // 實行戰鬥判定 (防守方死亡送入對應墓地，包含卡牌碎裂火花動畫，全面支持 遠程、劇毒、偷襲、阻擋、貫穿 結算)
@@ -30204,7 +30380,6 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
   if(window.hasFlying(defender)&&!window.hasFlying(attacker)){attacker.attacking=false;attacker.target=null;render();return "飛行保護：本次進攻取消";}
   if(isUnitAttackProtected(defZone,defIdx)){attacker.tapped=false;attacker.attacking=false;attacker.target=null;render();return '目標受到牆壁上的香蕉保護，本次進攻轉正';}
   const closeCombatReplies = window.XLWBattleFlow?.openCombat(attZone,attIdx,defZone,defIdx) || (()=>{});
-  let endComparison;
   let attackSpent = false;
   try {
   const blocked = typeof xlwAttackTargetBlock === "function" ? xlwAttackTargetBlock(attacker,attZone,attIdx,defZone,defIdx) : isUnitAttackProtected(defZone,defIdx);
@@ -30231,8 +30406,8 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
     logBattle(`✨ 黃金鬥士 金牛座 效果發動：與阻擋單位戰鬥時，進攻方【${attacker.card.name}】的攻擊力視為其星數 (${atkPower})！`);
   }
 
-  // 對決數值留在戰線上，結算不等待動畫。
-  endComparison = await showCombatNumberAnimation(attZone, attIdx, defZone, defIdx, atkPower, defPower);
+  // 1. 播放攻擊力對決 VS 動畫 (等待完畢)
+  await showCombatNumberAnimation(attZone, attIdx, defZone, defIdx, atkPower, defPower);
 
   // 2. 阻擋/盾牌防禦判定
   if (window.XLW_isShieldUnit(attacker)) {
@@ -31401,7 +31576,6 @@ async function resolveUnitCombat(attZone, attIdx, defZone, defIdx, defenderOwner
   } finally {
     if (attackSpent && !options.piercingFollowup) window.XLWBattleFlow?.finish(attacker,field[attZone]?.[attIdx],attZone,attIdx,turn);
     closeCombatReplies();
-    if (typeof endComparison === "function") endComparison();
     render();
   }
 }
@@ -39828,7 +40002,7 @@ async function endPlayerTurnAndRunEnemy() {
   if (endBtnEl) {
     endBtnEl.disabled = true;
     endBtnEl.classList.add("btn-processing", "btn-pressed-instant");
-    endBtnEl.innerHTML = window.XLWHud.label("loading", "正在結算");
+    endBtnEl.innerHTML = `<span class="btn-main-text">⏳ 正在結算...</span><span class="btn-sub-turn">RESOLVING</span>`;
   }
 
   const revertButtonState = () => {
@@ -39836,7 +40010,7 @@ async function endPlayerTurnAndRunEnemy() {
     if (endBtnEl) {
       endBtnEl.disabled = false;
       endBtnEl.classList.remove("btn-processing", "btn-pressed-instant");
-      endBtnEl.innerHTML = window.XLWHud.label("end", "結束回合");
+      endBtnEl.innerHTML = `<span class="btn-main-text">結束回合</span><span class="btn-sub-turn">END TURN</span>`;
       endBtnEl.style.pointerEvents = "auto";
     }
   };
@@ -40943,9 +41117,10 @@ function createDeckVisual(zoneId, count, label) {
     wrap.classList.add("player-deck-needs-draw");
   }
 
-  zone.dataset.caption = wrap.classList.contains("player-deck-needs-draw") ? "抽牌" : "牌庫";
-  zone.dataset.count = count;
-  zone.setAttribute("aria-label", (isPlayerDeck ? "我方" : "對手") + "牌庫 " + count);
+  const labelDiv = document.createElement("div");
+  labelDiv.className = "deck-fixed-label";
+  labelDiv.textContent = isPlayerDeck ? "我方牌組" : "對手牌組";
+  wrap.appendChild(labelDiv);
 
   if (count <= 0) {
     const empty = document.createElement("div");
@@ -40967,6 +41142,18 @@ function createDeckVisual(zoneId, count, label) {
     const c = document.createElement("div");
     c.className = `deck-fixed-card layer-${i}`;
     wrap.appendChild(c);
+  }
+
+  const counter = document.createElement("div");
+  counter.className = "deck-fixed-count";
+  counter.textContent = count;
+  wrap.appendChild(counter);
+
+  if (isPlayerDeck && window.XLW_playerNeedsToDraw) {
+    const drawBadge = document.createElement("div");
+    drawBadge.className = "deck-click-to-draw-badge";
+    drawBadge.innerHTML = "<span>👆 點擊抽牌</span>";
+    wrap.appendChild(drawBadge);
   }
 
   wrap.onclick = (e) => {
@@ -41166,12 +41353,12 @@ window.xlwShowHandCardQuickMenu = function(cardEl, card, idx) {
   const existing = document.getElementById("xlwHandCardQuickMenu");
   if (existing) {
     const isSameCard = existing.dataset.cardIdx === String(idx);
-    XLWHandView.closeMenu();
+    existing.remove();
     if (isSameCard) return; // 點擊同一張卡牌時直接收起
   }
 
   const isMagic = (card.type === "magic" || card.type === "魔法");
-  const actionText = isMagic ? "發動" : xlwIsBreakfast(card) ? "使用" : "召喚";
+  const actionText = isMagic ? "✨ 發動" : xlwIsBreakfast(card) ? "✨ 使用" : "⚔️ 召喚";
   const actionClass = isMagic ? "cast-btn" : "summon-btn";
   const canPlay = window.xlwCanPlayHandCard(card, idx);
   if (!canPlay && window.XLWBFeedback) {
@@ -41183,6 +41370,7 @@ window.xlwShowHandCardQuickMenu = function(cardEl, card, idx) {
       counterOnly:isMagic && (!!card.name?.match(/魔法反制|終極無效化|法術解析|星空|飛來一顆石頭|打斷你一下|小陷阱/) || card.id === "ART-0020" || card.id === "R-NMG-0041")}));
   }
 
+  const rect = cardEl.getBoundingClientRect();
   const menu = document.createElement("div");
   menu.id = "xlwHandCardQuickMenu";
   menu.className = "xlw-hand-quick-menu";
@@ -41208,14 +41396,44 @@ window.xlwShowHandCardQuickMenu = function(cardEl, card, idx) {
     }
   }
 
-  XLWHandView.openMenu(menu,cardEl,canPlay ? actionText : "",actionClass,catUpgradeOptions.length > 0);
+  let upgradeBtnHtml = catUpgradeOptions.length > 0 ? `<button class="xlw-quick-btn upgrade-btn" style="background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff;">⭐ 升級</button>` : "";
+
+  if (canPlay) {
+    menu.innerHTML = `
+      <button class="xlw-quick-btn ${actionClass}">${actionText}</button>
+      ${upgradeBtnHtml}
+      <button class="xlw-quick-btn inspect-btn">🔍 檢視</button>
+    `;
+  } else {
+    menu.innerHTML = `
+      ${upgradeBtnHtml}
+      <button class="xlw-quick-btn inspect-btn" style="${catUpgradeOptions.length > 0 ? '' : 'width: 100%;'}">🔍 檢視</button>
+    `;
+  }
+
+  document.body.appendChild(menu);
+
+  // 計算選單居中顯示在手牌正上方
+  const menuWidth = canPlay ? 150 : 88;
+  const menuHeight = 38;
+  let left = rect.left + (rect.width / 2) - (menuWidth / 2);
+  let top = rect.top - menuHeight - 8;
+
+  // 邊界防溢出處理
+  if (left < 8) left = 8;
+  if (left + menuWidth > window.innerWidth - 8) left = window.innerWidth - menuWidth - 8;
+  if (top < 8) top = rect.bottom + 8; // 若上方空間不足，置於卡牌下方
+
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.style.width = `${menuWidth}px`;
 
   if (canPlay) {
     const actBtn = menu.querySelector(`.${actionClass}`);
     if (actBtn) {
       actBtn.onclick = (e) => {
         e.stopPropagation();
-        XLWHandView.closeMenu();
+        menu.remove();
         if (isMagic) {
           castSpell(idx);
         } else {
@@ -41229,7 +41447,7 @@ window.xlwShowHandCardQuickMenu = function(cardEl, card, idx) {
   if (upBtn && catUpgradeOptions.length > 0) {
     upBtn.onclick = async (e) => {
       e.stopPropagation();
-      XLWHandView.closeMenu();
+      menu.remove();
       let chosenOpt = catUpgradeOptions[0];
       if (catUpgradeOptions.length > 1) {
         const choices = catUpgradeOptions.map((opt, i) => ({ text: opt.label, value: i }));
@@ -41273,12 +41491,21 @@ window.xlwShowHandCardQuickMenu = function(cardEl, card, idx) {
   if (inspectBtn) {
     inspectBtn.onclick = (e) => {
       e.stopPropagation();
-      XLWHandView.closeMenu();
+      menu.remove();
       showModal(card);
     };
   }
 
-
+  // 點選畫面任意其他位置自動關閉
+  const closeListener = (e) => {
+    if (!menu.contains(e.target) && e.target !== cardEl && !cardEl.contains(e.target)) {
+      menu.remove();
+      document.removeEventListener("pointerdown", closeListener, true);
+    }
+  };
+  setTimeout(() => {
+    document.addEventListener("pointerdown", closeListener, true);
+  }, 10);
 };
 
 // 執行手牌單位召喚處理邏輯
@@ -41704,11 +41931,10 @@ window.xlwExecuteHandUnitSummon = async function(card, idx) {
 function renderHand() {
   const container = $("hand");
   if (!container) return;
-  XLWHandView.closeMenu();
-  XLWHandView.prepare(container,hand.length);
+  container.innerHTML = "";
 
   hand.forEach((card, idx) => {
-    const cardEl = container.children[idx] || document.createElement("div");
+    const cardEl = document.createElement("div");
     cardEl.className = "card";
     cardEl.setAttribute("draggable", window.matchMedia("(pointer: coarse)").matches ? "false" : "true");
     cardEl.dataset.handIndex = idx;
@@ -41719,9 +41945,13 @@ function renderHand() {
 
     const metaText = card.type === "unit"
       ? `攻 ${card.attack} | 星 ${card.score} | 祭 ${getCardTributeCost(card)}`
-      : ["魔法", xlwMagicPointLabel(card)].filter(Boolean).join(" | ");
+      : `魔法 | 點 ${card.magic_point || "-"}`;
 
-    XLWHandView.paint(cardEl,card,metaText,idx,hand.length);
+    if (card.image) {
+      cardEl.innerHTML = `<img src="${card.image}" alt="${card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';"><div class="mini-meta"><div class="mini-meta-name" title="${card.name}">${card.name}</div><div class="mini-meta-stats">${metaText}</div></div>`;
+    } else {
+      cardEl.innerHTML = `<div class="fallback"><div class="fallback-name" title="${card.name}">${card.name}</div><div class="fallback-stats">${metaText}</div></div>`;
+    }
 
     // Mulligan 換牌高亮與即時卡牌放大預覽按鈕 (確保於 innerHTML 之後加入，避免被覆蓋)
     if (mulliganActive) {
@@ -41730,13 +41960,13 @@ function renderHand() {
         cardEl.classList.add("mulligan-selected");
         const statusBadge = document.createElement("div");
         statusBadge.className = "mulligan-status-badge";
-        statusBadge.innerHTML = XLWHandView.icon("exchange") + "換牌";
+        statusBadge.innerHTML = "🔄 預定替換";
         cardEl.appendChild(statusBadge);
       }
-      const inspectBtn = document.createElement("button");
+      const inspectBtn = document.createElement("div");
       inspectBtn.className = "mulligan-card-inspect-btn";
       inspectBtn.title = "點擊查看卡牌詳情";
-      inspectBtn.innerHTML = XLWHandView.icon("inspect");
+      inspectBtn.innerHTML = "🔍";
       const openInspect = (e) => {
         if (e) {
           e.stopPropagation();
@@ -41752,6 +41982,17 @@ function renderHand() {
       // 只有在非起手換牌階段且真正符合召喚/發動條件時，手牌才呈現可用綠光
       cardEl.classList.add("can-summon-now");
     }
+
+    // 動態撲克牌扇形展開效果 (Poker Fan-out)
+    const isMobileLandscape = window.matchMedia("(max-width: 1400px) and (orientation: landscape)").matches;
+    const rx = isMobileLandscape ? -15 : 0;
+    const N = hand.length;
+    const mid = (N - 1) / 2;
+    const diff = idx - mid;
+    const rot = diff * 5; // 每張牌旋轉 5 度
+    const ty = Math.abs(diff) * 3; // 兩側牌向下微調 3px 呈圓弧
+    const tx = diff * -4; // 微調間距使扇形收納緊湊
+    cardEl.style.setProperty("transform", `perspective(300px) translate(${tx}px, ${ty}px) rotate(${rot}deg) rotateX(${rx}deg)`, "important");
 
     // 手牌點擊事件 (區分換牌、魔法、一般召喚與獻祭)
     cardEl.onclick = async (e) => {
@@ -41824,7 +42065,7 @@ function renderHand() {
       window.xlwShowHandCardQuickMenu(cardEl, card, idx);
     };
 
-    if (!cardEl.parentNode) container.appendChild(cardEl);
+    container.appendChild(cardEl);
   });
 
   try { window.xlwUpdateTargetingArcFromHand?.(); } catch (e) {}
@@ -42754,12 +42995,7 @@ function renderField() {
   for (const zone of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
     document.querySelectorAll(`[data-zone="${zone}"]`).forEach(slot => {
       const idx = Number(slot.dataset.index);
-      // Keep the live unit and its image mounted. Transient wrappers (stacks,
-      // equipment, effects) are managed independently of the slot hit area.
-      for (const child of [...slot.children]) {
-        if (!field[zone][idx] || !child.classList.contains("unit-card")) child.remove();
-      }
-      slot.onclick = null;
+      slot.replaceChildren();
       slot.className = "slot";
       // 重置所有內聯樣式以抵禦 CSS 快取與特異性覆蓋
       slot.style.border = "";
@@ -42782,7 +43018,20 @@ function renderField() {
           slot.classList.add("xlw-tactical-selected");
         }
         if (obj.tapped) slot.classList.add("tapped-slot");
-        if (isUnitConfined(zone, idx)) slot.classList.add("xlw-confined-slot");
+        if (isUnitConfined(zone, idx)) {
+          slot.classList.add("xlw-confined-slot");
+          const wallEl = document.createElement("div");
+          wallEl.className = "xlw-confinement-wall";
+          wallEl.innerHTML = `
+            <div class="wall-segment wall-top"></div>
+            <div class="wall-segment wall-bottom"></div>
+            <div class="wall-segment wall-left"></div>
+            <div class="wall-segment wall-right"></div>
+            <div class="wall-glow"></div>
+            <div class="wall-chains">⛓️ &#31105;&#37678; ⛓️</div>
+          `;
+          slot.appendChild(wallEl);
+        }
         if (obj.attacking) {
           slot.classList.add("attacking-slot");
           if (zone.startsWith("player_")) {
@@ -42831,9 +43080,8 @@ function renderField() {
           slot.classList.add("xlw-black-cat-selectable");
         }
 
-        const cardEl = slot.querySelector(":scope > .card") || document.createElement("div");
-        cardEl.className = "card unit-card";
-        cardEl.style.visibility = "";
+        const cardEl = document.createElement("div");
+        cardEl.className = "card";
         cardEl.setAttribute("draggable", window.matchMedia("(pointer: coarse)").matches ? "false" : "true");
 
         // 如果該位置正處於小旅人召喚動畫中或獻祭召喚動畫中，暫時隱藏實際卡牌，以防瞬間定位穿幫
@@ -42847,10 +43095,120 @@ function renderField() {
           cardEl.classList.add("xlw-tribute-card-slam");
         }
 
-        const tribute = selectedTributes.some(t => t.key === key);
-        slot.classList.toggle("unit-tribute", tribute);
-        if (window.XLW_emperorTapSelecting) slot.classList.add(obj.tapped ? "tap-blocked" : "tap-available");
-        window.XLWUnits.paintCard(cardEl, obj, zone, idx, tribute);
+        let metaText = "魔法";
+        if (obj.card.type === "unit") {
+          const currentAtk = getUnitAtk(obj, zone, idx);
+          const baseAtk = Number(obj.card.attack ?? obj.card.atk ?? 0);
+          const atkDiff = currentAtk - baseAtk;
+          let atkDisplay = `攻 ${currentAtk}`;
+          if (atkDiff > 0) {
+            atkDisplay = `攻 ${currentAtk} <span style="color: #4ade80; font-weight: 900;">(+${atkDiff})</span>`;
+          } else if (atkDiff < 0) {
+            atkDisplay = `攻 ${currentAtk} <span style="color: #f87171; font-weight: 900;">(${atkDiff})</span>`;
+          }
+          metaText = `${atkDisplay} | 星 ${getUnitStars(obj, zone, idx)}`;
+        }
+
+        if (obj.card.image) {
+          cardEl.innerHTML = `<img src="${obj.card.image}" alt="${obj.card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';"><div class="mini-meta"><div class="mini-meta-name" title="${obj.card.name}">${obj.card.name}</div><div class="mini-meta-stats">${metaText}</div></div>`;
+        } else {
+          cardEl.innerHTML = `<div class="fallback"><div class="fallback-name" title="${obj.card.name}">${obj.card.name}</div><div class="fallback-stats">${metaText}</div></div>`;
+        }
+
+        // 裝備卡牌標籤與增加數值專屬浮動徽章 (突出顯示裝備武器及屬性加成)
+        if (obj.equipments && obj.equipments.length > 0) {
+          const equipContainer = document.createElement("div");
+          equipContainer.className = "card-equip-container";
+          obj.equipments.forEach(eqName => {
+            const badge = document.createElement("div");
+            badge.className = "card-equip-badge";
+            let icon = "🛡️";
+            let bonusText = "";
+            if (eqName.includes("戰錘") || eqName.includes("阿庫瑪的戰錘")) { icon = "🔨"; bonusText = "+1攻"; }
+            else if (eqName.includes("菜刀")) { icon = "🔪"; bonusText = "貫穿"; }
+            else if (eqName.includes("弓箭")) { icon = "🏹"; bonusText = "+1攻"; }
+            else if (eqName.includes("戰斧牛排")) { icon = "🥩"; bonusText = "+5攻"; }
+            else if (eqName.includes("狼牙棒")) { icon = "🔨"; bonusText = "增攻"; }
+            else if (eqName.includes("破甲劍")) { icon = "🗡️"; bonusText = "破甲"; }
+            else if (eqName.includes("削弱藥水")) { icon = "🧪"; bonusText = "-3攻"; }
+            else if (eqName.includes("振奮藥水")) { icon = "🧪"; bonusText = "+3攻"; }
+            else if (eqName.includes("法術保護") || eqName.includes("符咒帽")) { icon = "🛡️"; bonusText = "魔抗"; }
+
+            badge.innerHTML = `${icon} ${bonusText || eqName}`;
+            badge.title = `裝備: ${eqName}`;
+            equipContainer.appendChild(badge);
+          });
+          cardEl.appendChild(equipContainer);
+        }
+
+        // 🍬 甜點王國：吞食合體標記與合體計數標籤
+        if (obj.devourCards && obj.devourCards.length > 0) {
+          cardEl.classList.add("xlw-fused-devour-unit");
+          cardEl.style.boxShadow = "0 0 16px rgba(236, 72, 153, 0.7), 0 4px 10px rgba(0, 0, 0, 0.5)";
+
+          // 合體計數標籤
+          const fusionBadge = document.createElement("div");
+          fusionBadge.className = "xlw-devour-count-badge";
+          fusionBadge.innerHTML = `合體 ×${obj.devourCards.length}`;
+          fusionBadge.title = `吞食合體單位（共包含 ${obj.devourCards.length} 張底層卡牌）`;
+          cardEl.appendChild(fusionBadge);
+        }
+
+        if (typeof selectedTributes !== "undefined" && selectedTributes.find(t => t.key === key)) {
+          const badge = document.createElement("div");
+          badge.innerHTML = "🎯 祭品";
+          badge.style.cssText = "position: absolute; top: 0; left: 0; width: 100%; background: rgba(220, 38, 38, 0.9); color: white; text-align: center; font-weight: 900; z-index: 20; font-size: 16px; pointer-events: none; padding: 2px 0; border-top-left-radius: 8px; border-top-right-radius: 8px; text-shadow: 1px 1px 0px #000;";
+          cardEl.appendChild(badge);
+          cardEl.style.boxShadow = "0 0 20px rgba(220, 38, 38, 0.9)";
+          cardEl.style.border = "2px solid #ef4444";
+        }
+
+          // 始皇帝技能橫置目標高亮
+        if (window.XLW_emperorTapSelecting) {
+          if (!obj.tapped) {
+            cardEl.style.border = "3px solid #ffcc00";
+            cardEl.style.boxShadow = "0 0 20px rgba(255, 204, 0, 0.9)";
+            cardEl.style.cursor = "pointer";
+          } else {
+            cardEl.style.opacity = "0.4";
+            cardEl.style.cursor = "not-allowed";
+          }
+        }
+
+        // 星數增強顯示
+        // 💧 灌溉值徽章顯示
+        if (obj.irrigation && obj.irrigation > 0) {
+          const badge = document.createElement("div");
+          badge.className = "xlw-irrigation-badge";
+          badge.innerHTML = `💧 ${obj.irrigation}`;
+          badge.style.cssText = "position: absolute; top: -6px; left: 6px; background: rgba(14, 165, 233, 0.95); color: #fff; font-weight: 900; font-size: 13px; padding: 1px 6px; border-radius: 10px; border: 1px solid #bae6fd; box-shadow: 0 0 6px rgba(14,165,233,0.8); z-index: 25; pointer-events: none;";
+          slot.appendChild(badge);
+        }
+
+        // 🚗 搭乘數徽章顯示
+        const rideCountVal = obj.passengers ?? obj.rideCount ?? 0;
+        if (rideCountVal > 0) {
+          const badge = document.createElement("div");
+          badge.className = "xlw-ride-badge";
+          badge.innerHTML = `🚗 ${rideCountVal}`;
+          badge.style.cssText = "position: absolute; top: -6px; right: 6px; background: rgba(245, 158, 11, 0.95); color: #fff; font-weight: 900; font-size: 13px; padding: 1px 6px; border-radius: 10px; border: 1px solid #fef3c7; box-shadow: 0 0 6px rgba(245,158,11,0.8); z-index: 25; pointer-events: none;";
+          slot.appendChild(badge);
+        }
+
+        if (obj.bonusScore) {
+          const badge = document.createElement("div");
+          badge.className = "bonus-score-badge";
+          badge.textContent = "+" + obj.bonusScore;
+          slot.appendChild(badge);
+        }
+
+        if (isDecayed(zone, idx)) {
+          const badge = document.createElement("div");
+          badge.innerHTML = "💀 衰退";
+          badge.style.cssText = "position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); background: rgba(128, 0, 128, 0.9); color: white; text-align: center; font-weight: 900; z-index: 20; font-size: 14px; pointer-events: none; padding: 2px 8px; border-radius: 12px; border: 1px solid #fff; text-shadow: 1px 1px 0px #000; white-space: nowrap;";
+          slot.appendChild(badge);
+          cardEl.style.boxShadow = "0 0 15px rgba(128, 0, 128, 0.8)";
+        }
 
         cardEl.onclick = async (e) => {
           e.stopPropagation();
@@ -42861,11 +43219,8 @@ function renderField() {
             return;
           }
 
-          // Selection taps must reach their target without opening the detail panel.
-          const selecting = selectedHandForTribute !== null || selectedHandForSummon !== null ||
-            window.XLW_emperorTapSelecting || window.XLW_directBoardPrompt ||
-            (zone.startsWith("player_") && (phase === "戰術佈陣" || phase === "進攻宣言"));
-          if (!selecting) showModal(obj.card, obj.equipments, obj);
+          // 任何階段點選場上單位皆在左側特寫面板預覽大圖、數值與所有裝備/狀態效果
+          showModal(obj.card, obj.equipments, obj);
 
           if((phase==='召喚階段'||phase==='戰術佈陣')&&selectedHandForTribute!==null){
             toggleTributeSelection(zone,idx);return;
@@ -46214,8 +46569,154 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
           
         };
 
-        if (!cardEl.parentNode) slot.append(cardEl);
-        if (obj.devourCards?.length || obj.kidnappedCards?.length) window.XLWUnits.stack(slot, obj);
+        let targetSlotNode = cardEl;
+
+        // 🍬 甜點王國：吞食合體實體卡牌堆疊呈現（底層卡向上移露出攻擊力，向下移露出星星數）
+        if (obj.devourCards && obj.devourCards.length > 0) {
+          slot.style.overflow = "visible";
+          cardEl.style.position = "relative";
+          cardEl.style.zIndex = "10";
+
+          const stackEl = document.createElement("div");
+          stackEl.className = "xlw-card-stack";
+
+          // 分組：露出攻擊力（往上移）與露出星星數（往下移）
+          const atkExposed = obj.devourCards.filter(d => d.expose === "atk");
+          const starsExposed = obj.devourCards.filter(d => d.expose === "stars");
+          const otherExposed = obj.devourCards.filter(d => d.expose !== "atk" && d.expose !== "stars");
+
+          // 露出上方攻擊力（向上移位階梯：-22px, -36px...）
+          atkExposed.forEach((d, aIdx) => {
+            const shiftY = -22 - (aIdx * 14);
+            const underCard = document.createElement("div");
+            underCard.className = "xlw-devour-under-card xlw-devour-expose-atk";
+            underCard.style.transform = `translateY(${shiftY}px)`;
+            underCard.style.zIndex = `${5 - aIdx}`;
+            underCard.title = `【合體底層卡】${d.card.name}（+${d.value} 攻）\n點擊可檢視卡牌詳情`;
+            underCard.innerHTML = `
+              <img src="${d.card.image || '/static/card_back.jpeg'}" alt="${d.card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';">
+              <div class="xlw-devour-peek-badge atk">攻 +${d.value}</div>
+            `;
+            underCard.onclick = (e) => {
+              e.stopPropagation();
+              showModal(d.card);
+            };
+            stackEl.appendChild(underCard);
+          });
+
+          // 露出下方星星數（向下移位階梯：22px, 36px...）
+          starsExposed.forEach((d, sIdx) => {
+            const shiftY = 22 + (sIdx * 14);
+            const underCard = document.createElement("div");
+            underCard.className = "xlw-devour-under-card xlw-devour-expose-stars";
+            underCard.style.transform = `translateY(${shiftY}px)`;
+            underCard.style.zIndex = `${4 - sIdx}`;
+            underCard.title = `【合體底層卡】${d.card.name}（+${d.value}★ 星數）\n點擊可檢視卡牌詳情`;
+            underCard.innerHTML = `
+              <img src="${d.card.image || '/static/card_back.jpeg'}" alt="${d.card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';">
+              <div class="xlw-devour-peek-badge stars">星 +${d.value}</div>
+            `;
+            underCard.onclick = (e) => {
+              e.stopPropagation();
+              showModal(d.card);
+            };
+            stackEl.appendChild(underCard);
+          });
+
+          // 其他未指定露出類型的底層卡
+          otherExposed.forEach((d, oIdx) => {
+            const shiftY = -18 - (oIdx * 12);
+            const underCard = document.createElement("div");
+            underCard.className = "xlw-devour-under-card";
+            underCard.style.transform = `translateY(${shiftY}px)`;
+            underCard.style.zIndex = `${3 - oIdx}`;
+            underCard.title = `【合體底層卡】${d.card.name}\n點擊可檢視卡牌詳情`;
+            underCard.innerHTML = `
+              <img src="${d.card.image || '/static/card_back.jpeg'}" alt="${d.card.name}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/static/card_back.jpeg';">
+              <div class="xlw-devour-peek-badge atk">🍬 ${d.card.name}</div>
+            `;
+            underCard.onclick = (e) => {
+              e.stopPropagation();
+              showModal(d.card);
+            };
+            stackEl.appendChild(underCard);
+          });
+
+          const mechaCaptives=(obj.kidnappedCards||[]).filter(c=>c&&obj.fusionType==='mecha');
+          for(const [n,captive] of mechaCaptives.entries()){
+            const middle=document.createElement('div');middle.className='xlw-mecha-middle';middle.style.top=(32+n*14)+'%';middle.setAttribute('aria-label','機甲綁架：'+captive.name+'，星星 '+(captive.score??captive.stars??0));
+            const physical=document.createElement('img');physical.src=captive.image||'/static/card_back.jpeg';physical.alt='';
+            const stars=document.createElement('span');stars.textContent='★'+(captive.score??captive.stars??0);middle.append(physical,stars);middle.onclick=e=>{e.stopPropagation();showModal(captive);};stackEl.appendChild(middle);
+          }
+          stackEl.appendChild(cardEl);
+          targetSlotNode = stackEl;
+        }
+
+        const captives = (obj.kidnappedCards || []).filter(c=>xlwIsPileCard(c)&&obj.fusionType!=="mecha");
+        if (captives.length) {
+          const strip = document.createElement("div");
+          strip.className = "xlw-captive-scores";
+          strip.style.cssText = "position:absolute;z-index:12;bottom:1px;right:-4px;display:flex;flex-direction:column;gap:2px;pointer-events:none";
+          for (const captive of captives) {
+            const score = document.createElement("span");
+            score.textContent = `★${captive.score ?? captive.stars ?? 0}`;
+            score.setAttribute("aria-label", `綁架分數 ${captive.score ?? captive.stars ?? 0}`);
+            score.style.cssText = "display:block;min-width:26px;padding:0 4px;line-height:17px;text-align:center;background:linear-gradient(#594756,#201b2a);border:1px solid #c9a971;border-radius:4px;color:#ffdea2;font:bold 13px/17px system-ui;box-shadow:0 1px 3px #000";
+            strip.appendChild(score);
+          }
+          slot.appendChild(strip);
+        }
+        slot.appendChild(targetSlotNode);
+
+        // 渲染已裝備之魔法卡（置於單位卡下方，堆疊並僅露出最上方裝備效果字樣）
+        if (obj.equipments && obj.equipments.length > 0) {
+          slot.style.overflow = "visible"; // 允許溢出以顯示下方的裝備卡
+          cardEl.style.position = "relative";
+          cardEl.style.zIndex = "10"; // 主牌置於最上層
+
+          // 1. 同時在卡牌牌面上方（浮動）顯示裝備效果字樣，以示辨別
+          const eqContainer = document.createElement("div");
+          eqContainer.className = "xlw-equipments-overlay-container";
+          eqContainer.style.position = "absolute";
+          eqContainer.style.top = "10px";
+          eqContainer.style.left = "6px";
+          eqContainer.style.right = "6px";
+          eqContainer.style.zIndex = "120"; // 高於主牌
+          eqContainer.style.display = "flex";
+          eqContainer.style.flexDirection = "column";
+          eqContainer.style.gap = "4px";
+          eqContainer.style.pointerEvents = "none";
+
+          obj.equipments.forEach((eqName) => {
+            let displayText = eqName;
+            if (eqName.includes("符咒帽")) displayText = "🎩 \u7b26\u5492\u5e3d (\u9b54\u514d)"; // 🎩 符咒帽 (魔免)
+            else if (eqName.includes("菜刀")) displayText = "🔪 3\u661f\u83dc\u5200 (\u8cab\u7a7f)"; // 🔪 3星菜刀 (貫穿)
+            else if (eqName.includes("弓箭")) displayText = "🏹 \u5f13\u7bad (\u9060\u7a0b+1)"; // 🏹 弓箭 (遠程+1)
+            else if (eqName.includes("戰斧牛排")) displayText = "🥩 \u6230\u65ac\u725b\u6392 (+5)"; // 🥩 戰斧牛排 (+5)
+            else if (eqName.includes("削弱藥水")) displayText = "🧪 削弱藥水 (-3)";
+            else if (eqName.includes("振奮藥水")) displayText = "🧪 振奮藥水 (+3)";
+            else if (eqName.includes("塗毒")) displayText = "🤢 塗毒 (劇毒)";
+            else if (eqName.includes("睡眠反擊拳")) displayText = "🥊 睡眠反擊拳 (+3)";
+            else if (eqName.includes("狼牙棒")) displayText = "🔨 \u72fc\u7259\u68d2 (\u52d5\u614b)"; // 🔨 狼牙棒 (動態)
+            else if (eqName.includes("法術保護")) displayText = "\ud83d\udee1\ufe0f \u6cd5\u8853\u4fdd\u8b77 (\u9b54\u514d)"; // 🛡️ 法術保護 (魔免)
+
+            const badge = document.createElement("div");
+            badge.className = "xlw-equipment-overlay-badge";
+            badge.style.background = "linear-gradient(135deg, rgba(28, 24, 19, 0.95), rgba(45, 38, 30, 0.95))";
+            badge.style.border = "1.2px solid #ffd76a";
+            badge.style.borderRadius = "4px";
+            badge.style.color = "#ffd76a";
+            badge.style.fontSize = "10px";
+            badge.style.fontWeight = "bold";
+            badge.style.padding = "3px 6px";
+            badge.style.textAlign = "center";
+            badge.style.boxShadow = "0 2px 4px rgba(0,0,0,0.6), 0 0 4px rgba(212, 175, 55, 0.4)";
+            badge.style.textShadow = "0 0 2px rgba(0,0,0,1)";
+            badge.textContent = displayText;
+            eqContainer.appendChild(badge);
+          });
+          slot.appendChild(eqContainer);
+        }
       } else {
         // 空格狀態
 
@@ -46224,9 +46725,13 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
         if (window.XLW_emperorSlotSelecting) {
           const isAllowed = (window.XLW_emperorAllowedSlots || []).some(s => s.zone === zone && s.idx === idx);
           if (isAllowed) {
-            slot.classList.add("celestial-valid");
+            slot.style.border = "3px solid #00ffff";
+            slot.style.boxShadow = "0 0 25px rgba(0, 255, 255, 0.85), inset 0 0 12px rgba(0, 255, 255, 0.45)";
+            slot.style.cursor = "pointer";
           } else {
-            slot.classList.add("celestial-invalid");
+            slot.style.border = "2px solid #ff4d4f";
+            slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+            slot.style.cursor = "not-allowed";
           }
         }
         
@@ -46237,10 +46742,14 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
             const isLegal = xlwCanLanternSummonToZone(expectedSide, zone, idx);
             if (isLegal) {
               slot.classList.add("xlw-hand-front-legal");
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else {
               slot.classList.add("xlw-hand-front-illegal");
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           }
         }
@@ -46249,9 +46758,13 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
           if (zone.startsWith("player_")) {
             const isLegal = xlwCanLanternSummonToZone("player", zone, idx);
             if (isLegal) {
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else if (!field[zone][idx]) {
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           }
         }
@@ -46260,9 +46773,13 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
           if (zone.startsWith("player_")) {
             const isLegal = xlwCanLanternSummonToZone("player", zone, idx);
             if (isLegal) {
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else if (!field[zone][idx]) {
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           }
         }
@@ -46271,21 +46788,31 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
           const expectedSide = window.XLW_scarecrowMoveExpectedSide;
           const isMatch = (expectedSide === "player" && zone.startsWith("player_")) || (expectedSide === "enemy" && zone.startsWith("enemy_"));
           if (isMatch) {
-            slot.classList.add("celestial-valid");
+            slot.style.border = "3px solid #00ff7f";
+            slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+            slot.style.cursor = "pointer";
           } else {
-            slot.classList.add("celestial-invalid");
+            slot.style.border = "2px solid #ff4d4f";
+            slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+            slot.style.cursor = "not-allowed";
           }
         }
         else if (window.XLW_meowToyShopPlacementActive) {
           if (zone.startsWith("enemy_")) {
             const isLegal = xlwCanLanternSummonToZone("enemy", zone, idx);
             if (isLegal) {
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else {
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           } else {
-            slot.classList.add("celestial-invalid");
+            slot.style.border = "2px solid #ff4d4f";
+            slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+            slot.style.cursor = "not-allowed";
           }
         }
         else if (tryingSummon) {
@@ -46309,10 +46836,14 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
             }
             if (isLegal) {
               slot.classList.add("xlw-hand-front-legal");
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else {
               slot.classList.add("xlw-hand-front-illegal");
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           } else if (zone.startsWith("enemy_") && canSummonToEnemy) {
             const isLegal = xlwCanSummonToZone(zone, selectedCard);
@@ -46321,10 +46852,14 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
             }
             if (isLegal) {
               slot.classList.add("xlw-hand-front-legal");
-              slot.classList.add("celestial-valid");
+              slot.style.border = "3px solid #00ff7f";
+              slot.style.boxShadow = "0 0 25px rgba(0, 255, 127, 0.85), inset 0 0 12px rgba(0, 255, 127, 0.45)";
+              slot.style.cursor = "pointer";
             } else {
               slot.classList.add("xlw-hand-front-illegal");
-              slot.classList.add("celestial-invalid");
+              slot.style.border = "2px solid #ff4d4f";
+              slot.style.boxShadow = "0 0 15px rgba(255, 77, 79, 0.7), inset 0 0 8px rgba(255, 77, 79, 0.3)";
+              slot.style.cursor = "not-allowed";
             }
           }
         }
@@ -46828,31 +47363,45 @@ if (obj.card?.id === "SPT-0006" || obj.card?.name?.includes("惡魔旅人")) {
 
 // 渲染進攻戰線高亮
 function renderBattleLine() {
-  const prompt = window.XLW_directBoardPrompt;
-  const declaring = phase === "進攻宣言" && isMyTurn && !window.XLW_mechPhase && !isGameOverFlag;
-  const source = prompt?.attackSource || (declaring && selectedAttacker);
-  const ticking = countdownActive && !window.XLW_isPuzzleMode && !window.XLW_callGameDeclared;
-  document.querySelectorAll(".battle-cell").forEach(cell => {
-    const i = Number(cell.dataset.index);
+  document.querySelectorAll(".battle-cell").forEach((cell, i) => {
+    cell.textContent = `★${i + 1}`;
+    cell.className = "battle-cell";
     const trophy = window.xlwTrophyAt(i);
-    const sealed = !trophy && ticking && i >= countdownRemaining;
-    const lane = document.querySelectorAll(`.slot[data-index="${i}"]`);
-    const includes = selector => [...lane].some(slot => slot.matches(selector));
-    const attacking = includes(".attacking-slot");
-    const target = prompt ? cell.classList.contains("xlw-direct-board-target") || includes(".xlw-direct-board-target")
-      : includes(".xlw-hand-front-legal, .xlw-player-target-legal");
-    const selected = source?.idx === i || includes(".xlw-tactical-selected, .unit-tribute");
-    let state = "idle";
-    if (selected) state = "selected";
-    else if (attacking) state = "attacking";
-    else if (target) state = "available";
-    else if (prompt || sealed) state = "disabled";
-    else if (declaring) state = ["player_front", "player_back"].some(zone =>
-      xlwLaneAttackAvailable(zone, i)) ? "available" : "disabled";
-    cell.classList.toggle("greyed-battle-cell", !!sealed);
-    cell.classList.toggle("countdown-threat-cell", !!(!trophy && ticking && i === countdownRemaining - 1));
-    cell.classList.toggle("line-has-attacker", attacking);
-    window.XLWUnits.paintLane(cell, i, state, trophy);
+    if (trophy) {
+      cell.classList.add("xlw-trophy-lane");
+      const marker = document.createElement("button");
+      marker.type = "button";
+      marker.className = "xlw-trophy-marker";
+      marker.title = "紅星獎盃";
+      marker.setAttribute("aria-label", `紅星獎盃，攻擊力 6，灌溉值 ${trophy.irrigation}`);
+      marker.innerHTML = `<span class="xlw-trophy-art" aria-hidden="true"></span><span class="xlw-trophy-stats"><span>⚔ 6</span><span class="xlw-trophy-water">💧 ${trophy.irrigation}</span></span>`;
+      marker.onclick = event => {
+        event.stopPropagation();
+        if(window.XLW_equipSpellCard){setStatus('紅星獎盃不能附加任何魔法卡，請選擇其他合法單位。');return;}
+        showModal(trophy.card);
+      };
+      cell.appendChild(marker);
+      return;
+    }
+
+    if (countdownActive && !window.XLW_isPuzzleMode && !window.XLW_callGameDeclared) {
+      if (i >= countdownRemaining) {
+        cell.classList.add("greyed-battle-cell");
+      } else if (i === countdownRemaining - 1) {
+        cell.classList.add("countdown-threat-cell");
+        cell.textContent = `★${i + 1} ⚠️`;
+      }
+    } else {
+      const hasAttacker = (field.player_front[i] && field.player_front[i].attacking) ||
+                          (field.player_back[i] && field.player_back[i].attacking) ||
+                          (field.enemy_front[i] && field.enemy_front[i].attacking) ||
+                          (field.enemy_back[i] && field.enemy_back[i].attacking);
+
+      if (hasAttacker) {
+        cell.textContent = `★${i + 1} ⚔`;
+        cell.classList.add("line-has-attacker");
+      }
+    }
   });
 }
 
@@ -46913,44 +47462,134 @@ function renderScore() {
     return div;
   })();
   
-  const {icon, scoreBoard} = window.XLWHud;
-  let extras = "";
-  if (window.XLW_isPuzzleMode && !window.XLW_Tutorial?.active) {
-    extras += `<div class="score-badge-card puzzle-goal-badge">
-      <b>殘局第 ${window.XLW_currentPuzzleStage || 1} 關</b>
-      <span>1 回合反超</span><span>達到 21★ 對 20★（Call Game 絕殺）</span>
-      <button onclick="window.xlwResetPuzzle()">重置關卡</button>
-      <button onclick="window.xlwOpenPuzzleStageSelect()">關卡選擇</button>
-    </div>`;
-  }
+  const puzzleSectionHtml = window.XLW_isPuzzleMode && !window.XLW_Tutorial?.active ? `
+    <div class="score-badge-card puzzle-goal-badge">
+      <div style="color: #ffd76a; font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: space-between;">
+        <span>🧩 殘局第 ${window.XLW_currentPuzzleStage || 1} 關</span>
+        <span style="font-size: 10.5px; color: #e9d5ff; background: rgba(168,85,247,0.4); padding: 1px 6px; border-radius: 8px;">1 回合反超</span>
+      </div>
+      <div style="color: #f1f5f9; font-size: 12px; margin-top: 5px; line-height: 1.35;">
+        🎯 目標：達到 <span style="color: #facc15; font-weight: 900;">21★ : 20★</span> (Call Game 絕殺)
+      </div>
+      <div style="display: flex; gap: 6px; margin-top: 6px;">
+        <button class="puzzle-bar-reset-btn" onclick="window.xlwResetPuzzle()" style="flex: 1; padding: 4px 6px; font-size: 11.5px; cursor: pointer; text-align: center;">🔄 重置關卡</button>
+        <button class="puzzle-bar-reset-btn" onclick="window.xlwOpenPuzzleStageSelect()" style="flex: 1; padding: 4px 6px; font-size: 11.5px; border-color: #a855f7; color: #d8b4fe; cursor: pointer; text-align: center;">📋 關卡選擇</button>
+      </div>
+    </div>
+  ` : "";
+
+  let callGameSectionHtml = "";
   if (window.XLW_callGameDeclared) {
-    const enemy = window.XLW_callGameDeclaringPlayer === "enemy";
-    const condition = window.XLW_callGameCondition;
-    const goal = condition === 1 ? "達 20★ (蛇夫 15★)" : condition === 3 ? "敵單位多 3 體 (間諜助手)" : "單位多 4 體 (蛇夫 3 體)";
-    extras += `<div class="score-badge-card call-game-warning-badge ${enemy ? 'enemy-declared' : 'player-declared'}">
-      <b>${icon('star')}${enemy ? '敵方' : '我方'} Call Game</b>
-      <span>${goal}</span><span>下回維持即結束</span>
-    </div>`;
+    const isEnemyDeclaring = (window.XLW_callGameDeclaringPlayer === "enemy");
+    const cond = window.XLW_callGameCondition;
+    const condShort = (cond === 1) ? "達 20★ (蛇夫 15★)" : (cond === 3 ? "敵單位多 3 體 (間諜助手)" : "單位多 4 體 (蛇夫 3 體)");
+    if (isEnemyDeclaring) {
+      callGameSectionHtml = `
+        <div class="score-badge-card call-game-warning-badge enemy-declared">
+          <div style="color: #ff4d4f; font-weight: 900; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between;">
+            <span>⚠️ 敵方 Call Game!</span>
+            <span class="call-game-pulse-tag red">警戒</span>
+          </div>
+          <div style="color: #ffccc7; font-size: 10.5px; margin-top: 2px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            目標：<span style="color: #ffd76a; font-weight: bold;">${condShort}</span>（下回維持即結束）
+          </div>
+        </div>
+      `;
+    } else {
+      callGameSectionHtml = `
+        <div class="score-badge-card call-game-warning-badge player-declared">
+          <div style="color: #ffd76a; font-weight: 900; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between;">
+            <span>👑 我方 Call Game!</span>
+            <span class="call-game-pulse-tag gold">生效</span>
+          </div>
+          <div style="color: #fef08a; font-size: 10.5px; margin-top: 2px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            條件：<span style="color: #fff; font-weight: bold;">${condShort}</span>（下回維持即結束）
+          </div>
+        </div>
+      `;
+    }
   }
-  if (window.XLW_playerBlackHoleLane > 0) {
-    extras += `<div class="xlw-arena-score-note">黑洞羊躍遷<br>星星戰線 ${window.XLW_playerBlackHoleLane}/5</div>`;
-  }
-  scoreBoard(scoreBadge, {
-    turn, extras,
-    active: window.XLW_gameInProgress && !mulliganActive ? (isMyTurn ? "player" : "enemy") : "",
-    quiet: !window.XLW_gameInProgress || mulliganActive || !!window.XLW_reconnectingWaitSync || (isMultiplayer && !window.XLW_sync?.ready),
-    player: {total:playerStars, reward:playerBonusScore, second:xlwSecondPlayerBonus(true), race:normDeckName($("deckSelect")?.value)},
-    enemy: {total:enemyStars, reward:enemyBonusScore, second:xlwSecondPlayerBonus(false), race:normDeckName(window.XLW_ENEMY.deckName || "妖怪村莊")}
-  });
+
+  const playerLead = playerStars > enemyStars;
+  const enemyLead = enemyStars > playerStars;
+  const isTie = playerStars === enemyStars;
+
+  const playerLeadBadge = playerLead 
+    ? `<span class="score-lead-badge player-lead">領先</span>`
+    : (isTie ? `<span class="score-lead-badge tie">平局</span>` : `<span class="score-lead-badge player-chase">追趕</span>`);
+  
+  const enemyLeadBadge = enemyLead 
+    ? `<span class="score-lead-badge enemy-lead">領先</span>`
+    : (isTie ? `<span class="score-lead-badge tie">平局</span>` : `<span class="score-lead-badge enemy-chase">追趕</span>`);
 
   window.XLWBFeedback?.updateScore({
-    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore+xlwSecondPlayerBonus(true),second:xlwSecondPlayerBonus(true),units:feedbackUnits.player,lanes:feedbackLanes.player},
-    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore+xlwSecondPlayerBonus(false),second:xlwSecondPlayerBonus(false),units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
+    player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore+xlwSecondPlayerBonus(true),units:feedbackUnits.player,lanes:feedbackLanes.player},
+    enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore+xlwSecondPlayerBonus(false),units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
   }, !window.XLW_gameInProgress || (isMultiplayer && !window.XLW_sync?.ready));
   window.XLWAudio?.observeBattle({
     player:{total:playerStars,field:playerFieldStars,bonus:playerBonusScore+xlwSecondPlayerBonus(true),units:feedbackUnits.player,lanes:feedbackLanes.player},
     enemy:{total:enemyStars,field:enemyFieldStars,bonus:enemyBonusScore+xlwSecondPlayerBonus(false),units:feedbackUnits.enemy,lanes:feedbackLanes.enemy}
   }, !window.XLW_gameInProgress || !!window.XLW_reconnectingWaitSync || (isMultiplayer && !window.XLW_sync?.ready));
+  scoreBadge.innerHTML = `
+    <div class="score-board-header">
+      <div class="score-board-header-left">
+        <span class="score-header-icon">⚔️</span>
+        <span class="score-header-title">星靈戰局</span>
+      </div>
+      <div class="score-board-turn-badge">TURN ${turn}</div>
+    </div>
+
+    <!-- 🐐 山羊族 黑洞羊奇點狀態 -->
+    ${(window.XLW_playerBlackHoleLane || 0) > 0 ? `
+      <div class="xlw-arena-score-note" style="background: linear-gradient(135deg, rgba(88,28,135,0.7), rgba(49,46,129,0.7)); border: 1px solid #a855f7; border-radius: 8px; padding: 4px 8px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #e9d5ff;">
+        <span>🌌 <b>黑洞羊躍遷</b></span>
+        <span style="font-weight: 900; color: #facc15;">星星戰線 ${window.XLW_playerBlackHoleLane}/5</span>
+      </div>
+    ` : ""}
+
+    <div class="score-badge-section">
+      <div class="score-badge-card enemy ${enemyLead ? "leading" : ""}">
+        <div class="score-badge-top-row">
+          <div class="score-player-identity">
+            <span class="score-name">對手總分</span>
+          </div>
+          ${enemyLeadBadge}
+        </div>
+        <div class="score-badge-main-row">
+          <div class="score-gem-socket enemy-gem">
+            <span class="score-gem-star">✶</span>
+            <span class="score-gem-val">${enemyStars}</span>
+          </div>
+          <div class="score-bonus-badge" title="對手額外加分">
+            <span class="bonus-lbl">${xlwSecondPlayerBonus(false) ? "額外＋後手" : "額外加分"}</span>
+            <span class="bonus-val" title="卡牌獎勵 ${enemyBonusScore}★${xlwSecondPlayerBonus(false) ? '；後手 +0.5★' : ''}">+${enemyBonusScore+xlwSecondPlayerBonus(false)}★</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="score-badge-card player ${playerLead ? "leading" : ""}">
+        <div class="score-badge-top-row">
+          <div class="score-player-identity">
+            <span class="score-name">我方總分</span>
+          </div>
+          ${playerLeadBadge}
+        </div>
+        <div class="score-badge-main-row">
+          <div class="score-gem-socket player-gem">
+            <span class="score-gem-star">✶</span>
+            <span class="score-gem-val">${playerStars}</span>
+          </div>
+          <div class="score-bonus-badge" title="我方額外加分">
+            <span class="bonus-lbl">${xlwSecondPlayerBonus(true) ? "額外＋後手" : "額外加分"}</span>
+            <span class="bonus-val" title="卡牌獎勵 ${playerBonusScore}★${xlwSecondPlayerBonus(true) ? '；後手 +0.5★' : ''}">+${playerBonusScore+xlwSecondPlayerBonus(true)}★</span>
+          </div>
+        </div>
+      </div>
+      ${puzzleSectionHtml}
+      ${callGameSectionHtml}
+    </div>
+  `;
+
   const brandPill = $("xlwBrandTurnPill");
   if (brandPill) brandPill.textContent = `TURN ${turn}`;
 
@@ -47027,70 +47666,141 @@ function renderStablePanel() {
   panel.style.touchAction = "manipulation";
   window.XLWTouchActions?.bind(panel);
   const setContent = markup => window.XLWBattleFlow.renderPanel(panel, markup);
-  const {label, choices} = window.XLWHud;
 
-  // Tutorial spotlights still target the original fan and stable action panel.
-  const opening = mulliganActive && phase === "起手換牌" && window.XLW_gameInProgress &&
-    !window.XLW_Tutorial?.active && !window.XLW_isPuzzleMode;
-  if (opening && window.XLWCeremony) {
-    setContent("");
-    window.XLWCeremony.sync(hand, selectedMulliganIndexes, isMultiplayer, window.XLW_coinTossFirstGo);
-    return;
-  }
-  window.XLWCeremony?.sync(null);
-
-  if (xlwSpellActionPending()) {
-    setContent(`<div role="status">${xlwPendingRequiredSpellTarget() ? '請點選場上的合法單位完成魔法效果' : '魔法連鎖處理中'}</div>
-      <button class="stable-action-btn end" disabled>${label('loading','完成效果後才能繼續')}</button>`);
-    return;
+  if(xlwSpellActionPending()){
+    setContent('<div role="status" style="color:#ffd76a;padding:10px;text-align:center">'+(xlwPendingRequiredSpellTarget()?'請點選場上的合法單位完成魔法效果':'魔法連鎖處理中')+'</div><button class="stable-action-btn end" disabled>完成效果後才能繼續</button>');return;
   }
   if (window.XLW_battleRuleWindow) {
     const state = window.XLW_battleRuleWindow;
-    setContent(`<div role="status">${state.label}</div>
-      <button class="stable-action-btn end" ${state.localPassed ? "disabled" : ""} onclick="event.stopPropagation(); window.XLW_endDefenseCounter()">
-        ${state.localPassed ? label('loading','等待對手確認') : label('resolve','本次交戰不再發動，繼續結算')}
-      </button>`);
+    setContent(`<div class="stable-action-choice-tip" role="status">${state.label}</div>
+      <button class="stable-action-btn end" ${state.localPassed ? "disabled" : ""} onclick="event.stopPropagation(); window.XLW_endDefenseCounter()">${state.localPassed ? "等待對手確認" : "本次交戰不再發動，繼續結算"}</button>`);
     return;
   }
   if (window.XLW_defenseCounterActive) {
-    setContent(`<button class="stable-action-btn end" onclick="event.stopPropagation(); window.XLW_endDefenseCounter()">${label('resolve','開始戰鬥結算')}</button>`);
+    setContent(`
+      <div class="stable-action-choice-tip" role="status">我方防守階段，可發動魔法卡</div>
+      <button class="stable-action-btn end" onclick="event.stopPropagation(); window.XLW_endDefenseCounter()">開始戰鬥結算</button>
+    `);
     return;
   }
+
+  // 起手換牌時顯示換牌按鈕
   if (mulliganActive) {
-    const reset = isMultiplayer ? '' : `<button class="stable-action-btn secondary" onclick="event.stopPropagation(); newGame()">${label('reset','重置新局')}</button>`;
-    setContent(`<button id="stableActionMulliganConfirm" class="stable-action-btn primary" onclick="event.stopPropagation(); confirmMulligan()">${label('confirm','確認換牌')}</button>${reset}`);
+    if (isMultiplayer) {
+      setContent(`
+        <button id="stableActionMulliganConfirm" class="stable-action-btn primary" onclick="event.stopPropagation(); confirmMulligan()">
+          <span class="btn-main-text">確認換牌</span><span class="btn-sub-turn">CONFIRM</span>
+        </button>
+      `);
+    } else {
+      setContent(`
+        <button id="stableActionMulliganConfirm" class="stable-action-btn primary" onclick="event.stopPropagation(); confirmMulligan()">
+          <span class="btn-main-text">確認換牌</span><span class="btn-sub-turn">CONFIRM</span>
+        </button>
+        <button class="stable-action-btn secondary" onclick="event.stopPropagation(); newGame()">
+          <span class="btn-main-text">重置新局</span><span class="btn-sub-turn">RESET</span>
+        </button>
+      `);
+    }
     return;
   }
+
+  // 已確認起手換牌，但對手尚未就緒時，鎖定操作面板，避免發送提前結束回合指令
   if (phase === "起手換牌") {
-    setContent(`<button class="stable-action-btn end" disabled>${label('loading','等待對手確認換牌')}</button>`);
+    setContent(`
+      <button class="stable-action-btn end" style="background: #2b2525; color: #888; border-color: #443c3c; cursor: not-allowed; font-size: 15px;" disabled>等待對手確認換牌...</button>
+    `);
     return;
   }
+
+  // 手牌超限除外模式的面板渲染
   if (window.XLW_exileExcessHandActive) {
-    setContent(`${choices(true)}<button id="stableActionEnd" class="stable-action-btn end" disabled>請點擊手牌除外多餘 ${hand.length - 10} 張</button>`);
+    setContent(`
+      <div class="stable-action-choice-group" style="opacity: 0.5; pointer-events: none;">
+        <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 只能二選一</span></div>
+        <div class="stable-action-row">
+          <button id="stableActionTactical" class="stable-action-btn tactical" disabled>戰術佈陣</button>
+          <button id="stableActionAttack" class="stable-action-btn attack" disabled>進攻宣言</button>
+        </div>
+      </div>
+      <button id="stableActionConfirm" class="stable-action-btn tribute" disabled>確認獻祭</button>
+      <button id="stableActionCancel" class="stable-action-btn tribute-cancel" disabled>取消選擇</button>
+      <button id="stableActionEnd" class="stable-action-btn end" style="background: #fa8c16; color: #fff; cursor: not-allowed;" disabled>請點擊手牌置於除外區 (多餘 ${hand.length - 10} 張)</button>
+    `);
     return;
   }
+
+  // 對手回合（線上雙人模式或單人對抗AI）：直接鎖定整個面板，以防違規操作
   if (!isMyTurn) {
-    setContent(`${choices(true)}<button id="stableActionEnd" class="stable-action-btn end enemy-turn" disabled>${label('loading','對手行動中')}</button>`);
+    setContent(`
+      <div class="stable-action-choice-group" style="opacity: 0.5; pointer-events: none;">
+        <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 只能二選一</span></div>
+        <div class="stable-action-row">
+          <button id="stableActionTactical" class="stable-action-btn tactical" disabled><span class="btn-icon">🛡️</span><span class="btn-text">戰術佈陣</span></button>
+          <button id="stableActionAttack" class="stable-action-btn attack" disabled><span class="btn-icon">⚔️</span><span class="btn-text">進攻宣言</span></button>
+        </div>
+      </div>
+      <button id="stableActionConfirm" class="stable-action-btn tribute" disabled><span class="btn-icon">🩸</span><span class="btn-text">確認獻祭</span></button>
+      <button id="stableActionCancel" class="stable-action-btn tribute-cancel" disabled><span class="btn-icon">✕</span><span class="btn-text">取消選擇</span></button>
+      <button id="stableActionEnd" class="stable-action-btn end enemy-turn" style="cursor: not-allowed;" disabled><span class="btn-main-text">對手行動中</span><span class="btn-sub-turn">ENEMY TURN</span></button>
+    `);
     return;
   }
+
+  // 待點選牌組抽牌狀態的面板渲染
   if (window.XLW_playerNeedsToDraw) {
-    setContent(`${choices(true)}<button id="stableActionEnd" class="stable-action-btn end deck-draw-pulse" onclick="event.stopPropagation(); window.xlwHandlePlayerDeckClick(event)">${label('draw','抽取回合手牌')}</button>`);
+    setContent(`
+      <div class="stable-action-choice-group" style="opacity: 0.5; pointer-events: none;">
+        <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 只能二選一</span></div>
+        <div class="stable-action-row">
+          <button id="stableActionTactical" class="stable-action-btn tactical" disabled><span class="btn-icon">🛡️</span><span class="btn-text">戰術佈陣</span></button>
+          <button id="stableActionAttack" class="stable-action-btn attack" disabled><span class="btn-icon">⚔️</span><span class="btn-text">進攻宣言</span></button>
+        </div>
+      </div>
+      <button id="stableActionConfirm" class="stable-action-btn tribute" disabled><span class="btn-icon">🩸</span><span class="btn-text">確認獻祭</span></button>
+      <button id="stableActionCancel" class="stable-action-btn tribute-cancel" disabled><span class="btn-icon">✕</span><span class="btn-text">取消選擇</span></button>
+      <button id="stableActionEnd" class="stable-action-btn end deck-draw-pulse" onclick="event.stopPropagation(); window.xlwHandlePlayerDeckClick(event)"><span class="btn-main-text">抽取回合手牌</span><span class="btn-sub-turn">DRAW CARD</span></button>
+    `);
     return;
   }
 
   // A dedicated entry avoids tactical-move / attack-click handlers consuming the shortcut.
   const mechEntry=window.xlwMechanicalPhaseEntry();
-  const mechControl=mechEntry.visible?`<div class="xlw-mechanical-entry"><button id="stableActionMechanical" class="stable-action-btn mechanical" ${mechEntry.enabled?"":"disabled"} onclick="event.stopPropagation(); window.xlwBeginMechanicalPhase()">${label('fusion','機械／機甲合體')}</button><small id="xlwMechanicalEntryHint">${mechEntry.reason||"每回合一次・機甲合體在此選擇"}</small></div>`:"";
+  const mechControl=mechEntry.visible?`<div class="xlw-mechanical-entry"><button id="stableActionMechanical" class="stable-action-btn mechanical" ${mechEntry.enabled?"":"disabled"} onclick="event.stopPropagation(); window.xlwBeginMechanicalPhase()"><span aria-hidden="true">⚙</span><span>機械／機甲合體</span></button><small id="xlwMechanicalEntryHint">${mechEntry.reason||"每回合一次・機甲合體在此選擇"}</small></div>`:"";
   let mechDock=$("xlwMechanicalDock");
   if(!mechDock){mechDock=document.createElement("div");mechDock.id="xlwMechanicalDock";document.body.appendChild(mechDock);}
   mechDock.innerHTML=mechControl;mechDock.hidden=!mechEntry.visible;
   window.xlwPositionMechanicalDock?.();
   // 正常對戰操作
   const isEnding = Boolean(window.XLW_isPlayerTurnEnding || phase === "結束階段");
-  setContent(`${choices(false)}
+  setContent(`
+    <div class="stable-action-choice-group">
+      <div class="stable-action-choice-tip"><span>⚡ 戰術 / 進攻 二選一</span></div>
+      <div class="stable-action-row">
+        <button id="stableActionTactical" class="stable-action-btn tactical" onclick="changeActionPhase('戰術佈陣')">
+          <span class="btn-icon">🛡️</span>
+          <span class="btn-text">戰術佈陣</span>
+        </button>
+        <button id="stableActionAttack" class="stable-action-btn attack" onclick="changeActionPhase('進攻宣言')">
+          <span class="btn-icon">⚔️</span>
+          <span class="btn-text">進攻宣言</span>
+        </button>
+      </div>
+    </div>
+    <button id="stableActionConfirm" class="stable-action-btn tribute" onclick="event.stopPropagation(); confirmTribute()">
+      <span class="btn-icon">🩸</span>
+      <span class="btn-text">確認獻祭</span>
+    </button>
+    <button id="stableActionCancel" class="stable-action-btn tribute-cancel" onclick="event.stopPropagation(); xlwCancelBattleSelection()">
+      <span class="btn-icon">✕</span>
+      <span class="btn-text">取消選擇</span>
+    </button>
     <button id="stableActionEnd" class="stable-action-btn end ${isEnding ? "btn-processing" : ""}" ${isEnding ? "disabled" : ""} onclick="event.stopPropagation(); endPlayerTurnAndRunEnemy()">
-      ${isEnding ? label('loading','正在結算回合') : label('end','結束回合')}
-    </button>`);
+      ${isEnding 
+        ? `<span class="btn-main-text">⏳ 結算中...</span><span class="btn-sub-turn">RESOLVING</span>` 
+        : `<span class="btn-icon">💎</span><span class="btn-main-text">結束回合</span>`}
+    </button>
+  `);
 
   // 按鈕狀態控制
   const tacticalBtn = $("stableActionTactical");
@@ -47105,7 +47815,6 @@ function renderStablePanel() {
     const canSwitchToTactical = (phase === "召喚階段" || phase === "戰術佈陣" || phase === "進攻宣言");
     tacticalBtn.disabled = isAiRunning || isEnding || isTributeOngoing || !canSwitchToTactical || turn === 1 || (countdownActive && countdownRemaining === 1);
     tacticalBtn.classList.toggle("active", phase === "戰術佈陣");
-    tacticalBtn.setAttribute("aria-pressed", String(phase === "戰術佈陣"));
   }
   if (attackBtn) {
     let canSwitchToAttack = false;
@@ -47118,7 +47827,6 @@ function renderStablePanel() {
     }
     attackBtn.disabled = isAiRunning || isEnding || isTributeOngoing || !canSwitchToAttack || turn === 1 || (countdownActive && countdownRemaining === 1);
     attackBtn.classList.toggle("active", phase === "進攻宣言");
-    attackBtn.setAttribute("aria-pressed", String(phase === "進攻宣言"));
   }
   if (confirmBtn) {
     confirmBtn.disabled = isAiRunning || isEnding || xlwTributePaymentPending() || selectedHandForTribute === null || countSelectedTributesValue(selectedTributes, hand[selectedHandForTribute]) < getCardTributeCost(hand[selectedHandForTribute]);
@@ -47130,7 +47838,7 @@ function renderStablePanel() {
     if (isEnding) {
       endBtn.disabled = true;
       endBtn.classList.add("btn-processing");
-
+      endBtn.innerHTML = `<span>⏳ 正在結算回合...</span>`;
     } else {
       endBtn.disabled = isAiRunning || xlwTributePaymentPending() || phase === "防守階段";
     }
@@ -47292,7 +48000,6 @@ let xlwCurrentModalTarget = null;
 
 window.xlwCloseLeftPanel = function(e) {
   if (e) e.stopPropagation();
-  document.querySelector(".xlw-graveyard-detail-overlay.inspecting")?.classList.remove("inspecting");
   const panel = $("xlwLeftCardPanel");
   if (panel) {
     panel.style.setProperty("display", "none", "important");
@@ -47616,10 +48323,7 @@ window.xlwGetBattleFeedbackState = function() {
   const routes = [];
   for (const zone of ["player_front", "player_back", "enemy_front", "enemy_back"]) {
     (field[zone] || []).forEach((unit, idx) => {
-      if (!unit?.attacking) return;
-      for (const target of [unit.target, unit.secondTarget]) {
-        if (target) routes.push({from:{zone,idx},to:{zone:target.zone,idx:target.idx}});
-      }
+      if (unit?.attacking && unit.target) routes.push({from:{zone,idx},to:{zone:unit.target.zone,idx:unit.target.idx}});
     });
   }
   return {active:!!window.XLW_gameInProgress,over:!!isGameOverFlag,multi:!!isMultiplayer,
@@ -47810,7 +48514,6 @@ function xlwEnlargeBoardFit(fit, bounds, pieces, obstacles, width, height) {
   return fitAt(lower);
 }
 
-let xlwBoardTextContext;
 let xlwBoardFitFrame = 0;
 let xlwBoardHudObserver = null;
 function adjustBoardScale() {
@@ -47860,7 +48563,7 @@ function adjustBoardScale() {
       top: (Math.min(...pieces.map(r => r.top)) - origin.top) / currentScale - 12,
       bottom: (Math.max(...pieces.map(r => r.bottom)) - origin.top) / currentScale + 16
     };
-    const gap = compact ? 4 : 9;
+    const gap = compact ? 8 : 12;
     const openArena = document.body.classList.contains("xlw-game-started");
     const scoreNodes = openArena
       ? [...document.querySelectorAll("#scoreBadgeFixed .score-board-turn-badge, #scoreBadgeFixed .score-badge-card, #scoreBadgeFixed .xlw-arena-score-note")]
@@ -47871,12 +48574,20 @@ function adjustBoardScale() {
     const phasePanel = logicalRect($("phaseDisplayPanelHard"));
     const toolbar = logicalRect($("xlwFixedTopRightActionBar"));
     const enemyHand = logicalRect($("xlwEnemyFloatingHand"));
+    // Allow the rear mat to tuck just under the decorative edge of the opponent fan.
+    const opponentFanOverlap = openArena ? 75 : 0;
+    const enemyFanBoundary = enemyHand ? enemyHand.bottom - opponentFanOverlap : 0;
+    const enemyHandObstacle = openArena && enemyHand
+      ? (enemyFanBoundary > 4 ? {...enemyHand, bottom: enemyFanBoundary - gap} : null)
+      : enemyHand;
     const hand = logicalRect(document.querySelector(".hand-panel"));
     const space = {
       left: openArena ? gap : Math.max(gap, score ? score.right + gap : gap),
       right: openArena ? width - gap : Math.min(width - gap, commands ? commands.left - gap : width, phasePanel ? phasePanel.left - gap : width),
-      top: Math.max(gap,enemyHand?.bottom || 0),
-      bottom: hand?.top ?? height - gap
+      top: Math.max(openArena ? height * .126 : gap, enemyHand ? enemyHand.bottom - opponentFanOverlap : gap),
+      // A shallow overlap matches the reference fan without moving any field zones.
+      bottom: Math.min(openArena ? height * .79 : height - gap,
+        hand ? hand.top + Math.min(28, (hand.bottom - hand.top) * 0.32) : height)
     };
     if (space.right <= space.left || space.bottom <= space.top) return;
     const baseFit = xlwFitBoardAroundToolbar(bounds, space, toolbar, gap);
@@ -47886,7 +48597,7 @@ function adjustBoardScale() {
       top: (piece.top - origin.top) / currentScale,
       bottom: (piece.bottom - origin.top) / currentScale
     }));
-    const obstacles = [...scores, commands, phasePanel, toolbar, enemyHand].filter(Boolean);
+    const obstacles = [...scores, commands, phasePanel, toolbar, enemyHandObstacle].filter(Boolean);
     const anchorBounds = {...bounds, bottom: Math.max(...fieldPieces.map(piece => piece.bottom))};
     const laneThree = logicalRect(board.querySelector(".player-back .slot:nth-child(3)"));
     const fieldCenter = laneThree ? ((laneThree.left + laneThree.right) / 2 - origin.left) / currentScale
@@ -47911,7 +48622,6 @@ function adjustBoardScale() {
     root.style.setProperty("--xlw-dense-hand-center", (leftRailEnd + handWidth / 2) + "px");
     const noticeRail = phasePanel || commands;
     if (noticeRail) {
-      root.style.setProperty("--hud-notice-height", Math.max(44,(commands?.top ?? height)-gap*2-(phasePanel?.bottom ?? height*.35))+"px");
       root.style.setProperty("--xlw-notice-right", (width - noticeRail.right) + "px");
       root.style.setProperty("--xlw-notice-top", (phasePanel ? phasePanel.bottom + gap : height * .35) + "px");
       root.style.setProperty("--xlw-notice-width", (noticeRail.right - noticeRail.left) + "px");
@@ -47922,8 +48632,9 @@ function adjustBoardScale() {
     root.style.setProperty("--xlw-field-y", fit.y + "px");
 
     // Measure the actual strings: short labels can be larger without wrapping names.
-    const context = xlwBoardTextContext ??= document.createElement("canvas").getContext("2d");
-    if (context) board.querySelectorAll(".mini-meta-name, .mini-meta-stats").forEach(label => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (context) board.querySelectorAll(".mini-meta-name, .mini-meta-stats, .forest-3d-overlay span, .grave-3d-overlay span").forEach(label => {
       const css = getComputedStyle(label);
       const max = label.matches(".mini-meta-name") ? 16 : label.matches(".mini-meta-stats") ? 14 : 20;
       const available = Math.max(1, label.parentElement.clientWidth - 8);
@@ -48047,7 +48758,7 @@ function setupWebSocketEvents() {
     } else if (data.action === "leave_room" || data.type === "opponent_left") {
       logBattle("🚪 對手已主動退出並離開房間！");
       setStatus("對手已離開房間，對決結束。點擊右上角「首頁」可隨時返回！");
-      void showXLWConfirm("對決結束", "對手已主動離開房間。", "知道了", null);
+      alert("對手已主動離開房間！對決結束。");
       if (typeof window.xlwLeaveOnlineRoom === "function") {
         window.xlwLeaveOnlineRoom(false);
       }
@@ -48086,7 +48797,6 @@ function setupWebSocketEvents() {
       sendFullGameStateToOpponent(true);
     } else if (data.action === "multi_deck_selected") {
       window.XLW_opponentMultiDeckSelected = true;
-      window.XLWPrep?.peerReady();
       if (typeof window.checkMultiplayerDecksReady === 'function') {
         window.checkMultiplayerDecksReady();
       }
@@ -48414,7 +49124,7 @@ function setupWebSocketEvents() {
       logBattle(data.message);
       setStatus(data.message);
       if (!data.temporary) {
-        void showXLWConfirm("連線中斷", data.message, "知道了", null);
+        alert(data.message);
       } else {
         setStatus("對手暫時斷線，正在等待其重新連線...");
       }
@@ -51018,65 +51728,90 @@ async function playTributeSummonAnimation(zone, idx, isRealTribute = false) {
 
 // 啟動對戰引擎
 // ===== 23. 喵喵賊 偷襲效果與連動確認彈窗引擎 =====
-// The message text can contain game-authored bold names and line breaks.
-// Card names, user deck names and server messages must never become live HTML.
-function xlwDialogFrame(kind, title, message) {
-  const overlay = document.createElement("div");
-  overlay.className = "sky-screen sky-pop";
-  overlay.classList.add(kind);
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("aria-label", title);
-  const box = document.createElement("section");
-  box.className = "sky-panel sky-window";
-  const header = document.createElement("header");
-  header.className = "sky-window-head";
-  header.textContent = title;
-  box.append(header);
-  if (message) {
-    const body = document.createElement("div");
-    body.className = "sky-message";
-    body.tabIndex = 0;
-    for (const segment of String(message).split(/(<b>[^<]*<\/b>|<br\s*\/?>)/gi)) {
-      if (/^<b>/i.test(segment)) {
-        const name = document.createElement("b");
-        name.textContent = segment.slice(3,-4);
-        body.append(name);
-      } else body.append(/^<br/i.test(segment) ? "\n" : segment);
-    }
-    box.append(body);
-  }
-  overlay.append(box);
-  return {overlay,box};
-}
-
 function showXLWConfirm(title, message, confirmText = "要", cancelText = "不要") {
   if(window.XLW_turnClock?.autoResolving)return Promise.resolve(false);
-  return new Promise(resolve => {
-    const {overlay,box} = xlwDialogFrame("xlw-premium-confirm-overlay",title,message);
-    const actions = document.createElement("footer");
-    actions.className = "sky-window-foot";
+  return new Promise((resolve) => {
+    // 創建奢華遮罩層
+    const overlay = document.createElement("div");
+    overlay.className = "xlw-premium-confirm-overlay";
+    overlay.style.cssText = `
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000050;
+      backdrop-filter: blur(8px);
+    `;
+
+    // 創建玻璃擬態對話盒
+    const box = document.createElement("div");
+    box.style.cssText = `
+      background: linear-gradient(135deg, #1d1816 0%, #110e0d 100%);
+      border: 2px solid var(--gold-accent);
+      border-radius: 16px;
+      width: 420px;
+      max-width: calc(90 * var(--xvw, 1vw));
+      padding: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.95), 0 0 20px rgba(205, 170, 82, 0.4);
+      text-align: center;
+      transform: scale(0.85);
+      animation: xlwPopupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    `;
+
+    box.innerHTML = `
+      <div style="font-size: 20px; font-weight: 900; color: #ffd76a; text-shadow: 0 0 10px rgba(255, 215, 106, 0.6); margin-bottom: 12px;">${title}</div>
+      <div style="font-size: 14px; color: #c4b9a6; line-height: 1.6; margin-bottom: 24px;">${message}</div>
+      <div style="display: flex; gap: 16px; justify-content: center;">
+        <button id="xlwConfirmYes" style="padding: 10px 24px; font-size: 13px; min-width: 120px; border-radius: 8px; font-weight: bold; cursor: pointer; background: linear-gradient(135deg, #cdaa52 0%, #a0823d 100%); color: #120e07; border: 1px solid #ffe6aa; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: all 0.2s ease;">${confirmText}</button>
+        <button id="xlwConfirmNo" style="padding: 10px 24px; font-size: 13px; min-width: 120px; border-radius: 8px; font-weight: bold; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.05); color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); transition: all 0.2s ease;">${cancelText}</button>
+      </div>
+    `;
+
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    const yesBtn = overlay.querySelector("#xlwConfirmYes");
+    const noBtn = overlay.querySelector("#xlwConfirmNo");
+
+    yesBtn.onmouseenter = () => {
+      yesBtn.style.background = "#ffd76a";
+      yesBtn.style.boxShadow = "0 0 8px rgba(255, 215, 106, 0.6)";
+    };
+    yesBtn.onmouseleave = () => {
+      yesBtn.style.background = "linear-gradient(135deg, #cdaa52 0%, #a0823d 100%)";
+      yesBtn.style.boxShadow = "0 2px 5px rgba(0, 0, 0, 0.4)";
+    };
+
+    noBtn.onmouseenter = () => {
+      noBtn.style.background = "rgba(255, 255, 255, 0.15)";
+    };
+    noBtn.onmouseleave = () => {
+      noBtn.style.background = "rgba(255, 255, 255, 0.05)";
+    };
+
+    // 事件監聽
     let settled = false;
-    const finish = result => {
+    overlay._xlwTimeout=()=>overlay._xlwCancel();
+    overlay._xlwCancel = () => {
       if (settled) return;
       settled = true;
-      window.Observatory.dialog.dismiss(overlay);
-      resolve(result);
+      try { overlay.remove(); } catch (e) {}
+      resolve(false);
     };
-    overlay._xlwCancel = overlay._xlwTimeout = () => finish(false);
-    const addAction = (label, yes) => {
-      const button = document.createElement("button");
-      button.id = yes ? "xlwConfirmYes" : "xlwConfirmNo";
-      button.className = yes ? "sky-button primary" : "sky-button";
-      button.textContent = label;
-      button.onclick = () => finish(yes);
-      if (!yes) button.dataset.skyClose = "";
-      actions.append(button);
+    yesBtn.onclick = () => {
+      if (settled) return;
+      settled = true;
+      overlay.remove();
+      resolve(true);
     };
-    if (cancelText !== null) addAction(cancelText, false);
-    addAction(confirmText, true);
-    box.append(actions);
-    document.body.append(overlay);
-    window.Observatory.dialog.open(overlay, {focus:actions.firstElementChild});
+    noBtn.onclick = () => {
+      if (settled) return;
+      settled = true;
+      overlay.remove();
+      resolve(false);
+    };
   });
 }
 
@@ -51159,7 +51894,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       
       if (opt.boardTarget) {
         const {zone, idx, summon} = opt.boardTarget;
-        return {type: summon ? "summon" : "unit", zone, idx, opt, label: ""};
+        return {type: summon ? "summon" : "unit", zone, idx, opt, label: "✦"};
       }
       // Cancel / Skip options
       if (/取消|不發動|跳過|放棄|結束|不要召喚/.test(text) || val === "cancel") {
@@ -51171,11 +51906,11 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       if (!laneMatch && /(?:星星戰線|戰線|直列)/.test(title + message)) {
         if (/^[0-4]$/.test(val) && /^([1-5])(?:\s*\(.*?\))?$/.test(text)) {
           const laneIdx = parseInt(val, 10);
-          return { type: "lane", lane: laneIdx, label: `戰線 ${laneIdx + 1}`, opt };
+          return { type: "lane", lane: laneIdx, label: `⭐ 戰線 ${laneIdx + 1}`, opt };
         }
         if (/^[1-5]$/.test(text)) {
           const laneIdx = parseInt(text, 10) - 1;
-          return { type: "lane", lane: laneIdx, label: `戰線 ${laneIdx + 1}`, opt };
+          return { type: "lane", lane: laneIdx, label: `⭐ 戰線 ${laneIdx + 1}`, opt };
         }
       }
 
@@ -51189,10 +51924,10 @@ function showXLWChoiceModal(title, message, options, config = {}) {
           let isEnemy = /敵方|對手/.test(text) || /敵方|對手/.test(title + message);
           if (/我方/.test(text) || /我方/.test(title + message)) isEnemy = false;
           const zone = (isEnemy ? "enemy_" : "player_") + (isFront ? "front" : "back");
-          return { type: "unit", zone, idx: laneIdx, label: `${laneNum}號戰線`, opt };
+          return { type: "unit", zone, idx: laneIdx, label: `🎯 ${laneNum}號戰線`, opt };
         }
         if (!hasUnit && (/直列/.test(text) || /(?:星星戰線|戰線)/.test(title + message))) {
-          return { type: "lane", lane: laneIdx, label: `戰線 ${laneNum}`, opt };
+          return { type: "lane", lane: laneIdx, label: `⭐ 戰線 ${laneNum}`, opt };
         }
       }
 
@@ -51212,9 +51947,9 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         const zone = (isEnemy ? "enemy_" : "player_") + (isFront ? "front" : "back");
         const hasUnit = /(?: 的 | 的|【|:|：| \(原| \(攻| \(現| \(原始)/.test(text) || !isSummon;
         if (isSummon && !hasUnit) {
-          return { type: "summon", zone, idx, label: `${rowStr}${idx + 1}`, opt };
+          return { type: "summon", zone, idx, label: `✨ ${rowStr}${idx + 1}`, opt };
         } else {
-          return { type: "unit", zone, idx, label: `${rowStr}${idx + 1}`, opt };
+          return { type: "unit", zone, idx, label: `🎯 ${rowStr}${idx + 1}`, opt };
         }
       }
 
@@ -51223,7 +51958,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         try {
           const parsed = JSON.parse(val);
           if (parsed && parsed.zone && parsed.idx !== undefined) {
-            return { type: "unit", zone: parsed.zone, idx: parseInt(parsed.idx, 10), label: `目標`, opt };
+            return { type: "unit", zone: parsed.zone, idx: parseInt(parsed.idx, 10), label: `🎯 目標`, opt };
           }
         } catch (e) {}
       }
@@ -51233,7 +51968,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       if (valSlotMatch) {
         const z = valSlotMatch[1];
         const i = parseInt(valSlotMatch[2], 10);
-        return { type: isSummon ? "summon" : "unit", zone: z, idx: i, label: isSummon ? `召喚` : `目標`, opt };
+        return { type: isSummon ? "summon" : "unit", zone: z, idx: i, label: isSummon ? `✨ 召喚` : `🎯 目標`, opt };
       }
 
       return null;
@@ -51269,7 +52004,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         document.getElementById('xlwSpellSuccessToast')?.classList.remove('show');
         if(isSummonMode)window.xlwCloseLeftPanel?.();
       }
-      const icon = window.XLWUnits?.icon(isSummonMode ? "tribute" : "target") || "";
+      const icon = isSummonMode ? "✨" : "🎯";
       const promptTitleHtml = `<div class="xlw-direct-prompt-title">${icon} ${title}</div>`;
       const promptMsgHtml = `<div class="xlw-direct-prompt-message">${message}</div>`;
 
@@ -51297,7 +52032,6 @@ function showXLWChoiceModal(title, message, options, config = {}) {
       }
       document.body.appendChild(promptBar);
       if(config.mechanicalDock)window.xlwPositionMechanicalDock?.();
-      promptBar.attackSource = config.attackSource;
       window.XLW_directBoardPrompt = promptBar;
 
       const cleanup = (val) => {
@@ -51306,7 +52040,6 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         if (window.XLW_directBoardPrompt === promptBar) window.XLW_directBoardPrompt = null;
         try { promptBar.remove();if(config.mechanicalDock)window.xlwPositionMechanicalDock?.(); } catch (e) {}
         attachedSlotCleanups.forEach(fn => fn());
-        if (window.XLWUnits) renderBattleLine();
         resolve(val);
       };
       promptBar._xlwTimeout=()=>cleanup(xlwTimeoutChoice(options));
@@ -51359,8 +52092,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
           const badge = document.createElement("div");
           badge.className = `xlw-direct-target-badge ${target.type === "summon" ? "badge-summon" : (target.type === "lane" ? "badge-lane" : "")}`;
-          badge.innerHTML = window.XLWUnits?.icon("target") || "";
-          if (target.label) badge.append?.(target.label);
+          badge.textContent = target.label || (target.type === "summon" ? "✨ 召喚" : "🎯 點選");
           const refresh = () => {
             slotEl.classList.add("xlw-direct-board-target", targetClass);
             if (badge.parentNode !== slotEl) slotEl.appendChild(badge);
@@ -51388,42 +52120,90 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         });
       });
 
-      if (window.XLWUnits) renderBattleLine();
       return;
     }
 
     if (config.boardOnly) { resolve(null); return; }
 
-    // Card and effect dialogs share their material and dismissal semantics.
-    const {overlay,box} = xlwDialogFrame("xlw-premium-choice-overlay",title,message);
-    const preventExternalCancel = Boolean(config.preventExternalCancel);
-    const preventOverlayClose = Boolean(config.required || config.preventOverlayClose || preventExternalCancel);
-    if (preventExternalCancel) overlay.dataset.preventExternalCancel = "true";
+    // 2. FALLBACK: Standard Modal Overlay
+    const overlay = document.createElement("div");
+    overlay.className = "xlw-premium-choice-overlay";
+    const preventOverlayClose = Boolean(config && config.preventOverlayClose);
+    const preventExternalCancel = Boolean(config && config.preventExternalCancel);
+    if (preventExternalCancel) {
+      overlay.dataset.preventExternalCancel = "true";
+    }
+    overlay.style.cssText = `
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000050;
+      backdrop-filter: blur(8px);
+      padding: 12px;
+      box-sizing: border-box;
+      pointer-events: auto;
+    `;
+
+    const box = document.createElement("div");
+    box.style.cssText = `
+      background: linear-gradient(135deg, #1d1816 0%, #110e0d 100%);
+      border: 2px solid var(--gold-accent);
+      border-radius: 16px;
+      width: 480px;
+      max-width: calc(92 * var(--xvw, 1vw));
+      max-height: 90vh;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding: 20px 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.95), 0 0 20px rgba(205, 170, 82, 0.4);
+      text-align: center;
+      box-sizing: border-box;
+      transform: scale(0.85);
+      animation: xlwPopupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    `;
+
     const images = options.map(xlwChoiceCardImage);
     const isCardSearch = config.multiSelect || config.confirmCard ||
       (/墓地|牌組|牌庫|額外區|檢索/.test(title + message) && (images.some(Boolean)||options.some(option=>option.card)));
     if(isCardSearch){box.classList.add("xlw-card-search-box");overlay.classList.add("xlw-card-search-overlay");}
     if(effectOrder)box.classList.add("xlw-effect-order-picker");
     if(config.emperorPicker)box.classList.add("xlw-emperor-picker");
-    const list = document.createElement("div");
-    list.className = isCardSearch ? "xlw-card-search-grid" : "sky-choice-list";
-    options.forEach((option, idx) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.optIdx = String(idx);
-      button.dataset.value = String(option.value);
-      button.className = "xlw-choice-btn " + (isCardSearch ? "xlw-card-search-option" : "sky-button");
-      if (option.value === "end_effects") button.classList.add("end-choice");
-      list.appendChild(button);
+    let buttonsHTML = "";
+    options.forEach((opt, idx) => {
+      const isEnd = opt.value === "end_effects";
+      const btnStyle = isEnd
+        ? "background: rgba(255, 255, 255, 0.05); color: #c4b9a6; border: 1px solid rgba(255, 255, 255, 0.15);"
+        : "background: rgba(205, 170, 82, 0.15); color: #ffd76a; border: 1.5px solid var(--gold-accent);";
+      buttonsHTML += `
+        <button class="xlw-choice-btn${isCardSearch ? " xlw-card-search-option" : ""}" data-opt-idx="${idx}" data-value="${opt.value}" style="width: 100%; padding: 12px; font-size: 14px; margin-bottom: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s ease; ${btnStyle}">
+          ${config.iconChoices || images[idx] ? "" : opt.text}
+        </button>
+      `;
     });
-    box.appendChild(list);
+
+    box.innerHTML = `
+      <div style="font-size: 20px; font-weight: 900; color: #ffd76a; text-shadow: 0 0 10px rgba(255, 215, 106, 0.6); margin-bottom: 12px;">${title}</div>
+      ${message ? `<div style="font-size: 14px; color: #c4b9a6; line-height: 1.6; margin-bottom: 20px;">${message}</div>` : ""}
+      <div style="display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; padding-right: 4px;">
+        ${buttonsHTML}
+      </div>
+    `;
+
+    if(isCardSearch){
+      const list=box.querySelector('.xlw-choice-btn')?.parentElement;
+      if(list)list.classList.add('xlw-card-search-grid');
+    }
+    overlay.appendChild(box);
     document.body.appendChild(overlay);
 
     let settled = false;
     const cleanup = (val) => {
       if (settled) return;
       settled = true;
-      window.Observatory.dialog.dismiss(overlay);
+      try { overlay.remove(); } catch (e) {}
       resolve(val);
     };
     overlay._xlwTimeout=()=>cleanup(config.multiSelect?[]:xlwTimeoutChoice(options));
@@ -51445,7 +52225,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
     if (isCardSearch) {
       const controls = document.createElement("div");
       controls.className = "xlw-card-search-controls";
-      controls.innerHTML = '<button type="button" class="sky-button" data-cancel>取消</button><button type="button" class="sky-button" data-preview disabled>放大檢視</button><button type="button" class="sky-button primary" data-confirm disabled>確認選牌</button>';
+      controls.innerHTML = '<button type="button" data-cancel>取消</button><button type="button" data-preview disabled>放大檢視</button><button type="button" data-confirm disabled>確認選牌</button>';
       if(config.multiSelect){selectionStatus=document.createElement('div');selectionStatus.className='xlw-card-search-total';selectionStatus.setAttribute('role','status');selectionStatus.textContent='已選 0 張・星數 0／'+config.targetTotal+'★';box.appendChild(selectionStatus);}
       box.appendChild(controls);
       confirmCardButton = controls.querySelector("[data-confirm]");
@@ -51480,7 +52260,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
 
     if(/Call Game/.test(title)){
       overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
-      overlay.dataset.nativeEscape='true';
+      overlay.style.zIndex='2147483000';
       overlay.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cleanup('0');}};
       box.querySelector('.xlw-choice-btn[data-value="0"]')?.focus();
     }
@@ -51493,7 +52273,7 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         btn.setAttribute("aria-label", option.text);
         btn.title = option.text;
         const icon = document.createElement("span");
-        icon.textContent = option.icon || "";
+        icon.textContent = option.icon;
         icon.setAttribute("aria-hidden", "true");
         icon.style.fontSize = "23px";
         if (option.icon) btn.appendChild(icon);
@@ -51502,7 +52282,9 @@ function showXLWChoiceModal(title, message, options, config = {}) {
           preview.src = image;
           preview.alt = "";
           if(isCardSearch){preview.loading='lazy';preview.decoding='async';}
-          preview.onerror = () => { preview.onerror=null; preview.src="/static/card_back.jpeg"; };
+          preview.style.cssText = isCardSearch
+            ? "height:clamp(82px, 28vh, 144px);width:auto;vertical-align:middle"
+            : "height:64px;width:auto;vertical-align:middle;margin-left:8px";
           btn.appendChild(preview);
         }
       }
@@ -51536,12 +52318,8 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         }
         cleanup(options[idx] ? options[idx].value : btn.dataset.value);
       };
-      if (!options[optionIndex].fusionPair) {
-        // Touch users need a visible description even when a choice has art.
-        const label = document.createElement("span");
-        if (isCardSearch) label.className = "xlw-card-search-name";
-        label.textContent = options[optionIndex].text;
-        btn.appendChild(label);
+      if(isCardSearch){
+        const label=document.createElement('span');label.className='xlw-card-search-name';label.textContent=options[optionIndex].text;btn.appendChild(label);
       }
       let gesture=null,dragged=false;
       if(isCardSearch){
@@ -51550,9 +52328,19 @@ function showXLWChoiceModal(title, message, options, config = {}) {
         btn.onpointercancel=()=>{dragged=true;};
       }
       btn.onclick = (e) => {e.stopPropagation();if(isCardSearch&&dragged){e.preventDefault();return;}handleChoose();};
+      if (!isCardSearch) btn.ontouchend = (e) => {
+        e.preventDefault();e.stopPropagation();
+        handleChoose();
+      };
+      btn.onmouseenter = () => {
+        btn.style.filter = "brightness(1.2)";
+        btn.style.transform = "translateY(-1px)";
+      };
+      btn.onmouseleave = () => {
+        btn.style.filter = "none";
+        btn.style.transform = "none";
+      };
     });
-    const escape = preventOverlayClose ? null : () => cleanup(null);
-    window.Observatory.dialog.open(overlay, {close:escape,focus:list.querySelector('button')});
   });
 }
 
@@ -51764,100 +52552,174 @@ function renderGraveyard(zoneId, graveList, label) {
   const zone = $(zoneId);
   if (!zone) return;
 
-  zone.dataset.count = graveList.length;
-  zone.dataset.caption = label.includes("墓地") ? "墓地" : "除外";
-  zone.setAttribute("aria-label", label + " " + graveList.length);
-  const top = graveList.at(-1);
-  zone.classList.toggle("has-card", !!top);
-  zone.onclick = top ? e => {
-    e.stopPropagation();
-    showGraveyardDetailModal(label,graveList);
-  } : null;
-  const key = JSON.stringify([top?.image,top?.name,top?.type,top?.attack,top?.score]);
-  if (zone.dataset.face === key) return;
-  zone.dataset.face = key;
-  zone.querySelector(".card")?.remove();
-  if (!zone.classList.contains("grave-zone")) zone.replaceChildren();
-  if (!top) return;
-  const face = document.createElement("div");
-  face.className = "card grave-card-top";
-  const art = new Image();
-  art.src = top.image || "/static/card_back.jpeg";
-  art.alt = top.name;
-  const caption = document.createElement("div");
-  caption.className = "mini-meta";
-  for (const [key,value] of [["name",top.name],["stats",top.type==="unit" ? `攻 ${getUnitAtk(top)} | 星 ${getUnitStars(top)}` : "魔法"]]) {
-    const text = document.createElement("div");
-    text.className = "mini-meta-" + key;
-    text.textContent = value;
-    caption.append(text);
+  const wrap3d = zone.querySelector(".grave-3d-wrap");
+  const overlay3d = zone.querySelector(".grave-3d-overlay");
+
+  if (wrap3d) {
+    // 移除舊的墓地頂層卡片
+    const oldCard = zone.querySelector(".card");
+    if (oldCard) oldCard.remove();
+
+    if (graveList.length === 0) {
+      zone.classList.remove("has-card");
+      if (overlay3d) {
+        overlay3d.innerHTML = `<span>🪦 ${label} (空) 🪦</span>`;
+      }
+      zone.onclick = null;
+      return;
+    }
+
+    zone.classList.add("has-card");
+    if (overlay3d) {
+      overlay3d.innerHTML = `<span>🪦 ${label} (${graveList.length}張) 🪦</span>`;
+    }
+
+    const topCard = graveList[graveList.length - 1];
+    const cardEl = document.createElement("div");
+    cardEl.className = "card grave-card-top";
+    cardEl.style.width = "100%";
+    cardEl.style.height = "100%";
+    cardEl.style.position = "absolute";
+    cardEl.style.top = "0";
+    cardEl.style.left = "0";
+    cardEl.style.zIndex = "3";
+
+    const metaText = topCard.type === "unit"
+      ? `攻 ${getUnitAtk(topCard)} | 星 ${getUnitStars(topCard)}`
+      : `魔法`;
+
+    if (topCard.image) {
+      cardEl.innerHTML = `<img src="${topCard.image}" alt="${topCard.name}"><div class="mini-meta"><div class="mini-meta-name" title="${topCard.name}">${topCard.name}</div><div class="mini-meta-stats">${metaText} (${graveList.length}張)</div></div>`;
+    } else {
+      cardEl.innerHTML = `<div class="fallback" style="font-size:10px;"><div class="fallback-name" title="${topCard.name}">${topCard.name}</div><div class="fallback-stats">${metaText} (${graveList.length}張)</div></div>`;
+    }
+
+    zone.appendChild(cardEl);
+    zone.onclick = (e) => {
+      e.stopPropagation();
+      showGraveyardDetailModal(label, graveList);
+    };
+    return;
   }
-  face.append(art,caption);
-  zone.append(face);
+
+  // 傳統無 3D 背景回退邏輯
+  zone.innerHTML = "";
+  
+  if (graveList.length === 0) {
+    zone.className = "zone side dark";
+    zone.innerHTML = `<div style="text-align:center; padding-top:40px; color:rgba(255,255,255,0.4);">${label}<br>(空)</div>`;
+    zone.onclick = null;
+    return;
+  }
+  
+  zone.className = "zone side dark has-card";
+  
+  // 取得最上層卡片
+  const topCard = graveList[graveList.length - 1];
+  
+  const cardEl = document.createElement("div");
+  cardEl.className = "card";
+  cardEl.style.width = "100%";
+  cardEl.style.height = "100%";
+  
+  const metaText = topCard.type === "unit"
+    ? `攻 ${getUnitAtk(topCard)} | 星 ${getUnitStars(topCard)}`
+    : `魔法`;
+    
+  if (topCard.image) {
+    cardEl.innerHTML = `<img src="${topCard.image}" alt="${topCard.name}"><div class="mini-meta"><div class="mini-meta-name" title="${topCard.name}">${topCard.name}</div><div class="mini-meta-stats">${metaText} (${graveList.length}張)</div></div>`;
+  } else {
+    cardEl.innerHTML = `<div class="fallback" style="font-size:10px;"><div class="fallback-name" title="${topCard.name}">${topCard.name}</div><div class="fallback-stats">${metaText} (${graveList.length}張)</div></div>`;
+  }
+  
+  zone.onclick = (e) => {
+    e.stopPropagation();
+    showGraveyardDetailModal(label, graveList);
+  };
+  
+  zone.appendChild(cardEl);
 }
 
-// Share presentation only. The two piles have different activation and payment rules.
-function xlwPileDialog(title, count) {
-  const overlay = document.createElement("div");
-  overlay.className = "xlw-graveyard-detail-overlay";
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-label", title);
-  const box = document.createElement("section");
-  box.className = "sky-window";
-  const header = document.createElement("header");
-  header.innerHTML = '<span></span><button type="button" data-sky-close id="closeGraveModal" aria-label="關閉">×</button>';
-  header.firstElementChild.textContent = title + " · " + count + " 張";
-  box.appendChild(header);
-  const listContainer = document.createElement("div");
-  listContainer.className = "celestial-pile";
-  box.appendChild(listContainer);
-  overlay.appendChild(box);
-  const close = () => {
-    window.xlwCloseLeftPanel();
-    window.Observatory.dialog.dismiss(overlay);
-  };
-  header.lastElementChild.onclick = close;
-  overlay.onclick = e => { if (e.target === overlay) close(); };
-  window.xlwCloseLeftPanel();
-  return {overlay,listContainer};
-}
-
-function xlwPileFace(card, index) {
-  const face = document.createElement("div");
-  face.className = "pile-face";
-  const art = new Image();
-  art.src = card.image || "/static/card_back.jpeg";
-  art.alt = card.name;
-  const label = document.createElement("div");
-  label.className = "pile-caption";
-  const value = card.type === "unit" ? "攻 " + card.attack : "魔法 " + xlwMagicPointLabel(card);
-  label.textContent = `#${index+1} ${card.name}\n${value}`;
-  const inspect = document.createElement("button");
-  inspect.type = "button";
-  inspect.className = "pile-inspect";
-  inspect.setAttribute("aria-label", "檢視" + card.name);
-  inspect.innerHTML = window.XLWHandView.icon("inspect");
-  inspect.onclick = event => {
-    event.stopPropagation();
-    showModal(card);
-    face.closest(".xlw-graveyard-detail-overlay")?.classList.toggle("inspecting", !!xlwCurrentModalTarget);
-  };
-  // Touch generates compatibility mouse events after tapping a pile action.
-  // Hover previews need enough room to the left of the open collection.
-  face.onmouseenter = () => {
-    if (matchMedia("(hover:hover) and (min-width:1400px)").matches) showModal(card);
-  };
-  face.append(art, label, inspect);
-  return face;
-}
 
 function showGraveyardDetailModal(title, graveList) {
   graveList = xlwCleanPublicPile(graveList);
-  const {overlay,listContainer} = xlwPileDialog(title, graveList.length);
-
+  const overlay = document.createElement("div");
+  overlay.className = "xlw-graveyard-detail-overlay";
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000000;
+    backdrop-filter: blur(10px);
+  `;
+  
+  const box = document.createElement("div");
+  box.style.cssText = `
+    background: linear-gradient(135deg, #181414 0%, #0d0a0a 100%);
+    border: 2px solid var(--gold-accent);
+    border-radius: 16px;
+    width: 600px;
+    max-width: calc(90 * var(--xvw, 1vw));
+    height: 500px;
+    max-height: calc(80 * var(--xvh, 1vh));
+    padding: 24px;
+    box-shadow: 0 12px 50px rgba(0, 0, 0, 0.95), 0 0 25px rgba(205, 170, 82, 0.45);
+    display: flex;
+    flex-direction: column;
+  `;
+  
+  const header = document.createElement("div");
+  header.style.cssText = `
+    font-size: 22px;
+    font-weight: 900;
+    color: #ffd76a;
+    text-shadow: 0 0 10px rgba(255, 215, 106, 0.5);
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1.5px solid rgba(255, 215, 106, 0.25);
+    padding-bottom: 8px;
+  `;
+  header.innerHTML = `<span>🪦 ${title} 詳細內容 (${graveList.length}張)</span><span id="closeGraveModal" style="cursor:pointer; color:#ff4d4f; font-size: 24px;">&times;</span>`;
+  box.appendChild(header);
+  
+  const listContainer = document.createElement("div");
+  listContainer.style.cssText = `
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: flex-start;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  `;
+  
   graveList.forEach((card, i) => {
-    const cardEl = xlwPileFace(card,i);
+    const cardEl = document.createElement("div");
+    cardEl.className = "card";
+    cardEl.style.width = "90px";
+    cardEl.style.height = "120px";
+    cardEl.style.position = "relative";
+    cardEl.style.flex = "0 0 90px";
+    
+    const metaText = card.type === "unit"
+      ? `攻 ${card.attack}`
+      : `魔法`;
+      
+    if (card.image) {
+      cardEl.innerHTML = `<img src="${card.image}"><div class="mini-meta" style="font-size: 8px; padding: 2px;">#${i+1} ${card.name}<br>${metaText}</div>`;
+    } else {
+      cardEl.innerHTML = `<div class="fallback" style="font-size:8px; padding: 4px;">#${i+1} <b>${card.name}</b><br>${metaText}</div>`;
+    }
+    
+    cardEl.onmouseover = () => showModal(card);
     cardEl.onclick = async () => {
       if((graveList===graveyard||title==='我方墓地')&&(card.id==='R-ART-0071'||card.name==='狗頭陶罐')){
         await window.xlwActivateDogPotFromGrave(card,()=>overlay.remove());return;
@@ -52050,7 +52912,16 @@ function showGraveyardDetailModal(title, graveList) {
     listContainer.appendChild(cardEl);
   });
   
+  box.appendChild(listContainer);
+  overlay.appendChild(box);
   document.body.appendChild(overlay);
+  
+  overlay.querySelector("#closeGraveModal").onclick = () => {
+    overlay.remove();
+  };
+  overlay.onclick = (e) => {
+    if (e.target === overlay) overlay.remove();
+  };
 }
 
 // ===== Call Game (提早結束) 輔助與執行邏輯 =====
@@ -52224,7 +53095,7 @@ function triggerCallGameEnd(winner, specialReason = "") {
       
       <div style="display: flex; flex-direction: row; gap: 8px; justify-content: center;">
         <button onclick="document.getElementById('xlwResultPanel').classList.remove('show'); const hp = document.querySelector('.hand-panel'); if(hp){hp.style.removeProperty('z-index'); hp.style.pointerEvents='';} const h = document.getElementById('hand'); if(h){h.style.removeProperty('z-index'); h.style.pointerEvents='';} document.querySelectorAll('#reopenResultBtn').forEach(b=>b.remove()); const ob = document.createElement('button'); ob.innerHTML='顯示結局面版'; ob.onclick=()=>{ob.remove(); document.getElementById('xlwResultPanel').classList.add('show'); if(hp){hp.style.setProperty('z-index','1','important'); hp.style.pointerEvents='none';} if(h){h.style.setProperty('z-index','1','important'); h.style.pointerEvents='none';}}; ob.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;padding:8px 12px;background:#1a1a1a;color:#ffd76a;border:1px solid #ffd76a;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,0.8);font-size:13px;cursor:pointer;'; ob.id='reopenResultBtn'; document.body.appendChild(ob); this.parentElement.parentElement.parentElement.querySelector('#reopenResultBtn')?.remove();" style="flex: 1; background: rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; white-space: nowrap;">檢視結局狀態</button>
-        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">返回首頁</button>
+        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">🏠 返回首頁</button>
       </div>
     </div>
   `;
@@ -52526,7 +53397,7 @@ function executeGameOverCalculations(isCallGame = false) {
       
       <div style="display: flex; flex-direction: row; gap: 8px; justify-content: center;">
         <button onclick="document.getElementById('xlwResultPanel').classList.remove('show'); const hp = document.querySelector('.hand-panel'); if(hp){hp.style.removeProperty('z-index'); hp.style.pointerEvents='';} const h = document.getElementById('hand'); if(h){h.style.removeProperty('z-index'); h.style.pointerEvents='';} document.querySelectorAll('#reopenResultBtn').forEach(b=>b.remove()); const ob = document.createElement('button'); ob.innerHTML='顯示結局面版'; ob.onclick=()=>{ob.remove(); document.getElementById('xlwResultPanel').classList.add('show'); if(hp){hp.style.setProperty('z-index','1','important'); hp.style.pointerEvents='none';} if(h){h.style.setProperty('z-index','1','important'); h.style.pointerEvents='none';}}; ob.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;padding:8px 12px;background:#1a1a1a;color:#ffd76a;border:1px solid #ffd76a;border-radius:6px;box-shadow:0 0 10px rgba(0,0,0,0.8);font-size:13px;cursor:pointer;'; ob.id='reopenResultBtn'; document.body.appendChild(ob); this.parentElement.parentElement.parentElement.querySelector('#reopenResultBtn')?.remove();" style="flex: 1; background: rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; white-space: nowrap;">檢視結局狀態</button>
-        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">返回首頁</button>
+        <button onclick="if(window.xlwLeaveOnlineRoom) window.xlwLeaveOnlineRoom(false); else if(window.xlwReturnToTitle) window.xlwReturnToTitle(); else location.reload();" style="flex: 1; background: linear-gradient(to bottom, #d4af37, #aa8222); color:#fff; border:none; border-radius:8px; padding: 8px 10px; font-size: 13px; cursor:pointer; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.6); box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap;">🏠 返回首頁</button>
       </div>
     </div>
   `;
@@ -54342,22 +55213,29 @@ function renderExtraDecks() {
   enemyExtraDeck = xlwCleanPublicPile(enemyExtraDeck);
   window.XLW_playerExtraDeck = playerExtraDeck;
   window.XLW_enemyExtraDeck = enemyExtraDeck;
-  for (const [id, cards, own] of [["playerExtraDeck",playerExtraDeck,true],["enemyExtraDeck",enemyExtraDeck,false]]) {
-    const zone = $(id);
-    if (!zone) continue;
-    zone.className = "zone side purple mobile-extra-visible";
-    zone.style.display = "flex";
-    zone.style.cursor = own ? "pointer" : "default";
-    zone.dataset.count = cards.length;
-    zone.dataset.caption = "額外";
-    zone.setAttribute("aria-label", (own ? "我方" : "對手") + "額外牌組 " + cards.length);
-    const src = own && cards.at(-1)?.image || "/static/card_back.jpeg";
-    if (zone.firstElementChild?.getAttribute("src") !== src) {
-      const img = new Image();
-      img.src = src;
-      img.alt = own ? cards.at(-1)?.name || "空" : "對手額外牌組";
-      zone.replaceChildren(img);
-    }
+  const pExtraEl = $("playerExtraDeck");
+  const eExtraEl = $("enemyExtraDeck");
+  
+  if (pExtraEl) {
+    pExtraEl.className = "zone side purple mobile-extra-visible";
+    pExtraEl.style.display = "flex";
+    const topCard = playerExtraDeck.length > 0 ? playerExtraDeck[playerExtraDeck.length - 1] : null;
+    pExtraEl.innerHTML = `
+      <img src="${(topCard && topCard.image) ? topCard.image : '/static/card_back.jpeg'}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 8px; ${playerExtraDeck.length === 0 ? 'opacity: 0.55;' : ''}">
+      <div class="deck-fixed-label" style="background: rgba(147, 51, 234, 0.85); font-size: 11px;">我方額外(${playerExtraDeck.length})</div>
+    `;
+    pExtraEl.style.cursor = "pointer";
+  }
+  
+  if (eExtraEl) {
+    eExtraEl.className = "zone side purple mobile-extra-visible";
+    eExtraEl.style.display = "flex";
+    eExtraEl.innerHTML = `
+      <img src="/static/card_back.jpeg" style="width: 100%; height: 100%; object-fit: cover; border-radius: 8px; ${enemyExtraDeck.length === 0 ? 'opacity: 0.55;' : ''}">
+      <div class="deck-fixed-label" style="background: rgba(147, 51, 234, 0.85); font-size: 11px;">對手額外(${enemyExtraDeck.length})</div>
+    `;
+    eExtraEl.style.cursor = "default";
+    eExtraEl.onclick = null;
   }
 }
 
@@ -54559,11 +55437,83 @@ function startMultiplayerGameActual() {
 
 function showExtraDeckDetailModal(title, extraList, owner) {
   extraList = xlwCleanPublicPile(extraList);
-  const {overlay,listContainer} = xlwPileDialog(title, extraList.length);
-
+  const overlay = document.createElement("div");
+  overlay.className = "xlw-graveyard-detail-overlay";
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000000;
+    backdrop-filter: blur(10px);
+  `;
+  
+  const box = document.createElement("div");
+  box.style.cssText = `
+    background: linear-gradient(135deg, #181414 0%, #0d0a0a 100%);
+    border: 2px solid var(--gold-accent);
+    border-radius: 16px;
+    width: 600px;
+    max-width: calc(90 * var(--xvw, 1vw));
+    height: 500px;
+    max-height: calc(80 * var(--xvh, 1vh));
+    padding: 24px;
+    box-shadow: 0 12px 50px rgba(0, 0, 0, 0.95), 0 0 25px rgba(205, 170, 82, 0.45);
+    display: flex;
+    flex-direction: column;
+  `;
+  
+  const header = document.createElement("div");
+  header.style.cssText = `
+    font-size: 22px;
+    font-weight: 900;
+    color: #ffd76a;
+    text-shadow: 0 0 10px rgba(255, 215, 106, 0.5);
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1.5px solid rgba(255, 215, 106, 0.25);
+    padding-bottom: 8px;
+  `;
+  const count = extraList.length;
+  header.innerHTML = `<span>🌌 ${title} (${count}張)</span><span id="closeGraveModal" style="cursor:pointer; color:#ff4d4f; font-size: 24px;">&times;</span>`;
+  box.appendChild(header);
+  
+  const listContainer = document.createElement("div");
+  listContainer.style.cssText = `
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: flex-start;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  `;
+  
   extraList.forEach((card, i) => {
-    const cardEl = xlwPileFace(card,i);
+    const cardEl = document.createElement("div");
+    cardEl.className = "card";
+    cardEl.style.width = "90px";
+    cardEl.style.height = "120px";
+    cardEl.style.position = "relative";
+    cardEl.style.flex = "0 0 90px";
     cardEl.style.cursor = owner === "player" ? "pointer" : "default";
+    
+    const metaText = card.type === "unit" ? `攻 ${card.attack}` : `魔法`;
+      
+    if (card.image) {
+      cardEl.innerHTML = `<img src="${card.image}"><div class="mini-meta" style="font-size: 8px; padding: 2px;">#${i+1} ${card.name}<br>${metaText}</div>`;
+    } else {
+      cardEl.innerHTML = `<div class="fallback" style="font-size:8px; padding: 4px;">#${i+1} <b>${card.name}</b><br>${metaText}</div>`;
+    }
+    
+    cardEl.onmouseover = () => showModal(card);
     
     if (owner === "player") {
       cardEl.onclick = async (e) => {
@@ -54599,8 +55549,6 @@ function showExtraDeckDetailModal(title, extraList, owner) {
           return;
         }
         
-        const cardId = card.id || "";
-        const cardName = card.name || "";
         // 💀 小骷的好麻吉疊疊樂 (R-SKT-0052) 替代召喚: 墓地4張「小骷的朋友」回額外區召喚
         if (cardId === "R-SKT-0052" || cardName.includes("小骷的好麻吉疊疊樂")) {
           const friendsInGrave = graveyard.filter(c => c && (c.id?.includes("SKT-0051") || c.name?.includes("小骷的朋友")));
@@ -54639,6 +55587,8 @@ function showExtraDeckDetailModal(title, extraList, owner) {
 
         // 🌱 植物園成長與擴充卡牌額外召喚/升級
         const eligiblePlants = window.xlwGetPlantUnitsOnField(true);
+        const cardId = card.id || "";
+        const cardName = card.name || "";
 
         if (cardId === "ASSR-PLT-0030" || cardName.includes("荷葉精靈")) {
           const seeds = window.xlwGetSeedUnitsOnField(true).filter(s => (s.unit.irrigation || 0) >= 4);
@@ -54937,7 +55887,16 @@ function showExtraDeckDetailModal(title, extraList, owner) {
     listContainer.appendChild(cardEl);
   });
   
+  box.appendChild(listContainer);
+  overlay.appendChild(box);
   document.body.appendChild(overlay);
+  
+  overlay.querySelector("#closeGraveModal").onclick = () => {
+    overlay.remove();
+  };
+  overlay.onclick = (e) => {
+    if (e.target === overlay) overlay.remove();
+  };
 }
 
 // ===== 22. 線上對戰 Session 儲存與介面控制 =====
@@ -55008,14 +55967,8 @@ window.xlwClearOnlineSession = function() {
 
 window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   if (promptConfirm && (isMultiplayer || room_id)) {
-    if (window.XLW_leavePromptOpen) return false;
-    const activeRoom = room_id;
-    window.XLW_leavePromptOpen = true;
-    void showXLWConfirm("離開房間", "離開後將結束本局連線並清除房間紀錄。確定要返回首頁嗎？", "離開房間", "繼續對戰")
-      .then(leave => {
-        if (leave && activeRoom === room_id) window.xlwLeaveOnlineRoom(false);
-      }).finally(() => { window.XLW_leavePromptOpen = false; });
-    return false;
+    const ok = window.confirm("確定要離開當前連線房間並返回首頁嗎？\n（離開後將結束本局連線並清除房間紀錄）");
+    if (!ok) return false;
   }
   
   console.log("Leaving online room cleanly...", room_id, player_id);
@@ -55066,7 +56019,6 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   player_id = null;
   player_role = null;
   window.XLW_gameInProgress = false;
-  window.XLWTurnOrder?.hide();
   xlwResetEndGameState();
   opponent_joined = false;
   opponent_mulligan_done = false;
@@ -55088,8 +56040,6 @@ window.xlwLeaveOnlineRoom = function(promptConfirm = false) {
   if (typeof hideMultiplayerLobby === 'function') hideMultiplayerLobby();
 
   // 6. 恢復首頁歡迎畫面與按鈕文字
-  window.Observatory?.waitingForDeck(false);
-  window.XLWPrep?.hide();
   const returnBtn = document.getElementById("xlwReturnTitleBtn");
   if (returnBtn) {
     returnBtn.innerHTML = "首頁";
@@ -55115,12 +56065,12 @@ window.xlwResumeSavedOnlineRoom = function() {
   try {
     const rawSession = sessionStorage.getItem("XLW_ONLINE_SESSION") || localStorage.getItem("XLW_ONLINE_SESSION");
     if (!rawSession) {
-      void showXLWConfirm("無法返回房間","沒有找到可回歸的連線房間紀錄。","知道了",null);
+      alert("沒有找到可回歸的連線房間紀錄。");
       return;
     }
     const sess = JSON.parse(rawSession);
     if (!sess || !sess.room_id || !sess.player_id || !sess.role) {
-      void showXLWConfirm("無法返回房間","連線房間紀錄無效。","知道了",null);
+      alert("連線房間紀錄無效。");
       return;
     }
     room_id = sess.room_id;
@@ -55145,7 +56095,7 @@ window.xlwResumeSavedOnlineRoom = function() {
     setStatus(`已連回房間 ${room_id}！正在同步對戰狀態...`);
   } catch (e) {
     console.error("xlwResumeSavedOnlineRoom failed:", e);
-    void showXLWConfirm("無法返回房間",e.message,"知道了",null);
+    alert("回歸房間失敗: " + e.message);
   }
 };
 
@@ -56026,14 +56976,9 @@ window.xlwResolveScorpio = async function(card,zone,idx,own){
  const destroyed=await destroyUnit(t.zone,t.idx,own?'enemy':'player',false);
  render();if(isMultiplayer)sendFullGameStateToOpponent(false);return destroyed;
 };
-function xlwDeckError(title, message) {
-  void showXLWConfirm(title, message, '返回首頁', null).then(() => window.xlwReturnToTitle());
-}
-
-window.xlwValidateGodDeck=function(cards, name, {silent = false} = {}){
-  if (window.XLWGodRules.count(cards) <= 1) return true;
-  if (!silent) xlwDeckError('牌組神族超過上限', `【${name}】主牌組只能放1張神族（含中立）（異圖、不同稀有度也合計）。請到牌組編輯器調整。`);
-  return false;
+window.xlwValidateGodDeck=function(cards,name){
+ if(window.XLWGodRules.count(cards)<=1)return true;
+ void showXLWConfirm('牌組神族超過上限',`【${name}】主牌組只能放1張神族（含中立）（異圖、不同稀有度也合計）。請到牌組編輯器調整。`).then(()=>window.xlwReturnToTitle?.());return false;
 };
 
 window.xlwSmallAshEligible = card => Boolean(card && card.type==='unit' && card.art_subtype?.includes('亡靈') && [0,1].includes(getCardTributeCost(card)));
@@ -58617,7 +59562,7 @@ window.xlwAttach3DTiltAndHolo = function(root = document) {
   const selector = '.card, .unit-card';
   const cards = root.matches?.(selector) ? [root] : root.querySelectorAll(selector);
   cards.forEach(cardEl => {
-    if (cardEl.dataset.xlwTiltAttached || cardEl.closest("#hand,#boardWrap") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (cardEl.dataset.xlwTiltAttached) return;
     cardEl.dataset.xlwTiltAttached = "1";
 
     cardEl.addEventListener('mousemove', (e) => {
@@ -58769,19 +59714,84 @@ window.xlwChooseMode = function(mode) {
   const modal = document.getElementById("xlwPreBattleDeckSelectOverlay");
   if (!modal) return;
   
-  // Keep the original selects as the game-facing model for manual and saved decks.
-  if (modal.style.display !== "none") return;
+  // Populate Factions
+  const factionSelect = document.getElementById("factionSelect");
+  const modalFactionSelect = document.getElementById("modalFactionSelect");
+  if (factionSelect && modalFactionSelect) {
+    modalFactionSelect.innerHTML = factionSelect.innerHTML;
+    modalFactionSelect.value = factionSelect.value;
+  }
+  
+  // Populate Decks
+  const deckSelect = document.getElementById("deckSelect");
+  const modalDeckSelect = document.getElementById("modalDeckSelect");
+  if (deckSelect && modalDeckSelect) {
+    modalDeckSelect.innerHTML = deckSelect.innerHTML;
+    modalDeckSelect.value = deckSelect.value;
+  }
+  
+  // Populate Opponent Factions & Decks
   populateAiFactionsDropdown();
-  window.XLWPrep.open();
-  modal.style.display = "flex";
+
+  const aiFactionSelect = document.getElementById("aiFactionSelect");
+  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
+  const aiDeckSelect = document.getElementById("aiDeckSelect");
+  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
+
+  if (modalAiFactionSelect && aiFactionSelect) {
+    modalAiFactionSelect.value = aiFactionSelect.value;
+  }
+  if (modalAiDeckSelect && aiDeckSelect) {
+    modalAiDeckSelect.value = aiDeckSelect.value;
+  }
+
+  if (modalAiFactionSelect && modalAiDeckSelect && aiFactionSelect && aiDeckSelect) {
+    modalAiFactionSelect.onchange = () => {
+      aiFactionSelect.value = modalAiFactionSelect.value;
+      populateAiDecksDropdown();
+    };
+    modalAiDeckSelect.onchange = () => {
+      aiDeckSelect.value = modalAiDeckSelect.value;
+    };
+    aiFactionSelect.onchange = () => {
+      modalAiFactionSelect.value = aiFactionSelect.value;
+      populateAiDecksDropdown();
+    };
+    aiDeckSelect.onchange = () => {
+      modalAiDeckSelect.value = aiDeckSelect.value;
+    };
+  }
+  
+  // Set up event listeners for faction selection changes
+  if (modalFactionSelect && modalDeckSelect && factionSelect && deckSelect) {
+    modalFactionSelect.onchange = () => {
+      factionSelect.value = modalFactionSelect.value;
+      // Trigger base select change to update deck dropdown
+      const event = new Event('change');
+      factionSelect.dispatchEvent(event);
+      // Wait a fraction of a millisecond and copy options
+      setTimeout(() => {
+        modalDeckSelect.innerHTML = deckSelect.innerHTML;
+        modalDeckSelect.value = deckSelect.value;
+      }, 10);
+    };
+  }
+  
+  // Toggle enemy selection group (Hidden for online multi-player)
+  const enemyGroup = document.getElementById("prebattleEnemyGroup");
+  if (enemyGroup) {
+    if (mode === 'single') {
+      enemyGroup.style.setProperty("display", "block", "important");
+    } else {
+      enemyGroup.style.setProperty("display", "none", "important");
+    }
+  }
+  
+  // Show the modal
+  modal.style.setProperty("display", "flex", "important");
 };
 
 window.xlwConfirmPreBattle = function() {
-  const screen = $("xlwPreBattleDeckSelectOverlay");
-  const confirm = $("prebattleConfirmBtn");
-  if (!screen || screen.style.display === "none" || confirm.disabled || !$("prepBrowser").hidden) return;
-  if (!window.XLWPrep.validate()) return;
-  confirm.disabled = true;
   if (typeof window.xlwRequestFullScreen === 'function') {
     window.xlwRequestFullScreen();
   }
@@ -58800,18 +59810,37 @@ window.xlwConfirmPreBattle = function() {
   if (overlay) {
     overlay.classList.add("xlw-welcome-fadeout");
     setTimeout(() => {
-      // A deck error may have already returned the player to the title.
-      if (overlay.classList.contains("xlw-welcome-fadeout")) {
-        overlay.style.setProperty("display", "none", "important");
-      }
+      overlay.style.setProperty("display", "none", "important");
     }, 450);
   }
   
-  $("factionSelect").value = $("modalFactionSelect").value;
-  $("deckSelect").value = $("modalDeckSelect").value;
-  $("aiFactionSelect").value = $("modalAiFactionSelect").value;
-  $("aiDeckSelect").value = $("modalAiDeckSelect").value;
+  // Apply final selections to original selectors
+  const modalFactionSelect = document.getElementById("modalFactionSelect");
+  const factionSelect = document.getElementById("factionSelect");
+  if (modalFactionSelect && factionSelect) {
+    factionSelect.value = modalFactionSelect.value;
+  }
+  
+  const modalDeckSelect = document.getElementById("modalDeckSelect");
+  const deckSelect = document.getElementById("deckSelect");
+  if (modalDeckSelect && deckSelect) {
+    deckSelect.value = modalDeckSelect.value;
+  }
+  
+  const modalAiFactionSelect = document.getElementById("modalAiFactionSelect");
+  const aiFactionSelect = document.getElementById("aiFactionSelect");
+  if (modalAiFactionSelect && aiFactionSelect) {
+    aiFactionSelect.value = modalAiFactionSelect.value;
+  }
+
+  const modalAiDeckSelect = document.getElementById("modalAiDeckSelect");
+  const aiDeckSelect = document.getElementById("aiDeckSelect");
+  if (modalAiDeckSelect && aiDeckSelect) {
+    aiDeckSelect.value = modalAiDeckSelect.value;
+  }
+  
   const mode = window.XLW_ACTIVE_MODE;
+  if(['single','multi_deck_select'].includes(mode)){const name=$('deckSelect')?.value||'';if(!window.xlwValidateGodDeck(strictSourceCards(name),name))return;}
   if (mode === 'single') {
     if (typeof newGame === 'function') {
       newGame();
@@ -59386,7 +60415,7 @@ window.XLW_Tutorial = {
       } else {
         nextBtn.style.display = "inline-block";
         if (this.currentStep === this.steps.length - 1) {
-          nextBtn.textContent = "完成並返回首頁";
+          nextBtn.textContent = "完成並返回首頁 🎉";
         } else {
           nextBtn.textContent = "下一步 ►";
         }
@@ -59454,6 +60483,20 @@ window.XLW_Tutorial = {
           });
         }
 
+        const isCompactBattle = (this.currentStep >= 11 && !isLastStep);
+        if (isCompactBattle) {
+          sprite.style.display = "block";
+          sprite.style.width = "56px";
+          sprite.style.height = "76px";
+          sprite.style.left = "-40px";
+          sprite.style.bottom = "0px";
+        } else {
+          sprite.style.display = "block";
+          sprite.style.width = "64px";
+          sprite.style.height = "86px";
+          sprite.style.left = "-44px";
+          sprite.style.bottom = "0px";
+        }
     }
     this.initDrag();
     this.updateSpotlight();
@@ -60155,8 +61198,6 @@ function renderEnemyFloatingHand() {
   container.style.setProperty("display", "flex", "important");
   const handCount = window.XLW_ENEMY ? (window.XLW_ENEMY.hand ? window.XLW_ENEMY.hand.length : 0) : 0;
   
-  if (container.dataset.size === String(handCount)) return;
-  container.dataset.size = handCount;
   let cardsHTML = '';
   const midIndex = (handCount - 1) / 2;
   
@@ -60183,20 +61224,12 @@ function renderEnemyFloatingHand() {
 }
 
 window.checkMultiplayerDecksReady = function() {
-  if (window.XLW_gameInProgress) return;
   if (window.XLW_myMultiDeckSelected && window.XLW_opponentMultiDeckSelected) {
-    window.Observatory?.waitingForDeck(false);
-    const leave = $("xlwReturnTitleBtn");
-    if (leave) {
-      leave.textContent = "離開房間";
-      leave.title = "離開連線房間並返回首頁";
-    }
     setStatus("雙方皆已確認牌組！開始洗混決定卡，選擇先後攻決定權...");
     const modal = document.getElementById("xlwPreBattleDeckSelectOverlay");
     if (modal) modal.style.setProperty("display", "none", "important");
     newGameMultiplayer();
   } else if (window.XLW_myMultiDeckSelected) {
-    window.Observatory?.waitingForDeck(true);
     setStatus("等待對手選擇牌組中...");
   }
 };
@@ -60242,14 +61275,11 @@ window.xlwOpenPuzzleStageSelect = function() {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "sky-screen sky-pop puzzle-window";
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
+  overlay.className = "xlw-puzzle-modal-overlay";
   overlay.innerHTML = `
-    <div class="sky-panel sky-window">
-      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局挑戰 — 關卡選擇</header>
-      <div class="sky-window-body">
-      <div class="stage-intro">一回合逆轉絕殺！考驗你的局勢洞察與極限算計</div>
+    <div class="xlw-stage-select-box">
+      <div class="puzzle-modal-title" style="color: #c084fc;">🧩 殘局挑戰 — 關卡選擇</div>
+      <div style="font-size: 13px; color: #a855f7; font-weight: bold; margin-bottom: 6px;">一回合逆轉絕殺！考驗你的局勢洞察與極限算計</div>
 
       <div class="stage-select-grid">
         <!-- 第 1 關 -->
@@ -60260,63 +61290,62 @@ window.xlwOpenPuzzleStageSelect = function() {
               <span class="stage-card-badge active">當前推薦</span>
             </div>
             <div class="stage-card-desc">
-              陣營：<b>野人獸人 VS 藝術品</b><br>
-              局勢：初始比分 <b>14★ : 26★</b>（落後 12★）<br>
-              目標：破解敵方【大鵰像】光環，一回合反超比分達到 <b>21★ : 20★</b> 達成 Call Game 絕殺！
+              ⚔️ 陣營：<b>野人獸人 VS 藝術品</b><br>
+              📊 局勢：初始比分 <b>14★ : 26★</b>（落後 12★）<br>
+              🎯 目標：破解敵方【大鵰像】光環，一回合反超比分達到 <b>21★ : 20★</b> 達成 Call Game 絕殺！
             </div>
           </div>
-          <button class="sky-button primary stage-card-btn enter" onclick="window.xlwStartPuzzleStage(1)">進入挑戰 ${Observatory.icon("chevron")}</button>
+          <button class="stage-card-btn enter" onclick="window.xlwStartPuzzleStage(1)">進入挑戰 ➔</button>
         </div>
 
         <!-- 第 2 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title">
+            <div class="stage-card-title" style="color: #94a3b8;">
               <span>第 2 關：【雷霆伏擊】</span>
-              <span class="stage-card-badge locked">敬請期待</span>
+              <span class="stage-card-badge locked">🔒 敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              陣營：發電獸 VS 碳碳族<br>
-              考驗利用超導電弧蓄能連鎖，瞬間引爆敵方前排。
+              ⚡ 陣營：發電獸 VS 碳碳族<br>
+              🎯 考驗利用超導電弧蓄能連鎖，瞬間引爆敵方前排。
             </div>
           </div>
-          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="stage-card-btn disabled" disabled>敬請期待</button>
         </div>
 
         <!-- 第 3 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title">
+            <div class="stage-card-title" style="color: #94a3b8;">
               <span>第 3 關：【百鬼夜行】</span>
-              <span class="stage-card-badge locked">敬請期待</span>
+              <span class="stage-card-badge locked">🔒 敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              陣營：妖怪村莊 VS 勇者公會<br>
-              考驗墓地還魂推擠連鎖與毛線怪牽制絕技。
+              🏮 陣營：妖怪村莊 VS 勇者公會<br>
+              🎯 考驗墓地還魂推擠連鎖與毛線怪牽制絕技。
             </div>
           </div>
-          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="stage-card-btn disabled" disabled>敬請期待</button>
         </div>
 
         <!-- 第 4 關 -->
         <div class="stage-card locked">
           <div class="stage-card-info">
-            <div class="stage-card-title">
+            <div class="stage-card-title" style="color: #94a3b8;">
               <span>第 4 關：【怪盜秘術】</span>
-              <span class="stage-card-badge locked">敬請期待</span>
+              <span class="stage-card-badge locked">🔒 敬請期待</span>
             </div>
             <div class="stage-card-desc">
-              陣營：喵喵賊 VS 虛擬世界<br>
-              考驗偷襲潛伏與偷天換日星數反轉奇蹟。
+              🐾 陣營：喵喵賊 VS 虛擬世界<br>
+              🎯 考驗偷襲潛伏與偷天換日星數反轉奇蹟。
             </div>
           </div>
-          <button class="sky-button stage-card-btn disabled" disabled>敬請期待</button>
+          <button class="stage-card-btn disabled" disabled>敬請期待</button>
         </div>
       </div>
 
-      </div>
-      <div class="sky-window-foot">
-        <button class="sky-button secondary" data-sky-close onclick="Observatory.dialog.dismiss(this.closest('.sky-pop'))">關閉</button>
+      <div class="puzzle-modal-btn-row">
+        <button class="puzzle-modal-btn secondary" onclick="document.getElementById('xlwPuzzleModal').remove()">關閉</button>
       </div>
     </div>
   `;
@@ -60634,26 +61663,22 @@ window.xlwShowPuzzleIntroModal = function() {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "sky-screen sky-pop puzzle-window";
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
+  overlay.className = "xlw-puzzle-modal-overlay";
   overlay.innerHTML = `
-    <div class="sky-panel sky-window">
-      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局第 1 關：【破陣之刃】</header>
-      <div class="sky-window-body">
-      <div class="stage-intro">野人獸人 VS 藝術品</div>
+    <div class="xlw-puzzle-modal-box">
+      <div class="puzzle-modal-title" style="color: #c084fc;">🧩 殘局第 1 關：【破陣之刃】</div>
+      <div style="font-size: 13px; color: #a855f7; font-weight: bold; margin-bottom: 12px;">野人獸人 VS 藝術品</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #ffd76a; font-weight: bold; margin-bottom: 8px;">當前戰況分析：</div>
+        <div style="color: #ffd76a; font-weight: bold; margin-bottom: 8px;">⚔️ 當前戰況分析：</div>
         • <b>比分懸殊</b>：敵方目前以 <span style="color:#f87171; font-weight:bold;">26★</span> 遙遙領先我方的 <span style="color:#4ade80; font-weight:bold;">14★</span>（落後整整 12★）！<br>
         • <b>銅牆鐵壁</b>：敵方戰線 4 的【大鵰像】為戰線 3 的【呐喊的人】提供了 +2 攻擊力光環（高達 6 ATK），正面強攻將無功而返！<br>
         • <b>破局生機</b>：敵方戰線 2 的【兩位陌生人】已呈疲勞橫置狀態；我方手牌中握有可強制拉移敵陣的【獸人跳戰者】與【阿庫瑪的戰錘】！<br><br>
-        <span style="color: #38bdf8; font-weight: bold;">勝利條件：</span> 在本回合內進行特定的一系列精確操作，發起進攻，剛好以 <b>21★ 對 20★</b> 反超 1 分並達到 Call Game（≥ 20 分）判定直接獲勝！
+        <span style="color: #38bdf8; font-weight: bold;">🎯 勝利條件：</span> 在本回合內進行特定的一系列精確操作，發起進攻，剛好以 <b>21★ 對 20★</b> 反超 1 分並達到 Call Game（≥ 20 分）判定直接獲勝！
       </div>
 
-      </div>
-      <div class="sky-window-foot">
-        <button class="sky-button primary" onclick="Observatory.dialog.dismiss(this.closest('.sky-pop'))">開始挑戰</button>
+      <div class="puzzle-modal-btn-row">
+        <button class="puzzle-modal-btn primary" onclick="document.getElementById('xlwPuzzleModal').remove();">開始挑戰 ➔</button>
       </div>
     </div>
   `;
@@ -60797,13 +61822,10 @@ window.xlwShowPuzzleSuccessModal = function(playerStars, enemyStars) {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "sky-screen sky-pop puzzle-window";
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
+  overlay.className = "xlw-puzzle-modal-overlay";
   overlay.innerHTML = `
-    <div class="sky-panel sky-window">
-      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局破解成功！</header>
-      <div class="sky-window-body">
+    <div class="xlw-puzzle-modal-box" style="border-color: #ffd76a;">
+      <div class="puzzle-modal-title victory">🏆 殘局破解成功！</div>
 
       <div class="puzzle-score-board victory">
         <div class="puzzle-score-col player">
@@ -60816,21 +61838,20 @@ window.xlwShowPuzzleSuccessModal = function(playerStars, enemyStars) {
           <div class="score-num">${enemyStars}★</div>
         </div>
       </div>
-      <div class="puzzle-score-diff victory">剛好逆轉反超 +${diff} 分！達成 20★ Call Game 獲勝！</div>
+      <div class="puzzle-score-diff victory">✨ 剛好逆轉反超 +${diff} 分！達成 20★ Call Game 獲勝！</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #4ade80; font-weight: bold; margin-bottom: 8px;">破局拆招大揭密：</div>
+        <div style="color: #4ade80; font-weight: bold; margin-bottom: 8px;">🎉 破局拆招大揭密：</div>
         1. <b>空位破陣</b>：召喚【獸人跳戰者】至戰線 5 前排，發動立即效果將敵方【大鵰像】強制拉至戰線 5！大鵰像遠離戰線 3 的【呐喊的人】，其攻擊力瞬間由 6 點回跌為 <b>4 點</b>，且不會影響戰線 2 的【兩位陌生人】！<br>
         2. <b>戰錘突破</b>：對戰線 3 的【突擊獸人】裝備【阿庫瑪的戰錘】，使其進攻攻擊力提升至 5 點，正面擊潰 4 攻擊力的【呐喊的人】，斬獲自帶獎勵(+2★)、戰錘(+1★)與相鄰盾牌獸人(+1★)共計 <b>+4★ 巨額獎勵</b>！<br>
         3. <b>背刺絕殺</b>：戰線 2 的【背刺獸人】突襲橫置的【兩位陌生人】(5 ATK > 4 ATK)，將其送入墓地並斬獲 <b>+2★ 獎勵</b>！<br><br>
         經過精妙算計，我方從 14★ 極限飆升至 21★（滿足 Call Game ≥ 20★ 條件！），敵方被削弱至 20★，以無懈可擊的 <b>21★ 比 20★</b> 剛好反超 1 分，完成驚天逆轉！
       </div>
 
-      </div>
-      <div class="sky-window-foot">
-        <button class="sky-button secondary" onclick="window.xlwResetPuzzle()">再玩一次</button>
-        <button class="sky-button secondary" onclick="window.xlwOpenPuzzleStageSelect()">關卡選擇</button>
-        <button class="sky-button primary" onclick="window.xlwReturnToTitle()">返回首頁</button>
+      <div class="puzzle-modal-btn-row">
+        <button class="puzzle-modal-btn secondary" onclick="window.xlwResetPuzzle()">🔄 再玩一次</button>
+        <button class="puzzle-modal-btn secondary" onclick="window.xlwOpenPuzzleStageSelect()">📋 關卡選擇</button>
+        <button class="puzzle-modal-btn primary" onclick="window.xlwReturnToTitle()">🏠 返回首頁</button>
       </div>
     </div>
   `;
@@ -60848,13 +61869,10 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
 
   const overlay = document.createElement("div");
   overlay.id = "xlwPuzzleModal";
-  overlay.className = "sky-screen sky-pop puzzle-window";
-  overlay.dataset.skyDialog = "";
-  overlay.setAttribute("aria-labelledby","xlwPuzzleTitle");
+  overlay.className = "xlw-puzzle-modal-overlay";
   overlay.innerHTML = `
-    <div class="sky-panel sky-window">
-      <header class="sky-window-head" id="xlwPuzzleTitle">${Observatory.icon("puzzle")}殘局挑戰失敗！</header>
-      <div class="sky-window-body">
+    <div class="xlw-puzzle-modal-box" style="border-color: #f87171;">
+      <div class="puzzle-modal-title defeat">❌ 殘局挑戰失敗！</div>
 
       <div class="puzzle-score-board defeat">
         <div class="puzzle-score-col player">
@@ -60867,10 +61885,10 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
           <div class="score-num">${enemyStars}★</div>
         </div>
       </div>
-      <div class="puzzle-score-diff defeat">距離反超還差 ${neededDiff} 分，再接再厲！</div>
+      <div class="puzzle-score-diff defeat">💣 距離反超還差 ${neededDiff} 分，再接再厲！</div>
       
       <div class="puzzle-modal-desc">
-        <div style="color: #f87171; font-weight: bold; margin-bottom: 8px;">戰術提示錦囊：</div>
+        <div style="color: #f87171; font-weight: bold; margin-bottom: 8px;">💡 戰術提示錦囊：</div>
         • 敵方【大鵰像】在戰線 4 時，會賦予戰線 3 的【呐喊的人】+2 攻擊力（達 6 ATK），正面硬碰我方必敗！<br>
         • 將【獸人跳戰者】召喚至戰線 5 前排，可將【大鵰像】拉至戰線 5，遠離【呐喊的人】與【兩位陌生人】！<br>
         • 【阿庫瑪的戰錘】能為【突擊獸人】提供 +1 攻擊力，並在戰鬥勝利時額外獎勵 +1★！<br>
@@ -60878,11 +61896,10 @@ window.xlwShowPuzzleFailModal = function(playerStars, enemyStars) {
         • 記得完成佈置後宣告「進攻」並「結束回合」進行對決！
       </div>
 
-      </div>
-      <div class="sky-window-foot">
-        <button class="sky-button primary" onclick="window.xlwResetPuzzle()">重新嘗試</button>
-        <button class="sky-button secondary" onclick="window.xlwOpenPuzzleStageSelect()">關卡選擇</button>
-        <button class="sky-button secondary" onclick="window.xlwReturnToTitle()">返回首頁</button>
+      <div class="puzzle-modal-btn-row">
+        <button class="puzzle-modal-btn primary" onclick="window.xlwResetPuzzle()">🔄 重新嘗試</button>
+        <button class="puzzle-modal-btn secondary" onclick="window.xlwOpenPuzzleStageSelect()">📋 關卡選擇</button>
+        <button class="puzzle-modal-btn secondary" onclick="window.xlwReturnToTitle()">🏠 返回首頁</button>
       </div>
     </div>
   `;

@@ -38,161 +38,41 @@
       }
     };
   }
-  // Keep game decisions in the controller. Presentation never requests a new draw.
-  let controller, config, timer, aiTimer, revealTimer;
-  function clearTimers(){
-    clearTimeout(timer);
-    clearTimeout(aiTimer);
-    clearTimeout(revealTimer);
-    timer=aiTimer=revealTimer=null;
-  }
-  function hide(){
-    clearTimers();
-    global.XLWCeremony?.dismiss();
-    global.document?.getElementById('xlw-coin-toss-overlay')?.remove();
-  }
-  function overlayForDraw(){
+  let controller,config,timer,aiTimer;
+  function getOverlay(){
     let overlay=document.getElementById('xlw-coin-toss-overlay');
-    if(overlay) return overlay;
-    overlay=document.createElement('div');
-    overlay.id='xlw-coin-toss-overlay';
-    overlay.className='sky-screen covenant';
-    overlay.setAttribute('role','dialog');
-    overlay.setAttribute('aria-modal','true');
-    overlay.setAttribute('aria-labelledby','xlwOrderTitle');
-    overlay.setAttribute('data-sky-dialog','');
-    overlay.innerHTML=`
-      <div class="ritual-dial" aria-hidden="true"></div>
-      <div class="ritual-dust" aria-hidden="true"></div>
-      <section class="covenant-inner">
-        <header>
-          <div class="ritual-kicker">星靈契約</div>
-          <h2 class="ritual-title" id="xlwOrderTitle">先後攻決定權</h2>
-          <p id="xlwOrderStatus" role="status" aria-live="polite"></p>
-        </header>
-        <div id="xlwOrderCards"></div>
-        <div class="order-footer">
-          <div id="xlwOrderActions"></div>
-          <div class="order-rules"><span>先攻首回合無法佈陣或進攻</span><span>後攻享有 0.5 星加分</span></div>
-        </div>
-      </section>`;
-    const row=overlay.querySelector('#xlwOrderCards');
-    for(let i=0;i<2;i++){
-      const card=document.createElement('button');
-      card.type='button';
-      card.className='xlw-order-card';
-      card.dataset.index=i;
-      card.disabled=true;
-      card.innerHTML=`<span class="order-flip">
-        <span class="order-side"><img src="/static/card_images/turn_order_back_v1.webp" alt="" draggable="false"></span>
-        <span class="order-side order-front"><img src="/static/card_images/turn_order_front_v1.webp" alt="" draggable="false">
-          <strong></strong></span>
-      </span>`;
-      card.querySelectorAll('img').forEach(img=>{
-        img.onerror=()=>{img.onerror=null; img.src='/static/assets/ui/frames/contract.svg';};
-      });
-      card.onclick=()=>{if(controller.pick(i))global.xlwPlaySFX?.('draw');};
-      row.append(card);
-    }
-    document.body.append(overlay);
+    if(!overlay){overlay=document.createElement('div');overlay.id='xlw-coin-toss-overlay';overlay.className='xlw-order-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','xlwOrderTitle');
+      overlay.innerHTML='<section class="xlw-order-panel"><div class="xlw-order-eyebrow">星靈契約</div><h2 id="xlwOrderTitle">先後攻決定權</h2><p id="xlwOrderStatus" role="status" aria-live="polite"></p><div id="xlwOrderCards" class="xlw-order-cards"></div><div id="xlwOrderActions" class="xlw-order-actions"></div></section>';overlay.addEventListener('keydown',event=>{if(event.key==='Tab'){const buttons=[...overlay.querySelectorAll('button:not(:disabled)')];if(!buttons.length){event.preventDefault();return;}const first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});document.body.appendChild(overlay);}
     return overlay;
   }
   function render(state){
     if(!global.document)return;
-    if(state.stage==='done'){hide();return;}
-    if(state.stage!=='shuffling')global.XLWCeremony?.cancelIntro();
-    const overlay=overlayForDraw();
-    overlay.style.display='grid';
-    const row=overlay.querySelector('#xlwOrderCards');
-    const status=overlay.querySelector('#xlwOrderStatus');
-    const actions=overlay.querySelector('#xlwOrderActions');
-    const revealed=!!state.winner, isOwn=state.winner===state.role;
-    const wasRevealed=!!overlay.dataset.winner;
-    const flipping=revealed && !wasRevealed && !global.XLWCeremony?.reduced();
-    overlay.dataset.stage=state.stage;
-    overlay.dataset.winner=revealed?(isOwn?'own':'enemy'):'';
-    const message=state.stage==='shuffling'?'正在洗混兩張決定卡…':
-      state.stage==='pending'?'等待雙方同步結果…':
-      state.stage==='confirming'?'正在確認先後攻順序…':
-      revealed?(isOwn?'你獲得決定權，請選擇先攻或後攻。':
-        state.multi?'對手獲得決定權，等待對手選擇。':'對手獲得決定權，AI 正在選擇。'):
-      state.multi&&state.role!=='player1'?'等待房主從兩張卡中選一張。':'請選擇一張契約卡，決定由誰選擇先後攻。';
-    for(const [i,card] of [...row.children].entries()){
-      const face=revealed&&state.selected===i;
-      card.disabled=state.stage!=='pick'||(state.multi&&state.role!=='player1');
-      card.classList.toggle('is-revealed',face);
-      card.classList.toggle('is-unselected',revealed&&!face);
-      card.querySelector('strong').textContent=face?(isOwn?'由你決定':'對手決定'):'';
-      card.setAttribute('aria-label',face?card.querySelector('strong').textContent:'選擇'+(i===0?'左':'右')+'邊的決定卡');
+    const overlay=getOverlay();overlay.style.display=state.stage==='done'?'none':'flex';
+    const row=document.getElementById('xlwOrderCards'),status=document.getElementById('xlwOrderStatus'),actions=document.getElementById('xlwOrderActions');
+    row.classList.toggle('is-shuffling',state.stage==='shuffling');row.innerHTML='';actions.innerHTML='';
+    const revealed=!!state.winner,isOwn=state.winner===state.role;
+    status.textContent=state.stage==='shuffling'?'正在洗混兩張決定卡…':state.stage==='pending'?'翻開決定卡，等待同步結果…':state.stage==='confirming'?'正在確認先後攻順序…':revealed?(isOwn?'抽中「由你決定」，請選擇先攻或後攻。':(state.multi?'由對手取得決定權，等待對手選擇先攻或後攻。':'抽中「敵方決定」，對手 AI 正在選擇先攻或後攻。')):(state.multi&&state.role!=='player1'?'等待房主從兩張卡中選一張。':'兩張卡背相同，請選一張翻開。');
+    for(let i=0;i<2;i++){
+      const card=document.createElement('button');card.type='button';card.className='xlw-order-card';card.dataset.index=i;
+      card.disabled=state.stage!=='pick'||(state.multi&&state.role!=='player1');card.setAttribute('aria-label',`選擇${i===0?'左':'右'}邊的決定卡`);
+      const face=!!state.winner&&state.selected===i;
+      card.classList.toggle('is-revealed',face);card.classList.toggle('is-unselected',revealed&&!face);
+      const art=document.createElement('img');art.src=face?'/static/card_images/turn_order_front_v1.webp':'/static/card_images/turn_order_back_v1.webp';art.alt=face?'決定卡正面':'先後攻決定權卡背';art.draggable=false;card.appendChild(art);
+      if(face){const label=document.createElement('span');label.className='xlw-order-face '+(isOwn?'own':'enemy');label.textContent=isOwn?'由你決定':'敵方決定';card.appendChild(label);card.setAttribute('aria-label',label.textContent);}
+      card.onclick=()=>{global.xlwPlaySFX?.('draw');controller.pick(i);};row.appendChild(card);
     }
-    if(state.stage==='choice'&&isOwn){
-      if(!actions.childElementCount){
-        for(const [choice,label,glyph] of [['first','我要先攻','swords'],['second','我要後攻','shield']]){
-          const button=document.createElement('button');
-          button.type='button';
-          button.className='xlw-order-choice sky-button'+(choice==='first'?' primary':'');
-          button.innerHTML=global.Observatory?.icon(glyph)||'';
-          button.append(label);
-          button.onclick=()=>controller.choose(choice);
-          actions.append(button);
-        }
-      }
-    }else actions.replaceChildren();
-    if(state.stage==='choice'&&!isOwn&&!state.multi&&!aiTimer){
-      const active=controller;
-      aiTimer=setTimeout(()=>{
-        aiTimer=null;
-        if(active===controller)active.chooseAI(bit()?'first':'second');
-      },1300);
-    }
-    const announce=()=>{
-      // On a busy renderer the transition may still be on the previous
-      // frame. Finish the visual flip before exposing the actual choice.
-      if (flipping) {
-        const flip=row.querySelector('.is-revealed .order-flip');
-        for(const anim of flip?.getAnimations?.() || []) anim.finish();
-      }
-      status.textContent=message;
-      actions.hidden=false;
-      if(revealed&&!wasRevealed)global.xlwPlaySFX?.('select');
-      const target=actions.firstElementChild||row.querySelector('button:enabled');
-      target?.focus({preventScroll:true});
-    };
-    clearTimeout(revealTimer);
-    if(flipping){
-      actions.hidden=true;
-      status.textContent='契約揭曉中…';
-      revealTimer=setTimeout(announce,420);
-    }else announce();
+    if(state.stage==='choice'&&isOwn){for(const [choice,label] of [['first','我要先攻'],['second','我要後攻']]){const button=document.createElement('button');button.type='button';button.className='xlw-order-choice';button.textContent=label;button.onclick=()=>controller.choose(choice);actions.appendChild(button);}}
+    if(state.stage==='choice'&&!isOwn&&!state.multi&&!aiTimer){aiTimer=setTimeout(()=>{aiTimer=null;controller?.chooseAI(bit()?'first':'second');},1300);}
+    if(state.stage==='choice')global.xlwPlaySFX?.('select');
+    const focusTarget=actions.querySelector('button')||row.querySelector('button:not(:disabled)');
+    if(focusTarget)focusTarget.focus({preventScroll:true});
   }
   const api={createController,
-    start(options){
-      hide();
-      config=options;
-      const active=controller=createController({...options,onChange:render});
-      const show=()=>{
-        if(active!==controller || active.snapshot().stage!=='shuffling')return;
-        render(active.snapshot());
-        global.xlwPlaySFX?.('draw');
-        if(global.XLWCeremony?.reduced()) active.ready();
-        else timer=setTimeout(()=>active.ready(),780);
-      };
-      if(!global.XLWCeremony?.intro(options.multi,show))show();
-    },
+    start(options){if(global.Image){const front=new Image();front.src='/static/card_images/turn_order_front_v1.webp';}clearTimeout(timer);clearTimeout(aiTimer);aiTimer=null;config=options;controller=createController({...options,onChange:render});render(controller.snapshot());global.xlwPlaySFX?.('draw');timer=setTimeout(()=>controller.ready(),900);},
     snapshot(){return controller?.snapshot()||null;},
-    restore(saved,options){
-      if(!saved)return;
-      hide();
-      config=options;
-      controller=createController({...options,onChange:render});
-      controller.restore(saved);
-    },
-    receive(event){
-      if(!controller&&config)controller=createController({...config,onChange:render});
-      if(event.action==='turn_order_reveal')controller?.reveal(event);
-      if(event.action==='turn_order_confirmed')controller?.confirm(event);
-    },
-    hide,
+    restore(saved,options){if(!saved)return;clearTimeout(timer);clearTimeout(aiTimer);aiTimer=null;config=options;controller=createController({...options,onChange:render});controller.restore(saved);},
+    receive(event){if(!controller&&config)controller=createController({...config,onChange:render});if(event.action==='turn_order_reveal')controller?.reveal(event);if(event.action==='turn_order_confirmed')controller?.confirm(event);},
+    hide(){clearTimeout(timer);clearTimeout(aiTimer);aiTimer=null;const overlay=global.document?.getElementById('xlw-coin-toss-overlay');if(overlay)overlay.style.display='none';},
     error(message){const status=global.document?.getElementById('xlwOrderStatus');if(status)status.textContent=message;}
   };
   global.XLWTurnOrder=api;

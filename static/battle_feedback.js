@@ -68,15 +68,6 @@
     if (!match) return null;
     return {title: match[1].trim(), detail: match[2]};
   }
-  function noticeRail() {
-    let rail = document.getElementById('hudNotices');
-    if (!rail) {
-      rail = document.createElement('div');
-      rail.id = 'hudNotices';
-      document.body.appendChild(rail);
-    }
-    return rail;
-  }
   function showNextEffect() {
     const next = effectQueue.shift();
     if (!next) {
@@ -90,7 +81,7 @@
       box.id = "xlwCardEffectFeedback";
       box.setAttribute("role", "status");
       box.append(document.createElement("strong"), document.createElement("span"));
-      noticeRail().appendChild(box);
+      document.body.appendChild(box);
     }
     box.firstElementChild.textContent = next.title;
     box.lastElementChild.textContent = next.detail;
@@ -111,7 +102,7 @@
     if (!box) {
       box = document.createElement('div'); box.id='xlwActionFeedback';
       box.setAttribute('role','status'); box.setAttribute('aria-live','polite');
-      noticeRail().appendChild(box);
+      document.body.appendChild(box);
     }
     box.textContent=String(message); box.dataset.tone=tone; box.hidden=false;
     clearTimeout(toastTimer); toastTimer=setTimeout(()=>{box.hidden=true;},4800);
@@ -133,18 +124,16 @@
       const card=document.querySelector('#scoreBadgeFixed .score-badge-card.'+side);
       const event=scoreEvents[side];
       if(card)card.classList.toggle('xlw-near-goal',goalProgress(previous?.[side].total)!==null);
-      if (!card) continue;
-      const badge = card.querySelector('.score-lead-badge');
-      const source = card.querySelector('.score-bonus-badge');
-      const recent = event && Date.now() < event.expires;
-      if (badge) {
-        if (!badge.dataset.rank) badge.dataset.rank = badge.textContent;
-        badge.textContent = recent ? signed(event.delta)+'★' : badge.dataset.rank;
-        badge.classList.toggle('xlw-score-delta', !!recent);
-        badge.dataset.direction = recent ? (event.delta > 0 ? 'up' : 'down') : '';
+      if (!card || !event || Date.now()>event.expires) continue;
+      const badge=card.querySelector('.score-lead-badge');
+      const source=card.querySelector('.score-bonus-badge');
+      if (badge) {badge.textContent=signed(event.delta)+'★';badge.classList.add('xlw-score-delta');badge.dataset.direction=event.delta>0?'up':'down';badge.title=event.reason;}
+      if (source) {
+        source.replaceChildren(); source.classList.add('xlw-score-source');
+        const title=document.createElement('span');title.className='bonus-lbl';title.textContent='變動來源';source.appendChild(title);
+        for (const [name,value] of [['場上',event.field],['額外',event.bonus]]) if(value){const line=document.createElement('span');line.className='xlw-score-source-line';line.textContent=name+' '+signed(value)+'★';source.appendChild(line);}
+        source.title=event.reason;
       }
-      // Retain the permanent handicap and bonus breakdown while a delta is shown.
-      if (source) source.title = recent ? event.reason : '查看分數來源';
     }
   }
   function updateScore(next, quiet=false) {
@@ -163,14 +152,7 @@
       const button=document.querySelector('#scoreBadgeFixed .score-badge-card.'+side+' .score-bonus-badge');
       if(!button)continue;
       const value=previous[side];
-      const explain = () => {
-        const event = scoreEvents[side];
-        const change = event && Date.now() < event.expires ? '。變動來源 ' + event.reason : '';
-        const goal = value.total>=17 && value.total<20 ? `。距離 20★ 門檻還差 ${20-value.total}★，仍須符合 Call Game 其他條件。` : '';
-        const bonus = value.bonus - (value.second || 0);
-        const second = value.second ? `、後手 +${value.second}★` : '';
-        notice(`${side==='player'?'我方':'對手'}總分 ${value.total}★，場上星數 ${value.field}★、額外加分 ${signed(bonus)}★${second}${change}${goal}`);
-      };
+      const explain=()=>notice((side==='player'?'我方':'對手')+'：'+(scoreEvents[side]&&Date.now()<scoreEvents[side].expires?scoreEvents[side].reason:`場上星數 ${value.field}★ ＋ 額外加分 ${value.bonus}★ ＝ 總分 ${value.total}★`)+(value.total>=17&&value.total<20?`。距離 20★ 門檻還差 ${20-value.total}★，仍須符合 Call Game 其他條件。`:''));
       button.tabIndex=0;button.setAttribute('role','button');button.setAttribute('aria-label',(side==='player'?'我方':'對手')+'分數來源，點擊查看');
       button.onclick=explain;button.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();explain();}};
     }
@@ -182,10 +164,8 @@
     board.querySelectorAll('.xlw-action-label').forEach(e=>e.remove());
     board.querySelectorAll('.xlw-route-target').forEach(e=>e.classList.remove('xlw-route-target'));
     board.querySelectorAll('.xlw-goal-contributor').forEach(e=>e.classList.remove('xlw-goal-contributor'));
-    if (!current.active || current.over) {
-      board.querySelector('#xlwAttackRoutes')?.remove();
-      return;
-    }
+    board.querySelector('#xlwAttackRoutes')?.remove();
+    if(!current.active||current.over)return;
     for(const side of ['player','enemy']){
       strongestLanes(previous?.[side]).forEach(index=>board.querySelectorAll(`.slot[data-zone^="${side}_"][data-index="${index}"]`).forEach(e=>e.classList.add('xlw-goal-contributor')));
     }
@@ -193,11 +173,31 @@
       const label=document.createElement('span');label.className='xlw-action-label';
       label.textContent=slot.classList.contains('xlw-hand-front-legal')?'可放置':'不可放置';slot.appendChild(label);
     });
-    global.XLWUnits?.routes(board, current.routes || []);
+    const routes=[...(current.routes||[])];
+    if(current.selectedAttacker){
+      board.querySelectorAll(`.slot[data-zone^="enemy_"][data-index="${current.selectedAttacker.idx}"].has-card`).forEach(slot=>{
+        slot.classList.add('xlw-route-target');
+        const label=document.createElement('span');label.className='xlw-action-label';label.textContent='同戰線目標';slot.appendChild(label);
+        routes.push({from:current.selectedAttacker,to:{zone:slot.dataset.zone,idx:Number(slot.dataset.index)},preview:true});
+      });
+    }
+    if(!routes.length)return;
+    const rotated=document.documentElement.classList.contains('xlw-force-landscape')&&innerHeight>innerWidth;
+    const logical=e=>{const r=e.getBoundingClientRect();return rotated?{left:r.top,top:innerWidth-r.right,width:r.height,height:r.width}:{left:r.left,top:r.top,width:r.width,height:r.height};};
+    const origin=logical(board);const matrix=new DOMMatrixReadOnly(getComputedStyle(board).transform);const scale=Math.hypot(matrix.a,matrix.b)||1;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='xlwAttackRoutes';svg.setAttribute('aria-hidden','true');svg.setAttribute('width','1600');svg.setAttribute('height','1100');
+    const defs=document.createElementNS(svg.namespaceURI,'defs');svg.appendChild(defs);
+    for(const side of ['player','enemy']){const marker=document.createElementNS(svg.namespaceURI,'marker');marker.id='xlw-route-head-'+side;marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','8');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto');const arrow=document.createElementNS(svg.namespaceURI,'path');arrow.setAttribute('d','M0 0L10 5L0 10z');arrow.setAttribute('fill',side==='player'?'#f1d79b':'#f1a5b7');marker.appendChild(arrow);defs.appendChild(marker);}
+    for(const route of routes){
+      const a=board.querySelector(`.slot[data-zone="${route.from.zone}"][data-index="${route.from.idx}"]`),b=board.querySelector(`.slot[data-zone="${route.to.zone}"][data-index="${route.to.idx}"]`);if(!a||!b)continue;
+      const ar=logical(a),br=logical(b);let x1=(ar.left+ar.width/2-origin.left)/scale,y1=(ar.top+ar.height/2-origin.top)/scale,x2=(br.left+br.width/2-origin.left)/scale,y2=(br.top+br.height/2-origin.top)/scale;
+      const length=Math.hypot(x2-x1,y2-y1);if(length<1)continue;const ux=(x2-x1)/length,uy=(y2-y1)/length;const trim=Math.min(ar.height/scale*.43,length*.28);x1+=ux*trim;y1+=uy*trim;x2-=ux*trim;y2-=uy*trim;
+      const line=document.createElementNS(svg.namespaceURI,'line');for(const [key,value]of Object.entries({x1,y1,x2,y2}))line.setAttribute(key,String(value));const side=route.from.zone.startsWith('player_')?'player':'enemy';line.setAttribute('stroke',side==='player'?'#f1d79b':'#f1a5b7');line.setAttribute('stroke-width',route.preview?'3':'5');line.setAttribute('marker-end','url(#xlw-route-head-'+side+')');if(route.preview)line.setAttribute('stroke-dasharray','8 8');svg.appendChild(line);
+    }
+    board.appendChild(svg);
   }
   const api={scoreDifference,presence,unavailableReason,goalProgress,strongestLanes,notice,effect,effectMessage,updateScore,updatePresence,paintTargetsAndRoutes,
     resetScores(){
-      global.XLWUnits?.reset();
       global.XLWDuelEvents?.reset();
       previous=null;scoreEvents={};clearTimeout(scoreTimer);
       effectQueue.length=0;clearTimeout(effectTimer);effectTimer=null;
