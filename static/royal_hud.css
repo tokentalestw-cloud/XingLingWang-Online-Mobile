@@ -1222,7 +1222,9 @@ html body.xlw-royal-ui #stableActionPanel { z-index: 10030 !important; }
 .xlw-lobby-status strong { color: #f1d89d; font-size: 1.35em; letter-spacing: .12em; }
 #xlwAudioSettings [data-close] { width: 40px; padding: 0 !important; }
 .prebattle-select { min-width: 0; }
-body.xlw-royal-ui .prebattle-container { width: min(460px, calc(100 * var(--xvw, 1vw) - 32px)) !important; }
+body.xlw-royal-ui .prebattle-container {
+  width: min(600px, calc(100 * var(--xvw, 1vw) - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))) !important;
+}
 
 @media (max-height: 450px), (orientation: portrait) {
   .xlw-lobby-panel { padding: 12px 16px; }

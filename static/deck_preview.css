@@ -1,0 +1,99 @@
+/* Keep the original pre-battle dropdowns and their mobile rotation. */
+.prebattle-container .prebattle-label {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.prebattle-container .prebattle-select {min-height:44px}
+.prebattle-container #prebattleConfirmBtn {height:44px}
+.prebattle-container .prebattle-selects-row > select:nth-child(2) {flex:2 !important}
+.prebattle-container .deck-summary {margin-left:auto;color:#aed0dc;font-weight:500}
+#prebattleEnemyGroup.expert .prebattle-selects-row,
+#prebattleEnemyGroup:not(.expert) #expertRace {display:none !important}
+#prebattleEnemyGroup #expertRace {width:100%}
+#prebattleEnemyGroup .prebattle-label {margin-bottom:8px}
+#prebattleEnemyGroup #aiDifficulty {flex:none !important}
+.prebattle-container .deck-info,
+#deckPreview button {
+  min-height:44px;
+  padding:6px 13px;
+  font-size:14px;
+  color:#ffe4ac;
+  border:1px solid #97835f;
+  background:linear-gradient(#2e485d,#16283c);
+  border-radius:6px !important;
+  box-shadow:inset 0 1px #fff2,0 2px 3px #0005;
+}
+.prebattle-container .deck-info {display:flex;align-items:center;gap:6px}
+.prebattle-container .deck-info:hover:enabled,
+#deckPreview button:hover {border-color:#f2cf88;color:#fff6d3}
+.prebattle-container .deck-info:focus-visible,
+#deckPreview button:focus-visible {outline:2px solid #87d8ed;outline-offset:2px}
+
+#deckPreview {
+  position:fixed;
+  margin:auto;
+  inset:0;
+  padding:16px 22px;
+  width:min(990px,calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height:min(790px,calc(100vh - 28px));
+  height:min(790px,calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  box-sizing:border-box;
+  background:var(--xlw-dialog-surface,#101d2d);
+  border:1px solid #bda16b;
+  border-radius:12px;
+  color:#eee3ca;
+  box-shadow:inset 0 0 0 4px #0b1322,inset 0 0 0 5px #d0ad6129;
+  overflow:hidden;
+}
+#deckPreview[open] {display:flex;flex-direction:column;gap:12px}
+#deckPreview::backdrop {background:#02060ded}
+#deckPreview [hidden] {display:none}
+#deckPreview header,.preview-piles {display:flex;align-items:center;gap:10px}
+#deckPreview h2 {
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:clamp(16px,2.4vw,21px);margin:0;letter-spacing:.03em;
+}
+#deckPreview [aria-pressed="true"] {
+  background:linear-gradient(#385f73,#214253);
+  border-color:#e9c988;
+  box-shadow:inset 0 -3px #e9c988;
+}
+#deckPreview [aria-pressed="false"] {background:#0c1726;border-color:#52617a;color:#bfcbd9}
+.preview-list,.preview-detail {min-height:0;flex:1;display:grid;gap:14px}
+.preview-list,.preview-detail > div {
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-color:#8a795c #0d1522;
+}
+.preview-list {
+  align-content:start;align-items:start;grid-auto-rows:max-content;
+  grid-template-columns:repeat(auto-fill,minmax(130px,1fr));
+  padding:5px 6px 12px;
+}
+#deckPreview .preview-list button {
+  display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:0;
+  background:none;box-shadow:none;border:0;color:#f0e7d4;
+}
+.preview-list img {display:block;flex:none;width:100%;aspect-ratio: .72;object-fit:contain}
+.preview-list button:hover img {outline:2px solid #ebc277}
+.preview-list span {max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.preview-list p {grid-column:1/-1;text-align:center}
+.preview-detail {grid-template-columns:1fr 1fr;gap:24px;line-height:1.7}
+.preview-detail img {width:100%;height:100%;min-height:0;object-fit:contain}
+.preview-detail > div {overflow-wrap:anywhere;padding:5px 12px 4px 0;white-space:pre-line}
+.preview-detail h3 {font-size:21px;margin:0;color:#f9d597}
+.preview-detail small {color:#9dbace}
+.preview-detail p {margin:10px 0}
+@media (max-height:500px), (orientation:portrait) {
+  .prebattle-container .prebattle-title {margin:0 !important}
+  .prebattle-container .prebattle-action-row {margin-top:0 !important}
+  .prebattle-container .prebattle-field-group {gap:5px !important}
+  #prebattleEnemyGroup .prebattle-label {margin-bottom:5px}
+  #deckPreview {padding:10px 14px}
+  #deckPreview[open] {gap:6px}
+  .preview-list {grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+}
+@media (orientation:portrait) {
+  .preview-detail {grid-template-columns:1fr;grid-template-rows:56% 1fr;gap:10px}
+  .preview-list {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
